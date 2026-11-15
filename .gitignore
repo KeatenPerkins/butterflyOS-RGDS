@@ -1,0 +1,19 @@
+# Device/user data and generated artifacts
+/backups/
+/device-backups/
+/captures/
+/builds/
+/target/
+/reference/
+*.img
+*.img.gz
+*.dtb
+*.dtbo
+*.srm
+*.sav
+*.state*
+*.log
+.env
+.env.*
+__pycache__/
+*.pyc
