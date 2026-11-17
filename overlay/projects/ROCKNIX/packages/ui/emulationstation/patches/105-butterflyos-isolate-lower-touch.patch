@@ -1,0 +1,90 @@
+--- a/es-core/src/renderers/Renderer.h
++++ b/es-core/src/renderers/Renderer.h
+@@ -224,6 +224,7 @@
+ 	void         swapBuffers       ();
+ 	bool         renderSecondary(const std::function<void()>& draw);
+ 	bool         secondaryHasMouseFocus();
++	void         setInputWindowId(unsigned int id);
+ 
+ 	void		 blurBehind		   (const float _x, const float _y, const float _w, const float _h, const float blurSize = 4.0f);
+ 	void		 postProcessShader (const std::string& path, const float _x, const float _y, const float _w, const float _h, const std::map<std::string, std::string>& parameters, unsigned int* data = nullptr);
+--- a/es-core/src/renderers/Renderer.cpp
++++ b/es-core/src/renderers/Renderer.cpp
+@@ -34,6 +34,7 @@
+ 	static SDL_Window*      sdlWindow          = nullptr;
+ 	static SDL_Window*      secondaryWindow    = nullptr;
+ 	static bool secondaryDirty = false;
++	static unsigned int inputWindowId = 0;
+ 	static int              windowWidth        = 0;
+ 	static int              windowHeight       = 0;
+ 	static int              screenWidth        = 0;
+@@ -510,9 +511,16 @@
+ 	}
+ 
+ 
++	void setInputWindowId(unsigned int id)
++	{
++		inputWindowId = id;
++	}
++
+ 	bool secondaryHasMouseFocus()
+ 	{
+-		return secondaryWindow != nullptr && SDL_GetMouseFocus() == secondaryWindow;
++		if (secondaryWindow == nullptr)
++			return false;
++		return inputWindowId != 0 ? inputWindowId == SDL_GetWindowID(secondaryWindow) : SDL_GetMouseFocus() == secondaryWindow;
+ 	}
+ 
+ 	bool renderSecondary(const std::function<void()>& draw)
+--- a/es-core/src/InputManager.cpp
++++ b/es-core/src/InputManager.cpp
+@@ -748,6 +748,7 @@
+ 	
+ 	case SDL_MOUSEBUTTONDOWN:        
+ 	case SDL_MOUSEBUTTONUP:
++		Renderer::setInputWindowId(ev.button.windowID);
+ 		if (Settings::getInstance()->getBool("DisableTouchscreen"))
+ 			return false;
+ 
+@@ -758,6 +759,7 @@
+ 		return true;
+ 
+ 	case SDL_MOUSEMOTION:
++		Renderer::setInputWindowId(ev.motion.windowID);
+ #if !WIN32
+ 	  if (!Utils::Platform::isBuildroot() || ev.motion.which == SDL_TOUCH_MOUSEID)
+ #endif
+@@ -770,6 +772,7 @@
+ 		return true;
+ 
+ 	case SDL_MOUSEWHEEL:
++		Renderer::setInputWindowId(ev.wheel.windowID);
+ 		if (ev.wheel.which != SDL_TOUCH_MOUSEID)
+ 			window->processMouseWheel(ev.wheel.y);
+ 
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -1496,11 +1496,18 @@
+ 
+ bool ViewController::hitTest(int x, int y, Transform4x4f& parentTransform, std::vector<GuiComponent*>* pResult)
+ {
+-	if (Settings::getInstance()->getBool("ButterflyDualScreen") && Renderer::secondaryHasMouseFocus() && mState.viewing == SYSTEM_SELECT)
+-	{
+-		auto system = getSelectedSystem();
+-		if (system && system->getName() != "settings")
+-			goToGameList(system, true);
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && Renderer::secondaryHasMouseFocus())
++	{
++		if (mState.viewing == SYSTEM_SELECT)
++		{
++			auto system = getSelectedSystem();
++			if (system && system->getName() != "settings")
++				goToGameList(system, true);
++		}
++		if (mCurrentView == nullptr || mCurrentView == mSystemListView)
++			return false;
++		Transform4x4f trans = mCamera * parentTransform;
++		return mCurrentView->hitTest(x, y, trans, pResult);
+ 	}
+ 	bool ret = false;
+ 

@@ -365,3 +365,13 @@ Fresh installs now explicitly set GamelistViewStyle=grid. Both ButterflyOS theme
 also set defaultView=grid so Auto resolves to Grid. Applied the same settings live;
 other layouts remain selectable. This later default correction is for the next
 image and is not present in the 20261117T173632Z image that was already flashed.
+
+## First-touch carousel drift
+
+User observed initial lower-screen touches moving the upper carousel before lower
+navigation worked. Captured upper carousel displaced from center. Patch 105
+routes secondary hit-testing directly to the lower view, excluding SystemView;
+records SDL mouse-event window IDs rather than relying on SDL_GetMouseFocus,
+which changes to the primary window on touch release. Frontend-only build passed
+and was installed live. First-touch/release regression test pending; full image
+has not been rebuilt with this fix.
