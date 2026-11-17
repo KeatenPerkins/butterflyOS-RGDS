@@ -358,3 +358,10 @@ Patch 104 compiled successfully and was installed as a live frontend override;
 service is active. Physical contrast confirmation pending. Saved for the next
 image; the just-flashed full image does not contain this later fix. Runtime live
 binary selection is under /run and ends at reboot.
+
+## Grid as the default
+
+Fresh installs now explicitly set GamelistViewStyle=grid. Both ButterflyOS themes
+also set defaultView=grid so Auto resolves to Grid. Applied the same settings live;
+other layouts remain selectable. This later default correction is for the next
+image and is not present in the 20261117T173632Z image that was already flashed.

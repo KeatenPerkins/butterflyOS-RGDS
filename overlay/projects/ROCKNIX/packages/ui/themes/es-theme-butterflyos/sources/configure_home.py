@@ -33,6 +33,7 @@ def configure(systems_path, settings_path=None):
     root = tree.getroot()
     values = {"ButterflyDualScreen": ("bool", "true"), "HideUniqueGroups": ("bool", "false"),
               "ThemeSet": ("string", "es-theme-butterflyos"),
+              "GamelistViewStyle": ("string", "grid"),
               "FullScreenMenu": ("string", "true"),
               "TransitionStyle": ("string", "instant")}
     for key, (kind, value) in values.items():

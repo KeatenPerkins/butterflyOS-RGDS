@@ -4,7 +4,7 @@
   Copyright (C) 2026 Keaten Perkins
   SPDX-License-Identifier: GPL-2.0-only
 -->
-<theme defaultTransition="instant">
+<theme defaultTransition="instant" defaultView="grid">
   <formatVersion>7</formatVersion>
 
   <variables>
