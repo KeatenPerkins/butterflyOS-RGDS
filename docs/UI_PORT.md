@@ -385,3 +385,8 @@ next frame. Patch 106 uses the same view-position transform as lower rendering,
 so the initial touch can hit the displayed grid before the camera update.
 Frontend build passed; installed live for first-touch verification. This fixes a
 specific coordinate mismatch; physical timing confirmation remains pending.
+
+User validation after patch 106: initial menu touch was fully responsive, with no
+perceived delay, and DraStic still worked. Mark first-touch routing/coordinates
+and DS regression as passed on the local test device. Include patches 104–106
+and the Grid default in the next complete image; no new full rebuild requested.
