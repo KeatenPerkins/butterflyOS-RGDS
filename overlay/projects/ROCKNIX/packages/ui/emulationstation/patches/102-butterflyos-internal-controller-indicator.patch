@@ -1,0 +1,29 @@
+--- a/es-core/src/components/ControllerActivityComponent.cpp
++++ b/es-core/src/components/ControllerActivityComponent.cpp
+@@ -221,6 +221,26 @@
+ 
+ 			auto it = playerJoysticks.find(player);
+ 			if (it == playerJoysticks.cend() || it->second.index < 0 || it->second.index >= MAX_PLAYERS)
++				continue;
++
++			// The RG DS built-in pad is presented by InputPlumber as a virtual
++			// DualSense. Hide only that virtual device from the status bar;
++			// real USB/Bluetooth DualSense controllers have physical sysfs paths.
++			bool builtInPad = false;
++			if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++			{
++				for (auto config : InputManager::getInstance()->getInputConfigs())
++				{
++					if (config != nullptr && config->getDeviceIndex() == it->second.index &&
++						config->getDeviceName() == "Sony Interactive Entertainment DualSense Wireless Controller" &&
++						config->getDeviceParentSysPath().find("/devices/virtual/misc/uhid/") != std::string::npos)
++					{
++						builtInPad = true;
++						break;
++					}
++				}
++			}
++			if (builtInPad)
+ 				continue;
+ 
+ 			pad.index = it->second.index;

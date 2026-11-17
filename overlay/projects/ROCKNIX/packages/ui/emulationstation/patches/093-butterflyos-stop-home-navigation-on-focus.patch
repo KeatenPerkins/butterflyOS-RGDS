@@ -1,0 +1,23 @@
+--- a/es-app/src/views/SystemView.h
++++ b/es-app/src/views/SystemView.h
+@@ -67,6 +67,7 @@
+ 	virtual bool onAction(const std::string& action) override;
+ 
+ 	int getCursorIndex();
++	void stopNavigation() { mCarousel.stopScrolling(); }
+ 	std::vector<SystemData*> getObjects();
+ 
+ protected:
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -934,7 +934,10 @@
+ 	{
+ 		auto system = getSelectedSystem();
+ 		if (system && system->getName() == "settings")
++		{
++			mSystemListView->stopNavigation();
+ 			mWindow->pushGui(new GuiMenu(mWindow, false, true));
++		}
+ 	}
+ 	mSize = Vector2f(Renderer::getScreenWidth(), Renderer::getScreenHeight());
+ 

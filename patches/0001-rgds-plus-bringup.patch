@@ -1,0 +1,55 @@
+diff --git a/projects/ROCKNIX/config.xml b/projects/ROCKNIX/config.xml
+index fa49501..06d5ddc 100644
+--- a/projects/ROCKNIX/config.xml
++++ b/projects/ROCKNIX/config.xml
+@@ -74,24 +74,7 @@
+     <file>rk3399-anbernic-rg552</file>
+   </RK3399>
+   <RK3566 dtb_prefix="rockchip">
+-    <Generic mkimage_options="dtb,extlinux,uboot" fdt="device_trees" fdt_type="fdtdir">
+-      <file>rk3566-anbernic-rg-arc-d</file>
+-      <file>rk3566-anbernic-rg-arc-s</file>
+-      <file>rk3566-anbernic-rg353p</file>
+-      <file>rk3566-anbernic-rg353ps</file>
+-      <file>rk3566-anbernic-rg353v</file>
+-      <file>rk3566-anbernic-rg353vs</file>
+-      <file>rk3566-anbernic-rg503</file>
+-      <file>rk3566-powkiddy-rgb10max3</file>
+-      <file>rk3566-powkiddy-rgb20-pro</file>
+-      <file>rk3566-powkiddy-rgb20sx</file>
+-      <file>rk3566-powkiddy-rgb30</file>
+-      <file>rk3566-powkiddy-rk2023</file>
+-    </Generic>
+-    <Specific mkimage_options="dtb,extlinux,uboot" fdt="device_trees/rk3566-powkiddy-x55.dtb" fdt_type="fdt">
+-      <file>rk3566-powkiddy-x55</file>
+-      <file>rk3566-powkiddy-x35s</file>
+-      <file>rk3568-anbernic-rg-ds</file>
++    <Specific mkimage_options="dtb,extlinux,uboot" fdt="device_trees/rk3568-anbernic-rg-ds-plus.dtb" fdt_type="fdt">
+       <file>rk3568-anbernic-rg-ds-plus</file>
+     </Specific>
+   </RK3566>
+diff --git a/projects/ROCKNIX/devices/RK3566/linux/dts/rockchip/rk3568-anbernic-rg-ds-plus.dts b/projects/ROCKNIX/devices/RK3566/linux/dts/rockchip/rk3568-anbernic-rg-ds-plus.dts
+index 8a41168..561c6ce 100644
+--- a/projects/ROCKNIX/devices/RK3566/linux/dts/rockchip/rk3568-anbernic-rg-ds-plus.dts
++++ b/projects/ROCKNIX/devices/RK3566/linux/dts/rockchip/rk3568-anbernic-rg-ds-plus.dts
+@@ -72,16 +72,15 @@
+ 	 * node was left at 2500000. "factory-internal-resistance-micro-ohms"
+ 	 * was set at 80 but based on context should likely be 80000.
+ 	 *
+-	 * "constant-charge-current-max-microamp" is set at 10 AMPs
+-	 * which is likely incorrect but I cannot validate; furthermore
+-	 * the onboard charger of the rk817 cannot charge past 3.5A
+-	 * anyway.
++	 * Charge current follows the 1.5A stock setting reported and tested
++	 * in ROCKNIX/distribution#3539, instead of the inherited 10A value
++	 * that the rk817 driver clamps to 3.5A.
+ 	 */
+ 	battery: battery {
+ 		compatible = "simple-battery";
+ 		charge-full-design-microamp-hours = <4247000>;
+ 		charge-term-current-microamp = <300000>;
+-		constant-charge-current-max-microamp = <10000000>;
++		constant-charge-current-max-microamp = <1500000>;
+ 		constant-charge-voltage-max-microvolt = <4350000>;
+ 		factory-internal-resistance-micro-ohms = <80000>;
+ 		precharge-current-microamp = <180000>;

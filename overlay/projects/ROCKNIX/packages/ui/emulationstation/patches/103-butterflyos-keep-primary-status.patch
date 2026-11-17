@@ -1,0 +1,19 @@
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -755,13 +755,13 @@
+ 	}
+ 
+ 	// clock 
+-	if (Settings::DrawClock() && mClock && (mGuiStack.size() < 2 || !Renderer::ScreenSettings::fullScreenMenus()))
++	if (Settings::DrawClock() && mClock && (Settings::getInstance()->getBool("ButterflyDualScreen") || mGuiStack.size() < 2 || !Renderer::ScreenSettings::fullScreenMenus()))
+ 		mClock->render(transform);
+ 
+-	if (Settings::ShowControllerActivity() && mControllerActivity != nullptr && (mGuiStack.size() < 2 || !Renderer::isSmallScreen()))
++	if (Settings::ShowControllerActivity() && mControllerActivity != nullptr && (Settings::getInstance()->getBool("ButterflyDualScreen") || mGuiStack.size() < 2 || !Renderer::isSmallScreen()))
+ 		mControllerActivity->render(transform);
+ 
+-	if (mBatteryIndicator != nullptr && (mGuiStack.size() < 2 || !Renderer::ScreenSettings::fullScreenMenus()))
++	if (mBatteryIndicator != nullptr && (Settings::getInstance()->getBool("ButterflyDualScreen") || mGuiStack.size() < 2 || !Renderer::ScreenSettings::fullScreenMenus()))
+ 		mBatteryIndicator->render(transform);
+ 
+ 	Renderer::setMatrix(transform);

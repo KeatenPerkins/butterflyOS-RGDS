@@ -1,0 +1,11 @@
+--- a/es-app/src/views/gamelist/GridGameListView.cpp
++++ b/es-app/src/views/gamelist/GridGameListView.cpp
+@@ -219,7 +219,7 @@
+ 
+ void GridGameListView::updateInfoPanel()
+ {
+-	if (!mShowing)
++	if (!mShowing && !Settings::getInstance()->getBool("ButterflyDualScreen"))
+ 		return;
+ 
+ 	if (mRoot->getSystem()->isCollection())

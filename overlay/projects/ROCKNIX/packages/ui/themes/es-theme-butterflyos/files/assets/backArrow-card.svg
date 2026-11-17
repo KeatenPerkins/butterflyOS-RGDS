@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280" viewBox="0 0 400 280">
+  <image href="backArrow.png" x="100" y="-40" width="200" height="300" preserveAspectRatio="xMidYMid meet"/>
+  <rect x="35" y="211" width="330" height="57" rx="11" fill="#121a36" stroke="#304565" stroke-width="3"/>
+  <text x="200" y="252" text-anchor="middle" fill="#fff" font-family="Liberation Sans, sans-serif" font-size="40" font-weight="700">Back</text>
+</svg>

@@ -1,0 +1,35 @@
+--- a/projects/ROCKNIX/packages/hardware/quirks/profile.d/999-export
++++ b/projects/ROCKNIX/packages/hardware/quirks/profile.d/999-export
+@@ -29,6 +29,7 @@
+ 	DEVICE_HAS_TOUCHSCREEN \
+ 	DEVICE_HDMI_GPIO \
+ 	DEVICE_HAS_DUAL_SCREEN \
++	DEVICE_BUTTERFLY_DUAL_MENU \
+ 	DEVICE_HEADPHONE_DEV \
+ 	DEVICE_JACK \
+ 	DEVICE_KEY_VOLUMEDOWN \
+--- a/projects/ROCKNIX/packages/wayland/compositor/sway/autostart/111-sway-init
++++ b/projects/ROCKNIX/packages/wayland/compositor/sway/autostart/111-sway-init
+@@ -237,7 +237,14 @@
+   echo 'for_window [title=".*(Secondary|\[w2\]|Sub|Bottom|Screen 2|GamePad).*"] output '"${second_con}"' power on' >> $SWAY_HOME/config
+   echo 'for_window [app_id="drastic"] output '"${second_con}"' power on, input "1046:911:Goodix_Capacitive_TouchScreen" map_to_output '"${con}" >> $SWAY_HOME/config
+   echo 'for_window [app_id="emulationstation"] reload' >> $SWAY_HOME/config
++  if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ]; then
++    echo "seat * hide_cursor 1" >> $SWAY_HOME/config
++    echo 'for_window [title="ButterflyOS Bottom"] move window to output '"${second_con}"', fullscreen enable, focus output '"${con}" >> $SWAY_HOME/config
++    echo 'for_window [title="ButterflyOS Bottom"] output '"${second_con}"' power on' >> $SWAY_HOME/config
++    echo "exec_always swaymsg '[app_id=\"emulationstation\"]' focus output ${con}" >> $SWAY_HOME/config
++  else
+   echo "exec_always swaymsg '[app_id=\"emulationstation\"]' focus output ${con}, output ${second_con} power off" >> $SWAY_HOME/config
++  fi
+   echo "exec_always swaymsg '[app_id=\"emulationstation\"]' seat seat1 attach \"1046:911:Goodix_Capacitive_TouchScreen\"" >> $SWAY_HOME/config
+   echo "exec_always swaymsg '[app_id=\"emulationstation\"]' seat seat1 fallback yes" >> $SWAY_HOME/config
+ fi
+@@ -255,3 +262,7 @@
+   echo "exec_always swaymsg '[app_id=\"emulationstation\"]' seat seat1 attach \"0:0:generic_ft5x06_(a0)\"" >> $SWAY_HOME/config
+   echo "exec_always swaymsg '[app_id=\"emulationstation\"]' seat seat1 attach \"4660:22136:InputPlumber_Keyboard\"" >> $SWAY_HOME/config
+ fi
++
++if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ]; then
++  /usr/bin/butterflyos-touch-mode prepare "${con}" "${second_con}"
++fi

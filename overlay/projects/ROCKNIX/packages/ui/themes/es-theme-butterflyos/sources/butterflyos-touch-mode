@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+"""Select the RG DS menu/game touchscreen mapping around emulator launches."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+TOUCH = "1046:911:Goodix_Capacitive_TouchScreen"
+
+def write(path, text):
+    temporary = path.with_name(path.name + ".new")
+    temporary.write_text(text)
+    os.replace(temporary, path)
+
+def main():
+    mode = sys.argv[1]
+    config = Path(os.environ.get("BUTTERFLYOS_SWAY_CONFIG", "/storage/.config/sway/config"))
+    state = config.parent / "butterflyos-touch"
+    if mode == "prepare":
+        top, bottom = sys.argv[2:4]
+        if not all(re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in (top, bottom)):
+            raise SystemExit("Invalid display identifier")
+        state.mkdir(exist_ok=True)
+        base = "\n".join(line for line in config.read_text().splitlines()
+                         if not ("seat seat1 attach" in line and "Goodix" in line)) + "\n"
+        base += f"seat seat1 attach {TOUCH}\n"
+        for name, matrix, output in (("menu", "1 0 0 0 1 0", bottom),
+                                     ("game", "0.5 0 0.5 0 1 0", top)):
+            write(state / (name + ".conf"), base +
+                  f'input "{TOUCH}" calibration_matrix {matrix}\n'
+                  f'input "{TOUCH}" map_to_output {output}\n')
+        write(state / "primary", top)
+        write(config, (state / "menu.conf").read_text())
+        return
+    if mode not in ("menu", "game"):
+        raise SystemExit("Expected prepare, menu or game")
+    write(config, (state / (mode + ".conf")).read_text())
+    result = subprocess.run(["swaymsg", "-r", "reload"], check=True, capture_output=True, text=True)
+    if not all(item.get("success") for item in json.loads(result.stdout)):
+        raise SystemExit("Compositor reload failed")
+    if mode == "game":
+        subprocess.run(["swaymsg", "focus", "output", (state / "primary").read_text()], check=True)
+
+if __name__ == "__main__":
+    main()

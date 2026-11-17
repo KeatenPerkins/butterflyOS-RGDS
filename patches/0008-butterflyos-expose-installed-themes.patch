@@ -1,0 +1,14 @@
+--- a/projects/ROCKNIX/packages/sysutils/systemd/scripts/userconfig-setup
++++ b/projects/ROCKNIX/packages/sysutils/systemd/scripts/userconfig-setup
+@@ -41,6 +41,11 @@
+     tocon "Installing themes..."
+     mkdir -p /storage/.config/emulationstation/themes  >/dev/null
+     ln -s /usr/share/themes/es-theme-art-book-next /storage/.config/emulationstation/themes/system-theme  >/dev/null 2>&1
++    for theme in "es-theme-butterflyos" "ButterflyOS White"; do
++      if [ -d "/usr/share/themes/${theme}" ]; then
++        ln -s "/usr/share/themes/${theme}" "/storage/.config/emulationstation/themes/${theme}" >/dev/null 2>&1
++      fi
++    done
+ 
+     ### Link the game controller database so it is managed with OS updates.
+     tocon "Configuring controller database..."

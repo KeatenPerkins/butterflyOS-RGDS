@@ -1,0 +1,21 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -860,6 +860,18 @@
+ 	if (mLockInput)
+ 		return true;
+ 
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mState.viewing == GAME_LIST &&
++		input.value != 0 && (config->isMappedLike("left", input) || config->isMappedLike("right", input)))
++	{
++		auto home = mSystemListView->getActiveSystem();
++		if (home != nullptr)
++		{
++			goToSystemView(home, true);
++			mSystemListView->input(config, input);
++			return true;
++		}
++	}
++
+ 	// If we receive a button pressure for a non configured joystick, suggest the joystick configuration
+ 	if (!config->isConfigured() && (config->getDeviceId() == DEVICE_KEYBOARD || input.type == TYPE_BUTTON || input.type == TYPE_HAT))
+ 	{

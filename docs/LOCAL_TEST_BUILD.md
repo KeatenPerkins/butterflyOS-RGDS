@@ -1,0 +1,86 @@
+# RG DS Plus conversion: local UI test image
+
+Build started 2026-11-16 (local time), ID `20261117T033931Z`.
+Build completed successfully. Image SHA-256 verification passed.
+This is a development image, not a public release.
+
+## Included changes
+
+- ButterflyOS dual-screen home: Games, Favorites, Media, Tools and Settings.
+- L1/R1 switch home sections; D-pad and A/B navigate the lower-screen content.
+- Settings opens on the lower screen after the carousel transition completes.
+- Three-column, two-row game/system grid with highlighted item title, aligned
+  navigation hints and a right-side scrollbar.
+- RG DS artwork replaces the Flip settings image. Both standard and White themes
+  include the new Back arrow and PICO-8 artwork.
+- Back tiles have a dedicated label and icon instead of reusing Games artwork.
+- Clock, Wi-Fi and battery remain on the top screen while Settings is open.
+- The built-in virtual controller is excluded from the controller status icon.
+- Both menu screens black/dim during the idle screensaver and wake together.
+  This is display rendering, not a new kernel suspend implementation.
+- Full-screen lower-display Save State Manager with game title, cover art, launch
+  options, three newest states and access to older states. RetroArch only;
+  DraStic retains its own state interface.
+- ButterflyOS SSH banner and default hostname `butterflyos-rgds` for fresh installs.
+- The automatically generated empty PICO-8 Splore launcher is suppressed; user
+  cartridges and PICO-8 support are retained.
+
+## Deliberately retained baseline
+
+Menu touch is disabled for this image. Earlier touch/window experiments were
+removed from the build recipe; original DraStic touch calibration and seat rules
+are retained. Button-launched DraStic worked in the restored live baseline, but
+must be checked again on this complete image.
+
+Default ROCKNIX hotkeys remain. Brightness adjustment was accepted in live testing.
+The dedicated RG DS Stable/Testing updater, media qualification and DS backend
+replacement are plans, not implemented features in this image. Some ROCKNIX
+branding and menu wording remain while the conversion proceeds.
+
+## Check after flashing
+
+1. Cold boot, both menu displays, L1/R1 navigation, A/B and Settings transitions.
+2. Both themes, Back action, status bar across Settings/submenus and PICO-8 art
+   when cartridges are present. No generated empty Splore launcher.
+3. Idle blanking/wake on both displays; lid sleep, charging and audio regression.
+4. DS launch, placement, touch accuracy, buttons and exit. Do this before longer
+   gameplay so emulator display/input regressions are caught early.
+5. RetroArch launch/exit and Save State Manager: real save/load, newest ordering,
+   More Save States, copy/delete confirmations and game cover/title.
+6. External controller connect/disconnect, status icon and built-in fallback.
+7. SSH banner and hostname on the fresh card.
+
+## Next conversion stages
+
+1. Qualify this complete image as the reproducible button-operated UI baseline.
+2. Resolve DS backend/window/touch ownership as one task, then re-enable lower
+   menu touch and drag scrolling without breaking game touch. Evaluate the
+   documented SuperDrastic/Banana approach in an isolated optional launcher first.
+3. Finish hardware/settings polish: battery artwork choice, SSH password setup,
+   remaining visible branding and intentional menu/hotkey choices.
+4. Implement device-specific Stable and opt-in Testing update feeds with image
+   identity and checksum checks before any public update path is offered.
+5. Qualify media playback, then port/qualify other ButterflyOS tools and document
+   controls and limitations. Keep the Flip implementation separate.
+
+## First-boot correction found during device testing
+
+The initial rebuilt image contained the themes but userconfig-setup exposed only
+Art Book Next in the user theme directory. ES fell back to that theme and removed
+the unavailable ThemeSet value. Patch 0008 adds links for both installed ButterflyOS
+themes during user setup. Applied the equivalent correction live and captured the
+restored ButterflyOS home screen. This fix is in source for the next rebuild;
+the `20261117T033931Z` image itself still needs that correction on a fresh flash.
+Future image validation must check theme exposure, not only packaged theme files.
+
+## Next rebuild after live touch and grid qualification
+
+User passed menu touch, drag scrolling, pen-launched DS touch/buttons, return to
+menu and the requested repeat/reboot checks. The next image enables menu touch
+and packages the seat1 menu/game mapping handoff in butterflyos-touch-mode and
+butterflyos-run-game. Boot prepares both mappings from the generated compositor
+configuration; launch uses the game mapping and exit restores the menu mapping.
+The first-boot theme exposure fix is included, with ButterflyOS as the default.
+New labeled console tiles and Back tile, plus the bordered L1/Select/Start/R1 top
+help strip, are included in standard and White themes. This supersedes earlier
+notes describing menu touch as disabled. Validate this integration on a fresh card.

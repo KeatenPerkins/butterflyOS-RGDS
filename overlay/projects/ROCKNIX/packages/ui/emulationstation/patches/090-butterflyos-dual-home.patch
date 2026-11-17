@@ -1,0 +1,189 @@
+--- a/es-core/src/renderers/Renderer.h
++++ b/es-core/src/renderers/Renderer.h
+@@ -3,6 +3,7 @@
+ #define ES_CORE_RENDERER_RENDERER_H
+ 
+ #include <vector>
++#include <functional>
+ #include <map>
+ #include <cstring>
+ #include "math/Vector2f.h"
+@@ -221,6 +222,7 @@
+ 	void         setScissor        (const Rect& _scissor);
+ 	void         setSwapInterval   ();
+ 	void         swapBuffers       ();
++	bool         renderSecondary(const std::function<void()>& draw);
+ 
+ 	void		 blurBehind		   (const float _x, const float _y, const float _w, const float _h, const float blurSize = 4.0f);
+ 	void		 postProcessShader (const std::string& path, const float _x, const float _y, const float _w, const float _h, const std::map<std::string, std::string>& parameters, unsigned int* data = nullptr);
+--- a/es-core/src/renderers/Renderer.cpp
++++ b/es-core/src/renderers/Renderer.cpp
+@@ -32,6 +32,7 @@
+ 	static std::stack<Rect> nativeClipStack;
+ 
+ 	static SDL_Window*      sdlWindow          = nullptr;
++	static SDL_Window*      secondaryWindow    = nullptr;
+ 	static int              windowWidth        = 0;
+ 	static int              windowHeight       = 0;
+ 	static int              screenWidth        = 0;
+@@ -324,6 +325,12 @@
+ 			sdlWindowPosition = Vector2i(x, y); // Save position to restore it later
+ 		}
+ 
++		if (secondaryWindow != nullptr)
++		{
++			SDL_DestroyWindow(secondaryWindow);
++			secondaryWindow = nullptr;
++		}
++
+ 		destroyContext();
+ 
+ 		SDL_DestroyWindow(sdlWindow);
+@@ -498,6 +505,42 @@
+ 
+ 		updateProjection();
+ 		swapBuffers();
++		return true;
++	}
++
++
++	bool renderSecondary(const std::function<void()>& draw)
++	{
++		static bool failed = false;
++		if (failed || sdlWindow == nullptr)
++			return false;
++		auto primary = sdlWindow;
++		auto context = SDL_GL_GetCurrentContext();
++		if (secondaryWindow == nullptr)
++		{
++			secondaryWindow = SDL_CreateWindow("ButterflyOS Bottom", SDL_WINDOWPOS_UNDEFINED,
++				SDL_WINDOWPOS_UNDEFINED, screenWidth, screenHeight, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
++			if (secondaryWindow == nullptr)
++			{
++				LOG(LogError) << "Bottom window: " << SDL_GetError();
++				failed = true;
++				return false;
++			}
++		}
++		setMatrix(Transform4x4f::Identity());
++		if (SDL_GL_MakeCurrent(secondaryWindow, context) != 0)
++		{
++			LOG(LogError) << "Bottom context: " << SDL_GetError();
++			SDL_GL_MakeCurrent(primary, context);
++			failed = true;
++			return false;
++		}
++		sdlWindow = secondaryWindow;
++		draw();
++		swapBuffers();
++		sdlWindow = primary;
++		if (SDL_GL_MakeCurrent(primary, context) != 0)
++			LOG(LogError) << "Primary context: " << SDL_GetError();
+ 		return true;
+ 	}
+ 
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -935,6 +935,13 @@
+ 	if (mCurrentView)
+ 		mCurrentView->update(deltaTime);
+ 
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mState.viewing == SYSTEM_SELECT)
++	{
++		auto system = getSelectedSystem();
++		if (system && system->getName() != "settings")
++			getGameListView(system)->update(deltaTime);
++	}
++
+ 	updateSelf(deltaTime);
+ 
+ 	if (mDeferPlayViewTransitionTo != nullptr)
+@@ -951,6 +958,30 @@
+ 
+ void ViewController::render(const Transform4x4f& parentTrans)
+ {
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") &&
++		mSystemListView && (mState.viewing == SYSTEM_SELECT || mState.viewing == GAME_LIST))
++	{
++		auto system = getSelectedSystem();
++		if (system != nullptr && system->getName() != "settings")
++		{
++			auto bottom = getGameListView(system);
++			bool rendered = Renderer::renderSecondary([&]() {
++				Renderer::setMatrix(Transform4x4f::Identity());
++				Renderer::drawRect(0, 0, Renderer::getScreenWidth(), Renderer::getScreenHeight(), 0x081426ff);
++				auto transform = parentTrans;
++				transform.translate(-bottom->getPosition());
++				bottom->render(transform);
++			});
++			if (rendered)
++			{
++				auto transform = parentTrans;
++				transform.translate(-mSystemListView->getPosition());
++				mSystemListView->render(transform);
++				return;
++			}
++		}
++	}
++
+ 	Transform4x4f trans = mCamera * parentTrans;
+ 	Transform4x4f transInverse;
+ 	transInverse.invert(trans);
+--- a/es-app/src/views/SystemView.cpp
++++ b/es-app/src/views/SystemView.cpp
+@@ -208,7 +208,7 @@
+ 		if (mViewNeedsReload)
+ 			getViewElements(theme);
+ 
+-		if (system->isVisible())
++		if (system->isVisible() && (!Settings::getInstance()->getBool("ButterflyDualScreen") || system->getName() == "games" || system->getName() == "favorites" || system->getName() == "auto-favorites" || system->getName() == "tools" || system->getName() == "mplayer" || system->getName() == "settings"))
+ 		{
+ 			mCarousel.add(system->getName(), system, true);
+ 			loadExtras(system);
+@@ -485,6 +485,11 @@
+ 
+ 		if (config->isMappedTo(BUTTON_OK, input))
+ 		{
++			if (Settings::getInstance()->getBool("ButterflyDualScreen") && getSelected()->getName() == "settings")
++			{
++				mWindow->pushGui(new GuiMenu(mWindow));
++				return true;
++			}
+ 			mCarousel.stopScrolling();
+ 			ViewController::get()->goToGameList(getSelected());
+ 			return true;
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -1194,7 +1194,7 @@
+ 		return nullptr;
+ 	}
+ 
+-	if (fullMode && !UIModeController::LoadEmptySystems() && !Utils::FileSystem::exists(path))
++	if (fullMode && md.name != "settings" && !UIModeController::LoadEmptySystems() && !Utils::FileSystem::exists(path))
+ 	{
+ 		LOG(LogError) << "System \"" << md.name << "\" path does not exist !";
+ 		return nullptr;
+@@ -1268,12 +1268,12 @@
+ 		}
+ 	}
+ 
+-	SystemData* newSys = new SystemData(md, envData, &systemEmulators, false, false, fullMode, true);
++	SystemData* newSys = new SystemData(md, envData, &systemEmulators, false, false, fullMode, md.name != "settings");
+ 
+ 	if (!fullMode)
+ 		return newSys;
+ 
+-	if (!UIModeController::LoadEmptySystems() && newSys->getRootFolder()->getChildren().size() == 0)
++	if (md.name != "settings" && !UIModeController::LoadEmptySystems() && newSys->getRootFolder()->getChildren().size() == 0)
+ 	{
+ 		LOG(LogWarning) << "System \"" << md.name << "\" has no games! Ignoring it.";
+ 		delete newSys;
+@@ -1343,6 +1343,8 @@
+ 
+ bool SystemData::isVisible()
+ {
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && getName() == "settings")
++		return true;
+ 	if (mIsCollectionSystem)
+ 	{
+ 		if (mMetadata.name != "favorites" && !UIModeController::getInstance()->isUIModeFull() && getGameCountInfo()->totalGames == 0)

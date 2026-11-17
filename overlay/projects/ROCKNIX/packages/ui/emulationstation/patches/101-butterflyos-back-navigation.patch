@@ -1,0 +1,45 @@
+--- a/es-app/src/views/gamelist/ISimpleGameListView.cpp
++++ b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+@@ -857,7 +857,7 @@
+ {
+ 	SystemData* system = mCursorStack.size() ? mCursorStack.top()->getSystem() : mRoot->getSystem();
+ 	auto folder = new FolderData("..", system);
+-	folder->setMetadata(MetaDataId::Name, ". .");
++	folder->setMetadata(MetaDataId::Name, Settings::getInstance()->getBool("ButterflyDualScreen") ? _("Back") : ". .");
+ 
+ 	std::string dest = mRoot->getSystem()->getName();
+ 
+@@ -887,6 +887,19 @@
+ 		}
+ 	}
+ 
++	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++	{
++		auto theme = getTheme();
++		auto arrow = theme ? theme->getElement(getName(), "back-navigation", "image") : nullptr;
++		if (arrow && arrow->has("path"))
++		{
++			auto path = arrow->get<std::string>("path");
++			folder->setMetadata(MetaDataId::Image, path);
++			folder->setMetadata(MetaDataId::Thumbnail, path);
++			folder->setMetadata(MetaDataId::Marquee, path);
++		}
++	}
++
+ 	if (mLastParentFolderData != nullptr)
+ 		delete mLastParentFolderData;
+ 
+--- a/es-app/src/views/gamelist/GridGameListView.cpp
++++ b/es-app/src/views/gamelist/GridGameListView.cpp
+@@ -185,7 +185,10 @@
+ 				}				
+ 			}
+ 			
+-			mGrid.add(". .", imagePath, createParentFolderData());
++			auto back = createParentFolderData();
++			if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++				imagePath = back->getImagePath();
++			mGrid.add(back->getName(), imagePath, back);
+ 		}
+ 
+ 		GameNameFormatter formatter(mRoot->getSystem());

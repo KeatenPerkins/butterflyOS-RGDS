@@ -1,0 +1,35 @@
+--- a/es-app/src/views/SystemView.h
++++ b/es-app/src/views/SystemView.h
+@@ -68,6 +68,7 @@
+ 
+ 	int getCursorIndex();
+ 	void stopNavigation() { mCarousel.stopScrolling(); }
++	bool isHomeTransitionPlaying() { return isAnimationPlaying(0) || mCarousel.isAnimationPlaying(0); }
+ 	std::vector<SystemData*> getObjects();
+ 
+ protected:
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -945,11 +945,9 @@
+ 	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mState.viewing == SYSTEM_SELECT && mWindow->peekGui() == this)
+ 	{
+ 		auto system = getSelectedSystem();
+-		if (system && system->getName() == "settings")
++		if (system && system->getName() == "settings" && !mSystemListView->isHomeTransitionPlaying())
+ 		{
+ 			mSystemListView->stopNavigation();
+-			// The modal owns updates from here, so finish the home-card animation first.
+-			mSystemListView->goToSystem(system, false);
+ 			mWindow->pushGui(new GuiMenu(mWindow, false, true));
+ 		}
+ 	}
+--- a/es-app/src/views/SystemViewControlWrapper.h
++++ b/es-app/src/views/SystemViewControlWrapper.h
+@@ -95,6 +95,7 @@
+ 	bool hitTest(int x, int y, Transform4x4f& parentTransform, std::vector<GuiComponent*>* pResult) { return mComp->hitTest(x, y, parentTransform, pResult); }
+ 	void applyTheme(const std::shared_ptr<ThemeData>& theme, const std::string& view, const std::string& element, unsigned int properties) { mComp->applyTheme(theme, view, element, properties); }
+ 	bool finishAnimation(unsigned char slot) { return mComp->finishAnimation(slot); }
++	bool isAnimationPlaying(unsigned char slot) const { return mComp->isAnimationPlaying(slot); }
+ 	void setZIndex(float z) { return mComp->setZIndex(z); }
+ 	void setDefaultZIndex(float z) { return mComp->setDefaultZIndex(z); }
+ 

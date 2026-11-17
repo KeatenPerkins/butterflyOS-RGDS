@@ -1,0 +1,71 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -860,14 +860,31 @@
+ 	if (mLockInput)
+ 		return true;
+ 
+-	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mState.viewing == GAME_LIST &&
+-		input.value != 0 && (config->isMappedLike("left", input) || config->isMappedLike("right", input)))
+-	{
+-		auto home = mSystemListView->getActiveSystem();
+-		if (home != nullptr)
+-		{
+-			goToSystemView(home, true);
+-			mSystemListView->input(config, input);
++	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++	{
++		bool previous = config->isMappedTo("leftshoulder", input);
++		bool next = config->isMappedTo("rightshoulder", input);
++		if (previous || next)
++		{
++			if (input.value != 0)
++			{
++				auto home = mSystemListView->getActiveSystem();
++				if (mState.viewing == GAME_LIST && home != nullptr)
++					goToSystemView(home, true);
++				mSystemListView->moveHomeSelection(previous ? -1 : 1);
++			}
++			return true;
++		}
++		if (mState.viewing == SYSTEM_SELECT && input.value != 0 &&
++			!config->isMappedTo("start", input) && !config->isMappedTo("select", input) &&
++			!config->isMappedTo(BUTTON_BACK, input))
++		{
++			auto home = getSelectedSystem();
++			if (home != nullptr && home->getName() != "settings")
++			{
++				goToGameList(home, true);
++				return mCurrentView->input(config, input);
++			}
+ 			return true;
+ 		}
+ 	}
+--- a/es-app/src/views/SystemView.h
++++ b/es-app/src/views/SystemView.h
+@@ -68,6 +68,7 @@
+ 
+ 	int getCursorIndex();
+ 	void stopNavigation() { mCarousel.stopScrolling(); }
++	void moveHomeSelection(int direction) { mCarousel.stopScrolling(); mCarousel.moveSelectionBy(direction); mCarousel.stopScrolling(); }
+ 	bool isHomeTransitionPlaying() { return isAnimationPlaying(0) || mCarousel.isAnimationPlaying(0); }
+ 	std::vector<SystemData*> getObjects();
+ 
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -474,13 +474,13 @@
+ bool GuiMenu::input(InputConfig* config, Input input)
+ {
+ 	if (mEmbedded && input.value != 0 &&
+-		(config->isMappedLike("left", input) || config->isMappedLike("right", input) ||
++		(config->isMappedTo("leftshoulder", input) || config->isMappedTo("rightshoulder", input) ||
+ 		 config->isMappedTo(BUTTON_BACK, input) || config->isMappedTo("start", input)))
+ 	{
+-		bool changeCard = config->isMappedLike("left", input) || config->isMappedLike("right", input);
++		bool changeCard = config->isMappedTo("leftshoulder", input) || config->isMappedTo("rightshoulder", input);
+ 		delete this;
+ 		if (changeCard)
+-			ViewController::get()->getSystemListView()->input(config, input);
++			ViewController::get()->input(config, input);
+ 		else
+ 			ViewController::get()->goToSystemView(SystemData::getSystem("games"), true);
+ 		return true;

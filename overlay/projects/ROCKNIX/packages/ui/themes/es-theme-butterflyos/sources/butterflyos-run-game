@@ -1,0 +1,9 @@
+#!/bin/bash
+. /etc/profile
+if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" != "true" ]; then
+  exec /usr/bin/runemu.sh "$@"
+fi
+trap '/usr/bin/butterflyos-touch-mode menu' EXIT
+/usr/bin/butterflyos-touch-mode game || exit 1
+/usr/bin/runemu.sh "$@"
+exit $?

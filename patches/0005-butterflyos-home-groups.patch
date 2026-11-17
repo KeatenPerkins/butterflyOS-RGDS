@@ -1,0 +1,23 @@
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -1683,6 +1683,8 @@
+   ### Create es_systems
+   mk_es_systems
+ 
++  ${TOOLCHAIN}/bin/python3 ${ROOT}/projects/ROCKNIX/packages/ui/themes/es-theme-butterflyos/sources/configure_home.py ${ESTMP}/es_systems.cfg
++
+   ### Generate document
+   mk_system_doc
+ 
+--- a/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_settings.cfg
++++ b/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_settings.cfg
+@@ -1,3 +1,9 @@
+ <?xml version="1.0"?>
+ <config>
++	<bool name="DisableTouchscreen" value="false" />
++	<bool name="ButterflyDualScreen" value="true" />
++	<bool name="HideUniqueGroups" value="false" />
++	<string name="ThemeSet" value="es-theme-butterflyos" />
++	<string name="TransitionStyle" value="instant" />
++	<string name="FullScreenMenu" value="true" />
+ </config>

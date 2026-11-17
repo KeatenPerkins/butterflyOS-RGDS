@@ -1,0 +1,14 @@
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -1132,7 +1132,11 @@
+ void Window::renderScreenSaver()
+ {
+ 	if (mScreenSaver)
++	{
+ 		mScreenSaver->renderScreenSaver();
++		if (Settings::getInstance()->getBool("ButterflyDualScreen") && mScreenSaver->allowSleep())
++			Renderer::renderSecondary([this] { mScreenSaver->renderScreenSaver(); });
++	}
+ }
+ 
+ AsyncNotificationComponent* Window::createAsyncNotificationComponent(bool actionLine)

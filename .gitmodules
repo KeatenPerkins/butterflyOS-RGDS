@@ -1,0 +1,3 @@
+[submodule "source/rocknix"]
+	path = source/rocknix
+	url = https://github.com/ROCKNIX/distribution.git

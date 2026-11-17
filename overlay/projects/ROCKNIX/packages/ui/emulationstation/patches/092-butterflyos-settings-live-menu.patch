@@ -1,0 +1,141 @@
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -26,7 +26,7 @@
+ class GuiMenu : public GuiComponent
+ {
+ public:
+-        GuiMenu(Window* window, bool animate = true);
++        GuiMenu(Window* window, bool animate = true, bool embedded = false);
+ 
+         bool input(InputConfig* config, Input input) override;        
+         std::vector<HelpPrompt> getHelpPrompts() override;      
+@@ -77,6 +77,7 @@
+         void openEmulatorSettings();
+         void openSystemEmulatorSettings(SystemData* system);
+ 
++        bool mEmbedded;
+         MenuComponent mMenu;
+         std::shared_ptr<TextComponent> mVersion;
+ 
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -24,6 +24,7 @@
+ #include "guis/GuiAnalogSticksLedControls.h"
+ #include "views/UIModeController.h"
+ #include "views/ViewController.h"
++#include "views/SystemView.h"
+ #include "CollectionSystemManager.h"
+ #include "EmulationStation.h"
+ #include "Scripting.h"
+@@ -130,7 +131,7 @@
+ #define fake_gettext_resolution_max_1K  _("maximum 1920x1080")
+ #define fake_gettext_resolution_max_640 _("maximum 640x480")
+ 
+-GuiMenu::GuiMenu(Window *window, bool animate) : GuiComponent(window), mMenu(window, _("MAIN MENU").c_str())
++GuiMenu::GuiMenu(Window *window, bool animate, bool embedded) : GuiComponent(window), mEmbedded(embedded), mMenu(window, _(embedded ? "SETTINGS" : "MAIN MENU").c_str())
+ {
+ 	// MAIN MENU
+ 	bool isFullUI = !UIModeController::getInstance()->isUIModeKid() && !UIModeController::getInstance()->isUIModeKiosk();
+@@ -472,6 +473,19 @@
+ 
+ bool GuiMenu::input(InputConfig* config, Input input)
+ {
++	if (mEmbedded && input.value != 0 &&
++		(config->isMappedLike("left", input) || config->isMappedLike("right", input) ||
++		 config->isMappedTo(BUTTON_BACK, input) || config->isMappedTo("start", input)))
++	{
++		bool changeCard = config->isMappedLike("left", input) || config->isMappedLike("right", input);
++		delete this;
++		if (changeCard)
++			ViewController::get()->getSystemListView()->input(config, input);
++		else
++			ViewController::get()->goToSystemView(SystemData::getSystem("games"), true);
++		return true;
++	}
++
+ 	if(GuiComponent::input(config, input))
+ 		return true;
+ 
+@@ -3211,8 +3225,9 @@
+ 
+ 		if (s->getVariable("reloadGuiMenu"))
+ 		{
++			bool embedded = pthis->mEmbedded;
+ 			delete pthis;
+-			window->pushGui(new GuiMenu(window, false));
++			window->pushGui(new GuiMenu(window, false, embedded));
+ 		}
+ 	});
+ 
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -930,6 +930,12 @@
+ 
+ void ViewController::update(int deltaTime)
+ {
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mState.viewing == SYSTEM_SELECT && mWindow->peekGui() == this)
++	{
++		auto system = getSelectedSystem();
++		if (system && system->getName() == "settings")
++			mWindow->pushGui(new GuiMenu(mWindow, false, true));
++	}
+ 	mSize = Vector2f(Renderer::getScreenWidth(), Renderer::getScreenHeight());
+ 
+ 	if (mCurrentView)
+@@ -965,20 +971,17 @@
+ 		if (system != nullptr)
+ 		{
+ 			std::shared_ptr<GuiComponent> bottom;
+-			if (system->getName() == "settings")
+-			{
+-				if (!mBottomSettings)
+-					mBottomSettings = std::make_shared<GuiMenu>(mWindow);
+-				bottom = mBottomSettings;
+-			}
+-			else
++			if (system->getName() != "settings")
+ 				bottom = getGameListView(system);
+ 			bool rendered = Renderer::renderSecondary([&]() {
+ 				Renderer::setMatrix(Transform4x4f::Identity());
+ 				Renderer::drawRect(0, 0, Renderer::getScreenWidth(), Renderer::getScreenHeight(), 0x081426ff);
+-				auto transform = parentTrans;
+-				transform.translate(-bottom->getPosition());
+-				bottom->render(transform);
++				if (bottom)
++				{
++					auto transform = parentTrans;
++					transform.translate(-bottom->getPosition());
++					bottom->render(transform);
++				}
+ 			});
+ 			if (rendered)
+ 			{
+@@ -1196,7 +1199,6 @@
+ 	}
+ 
+ 	mGameListViews.clear();
+-	mBottomSettings.reset();
+ 	
+ 	// If preloaded is disabled
+ 	for (auto sys : SystemData::sSystemVector)
+--- a/es-app/src/views/ViewController.h
++++ b/es-app/src/views/ViewController.h
+@@ -126,7 +126,6 @@
+ 	void changeVolume(int increment);
+ 
+ 	std::shared_ptr<GuiComponent> mCurrentView;
+-	std::shared_ptr<GuiComponent> mBottomSettings;
+ 	std::map< SystemData*, std::shared_ptr<IGameListView> > mGameListViews;
+ 	std::shared_ptr<SystemView> mSystemListView;
+ 	
+--- a/es-app/src/views/SystemView.cpp
++++ b/es-app/src/views/SystemView.cpp
+@@ -501,7 +501,7 @@
+ 		{
+ 			if (Settings::getInstance()->getBool("ButterflyDualScreen") && getSelected()->getName() == "settings")
+ 			{
+-				mWindow->pushGui(new GuiMenu(mWindow));
++				mWindow->pushGui(new GuiMenu(mWindow, false, true));
+ 				return true;
+ 			}
+ 			mCarousel.stopScrolling();

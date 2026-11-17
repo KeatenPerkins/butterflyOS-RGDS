@@ -1,0 +1,11 @@
+--- a/projects/ROCKNIX/packages/network/syncthing/package.mk
++++ b/projects/ROCKNIX/packages/network/syncthing/package.mk
+@@ -21,7 +21,7 @@
+ 
+ make_target() {
+   HOME=${ROOT} GOCACHE=${ROOT}/.cache/go-build \
+-       ${GOLANG} build -a -tags noupgrade -ldflags "${LDFLAGS}" -o bin/syncthing -v ./cmd/syncthing
++       ${GOLANG} build -buildvcs=false -a -tags noupgrade -ldflags "${LDFLAGS}" -o bin/syncthing -v ./cmd/syncthing
+ }
+ 
+ makeinstall_target() {

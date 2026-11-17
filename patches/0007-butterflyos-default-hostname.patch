@@ -1,0 +1,11 @@
+--- a/projects/ROCKNIX/packages/rocknix/config/system/configs/system.cfg
++++ b/projects/ROCKNIX/packages/rocknix/config/system/configs/system.cfg
+@@ -181,7 +181,7 @@
+ system.battery.warning=0
+ system.battery.warning_threshold=25
+ system.batteryplus.enabled=1
+-system.hostname=@DEVICENAME@
++system.hostname=butterflyos-rgds
+ system.language=en_US
+ system.loglevel=none
+ system.merged.storage=0

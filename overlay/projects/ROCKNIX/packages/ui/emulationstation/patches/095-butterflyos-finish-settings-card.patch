@@ -1,0 +1,11 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -948,6 +948,8 @@
+ 		if (system && system->getName() == "settings")
+ 		{
+ 			mSystemListView->stopNavigation();
++			// The modal owns updates from here, so finish the home-card animation first.
++			mSystemListView->goToSystem(system, false);
+ 			mWindow->pushGui(new GuiMenu(mWindow, false, true));
+ 		}
+ 	}

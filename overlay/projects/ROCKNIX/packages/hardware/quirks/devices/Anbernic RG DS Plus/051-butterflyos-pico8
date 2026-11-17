@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+PICO_DIR="${BUTTERFLYOS_PICO8_DIR:-/storage/roms/pico-8}"
+mkdir -p "${PICO_DIR}"
+touch "${PICO_DIR}/.disable_splore"
+if [ -f "${PICO_DIR}/Splore.png" ] && [ ! -s "${PICO_DIR}/Splore.png" ] && [ ! -L "${PICO_DIR}/Splore.png" ]; then
+  rm -f "${PICO_DIR}/Splore.png"
+fi
