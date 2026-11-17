@@ -1,0 +1,34 @@
+# Optional SuperDrastic testing
+
+The next local image includes **SuperDrastic** as an alternative Nintendo DS emulator choice. Normal **DraStic remains the default**. Select SuperDrastic in a game's advanced emulator settings to qualify it before changing any defaults.
+
+SuperDrastic is an MIT-licensed companion to the existing proprietary Linux DraStic emulator, not a replacement emulator. It provides direct dual-screen output and a larger touch menu with Resume, Save, Load, Quick Settings, DraStic Menu, and Quit. The M button opens that menu. Its initial appearance is upstream's theme; ButterflyOS styling comes after functionality passes.
+
+Source: [JorreFog/SuperDrastic](https://github.com/JorreFog/SuperDrastic/tree/87e45514695da0839aaa8d77d73a0aa73f1a2428). The pinned revision matches the backend studied in BananaOS. The package fetches and verifies its source archive during the build.
+
+## Save isolation
+
+This qualification launcher uses `/storage/.config/superdrastic-test/drastic/`:
+
+- `config/` initially copies the current DraStic controls, or the shipped defaults.
+- `backup/` holds its own in-game saves.
+- `savestates/` holds its own states.
+
+Existing DraStic saves and states are neither imported nor overwritten. A game therefore starts fresh unless a test save is deliberately copied into this private directory. Returning the emulator setting to DraStic returns to the ordinary save locations. Do not mistake a new test game for a missing original save.
+
+Logs are under `/storage/.config/superdrastic-test/logs/`. The launcher switches virtual terminals so Sway releases the display, and the upstream runner restores the previous terminal after exit. Plain-DraStic fallback is disabled so an integration failure is visible instead of silently testing the wrong backend. Existing OS lid and power handling stays responsible for sleep; SuperDrastic's own lid/home handlers and clock/audio-rate adjustments are disabled for initial testing.
+
+## Qualification checklist
+
+1. Launch a test game; confirm both screens, audio, buttons, and accurate lower-screen touch.
+2. Press M; confirm the large menu appears, navigation works, and Resume returns cleanly.
+3. Test a private in-game save, state save/load, and relaunch persistence.
+4. Quit from the menu and confirm the frontend and lower-screen touch return.
+5. Test lid sleep/resume, charger insertion/removal, and repeated launches.
+6. Return to ordinary DraStic and verify its controls, touch, and original saves remain intact.
+
+A package build is not hardware qualification. No default change is planned until these tests pass on the local test device.
+
+## Build verification
+
+The pinned library cross-built successfully for AArch64 on 2026-11-17, with its runner, shaders, licenses, and launcher installed into the package. Shell syntax and the optional emulator entry were checked; repeated configuration preserves the DraStic default and does not duplicate the entry. Hardware qualification is pending the next local image. Build log: `../builds/superdrastic-package.log`.

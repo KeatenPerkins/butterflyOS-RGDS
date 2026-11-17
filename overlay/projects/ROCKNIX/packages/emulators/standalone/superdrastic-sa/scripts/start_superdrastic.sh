@@ -1,0 +1,31 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+set -e
+. /etc/profile
+[ "${DEVICE_BUTTERFLY_DUAL_MENU}" = true ] || exit 1
+[ -f "$1" ] || exit 1
+TEST_ROOT=/storage/.config/superdrastic-test
+WORKDIR=${TEST_ROOT}/drastic
+mkdir -p "${WORKDIR}/config" "${WORKDIR}/system" "${WORKDIR}/backup" "${WORKDIR}/savestates"
+if [ ! -f "${WORKDIR}/config/drastic.cfg" ]; then
+  config=/storage/.config/drastic/config/drastic.cfg
+  [ -f "$config" ] || config=/usr/config/drastic/config/drastic.cfg
+  cp "$config" "${WORKDIR}/config/drastic.cfg"
+fi
+ln -sfn /usr/config/drastic/drastic "${WORKDIR}/drastic"
+for bios in nds_bios_arm9.bin nds_bios_arm7.bin; do
+  if [ -f "/storage/roms/bios/${bios}" ]; then
+    ln -sfn "/storage/roms/bios/${bios}" "${WORKDIR}/system/${bios}"
+  fi
+done
+export DSFLIP_DRASTIC_DIR="$WORKDIR"
+export DSFLIP_STATE="${TEST_ROOT}/state"
+export DSFLIP_DATA="${TEST_ROOT}/data" DSFLIP_LOGDIR="${TEST_ROOT}/logs"
+export DSFLIP_MENU=1 DSFLIP_MENU_FONT=/usr/share/fonts/liberation/LiberationSans-Regular.ttf
+export DSFLIP_TOP=DSI-2 DSFLIP_TOUCH=fe5e0000.i2c
+export DSFLIP_HANDOVER=vt DSFLIP_VT=12 DSFLIP_FALLBACK=0
+export DSFLIP_CPUGOV=0 DSFLIP_GPU_CLOCKS=0 DSFLIP_AUDIO_RATE=0
+export DSFLIP_LID=0 DSFLIP_HOME=0 DSFLIP_SHADER=none
+export DSFLIP_SHADER_DIR=/usr/lib/superdrastic/shaders
+unset LD_PRELOAD
+exec /usr/lib/superdrastic/superdrastic-run "${WORKDIR}/drastic" "$1"

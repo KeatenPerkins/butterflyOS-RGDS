@@ -1,14 +1,5 @@
---- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
-+++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
-@@ -1683,6 +1683,8 @@
-   ### Create es_systems
-   mk_es_systems
- 
-+  ${TOOLCHAIN}/bin/python3 ${ROOT}/projects/ROCKNIX/packages/ui/themes/es-theme-butterflyos/sources/configure_home.py ${ESTMP}/es_systems.cfg
-+
-   ### Generate document
-   mk_system_doc
- 
+diff --git a/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_settings.cfg b/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_settings.cfg
+index ad3c01d..534372b 100644
 --- a/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_settings.cfg
 +++ b/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_settings.cfg
 @@ -1,3 +1,10 @@
@@ -22,3 +13,27 @@
 +	<string name="TransitionStyle" value="instant" />
 +	<string name="FullScreenMenu" value="true" />
  </config>
+diff --git a/projects/ROCKNIX/packages/virtual/emulators/package.mk b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+index 8b2ba8a..702db93 100644
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -11,6 +11,10 @@ PKG_TOOLCHAIN="manual"
+ PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
+           ppsspp-sa scummvm-sa touchhle-sa vice-sa wine"
+ 
++if [ "${DEVICE}" = "RK3566" ]; then
++  PKG_EMUS+=" superdrastic-sa"
++fi
++
+ EMUS_32BIT=""
+ 
+ PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays retropie-shaders slang-shaders"
+@@ -1683,6 +1687,8 @@ makeinstall_target() {
+   ### Create es_systems
+   mk_es_systems
+ 
++  ${TOOLCHAIN}/bin/python3 ${ROOT}/projects/ROCKNIX/packages/ui/themes/es-theme-butterflyos/sources/configure_home.py ${ESTMP}/es_systems.cfg
++
+   ### Generate document
+   mk_system_doc
+ 
