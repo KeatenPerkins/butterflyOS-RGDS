@@ -1,0 +1,12 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -1506,7 +1506,8 @@
+ 		}
+ 		if (mCurrentView == nullptr || mCurrentView == mSystemListView)
+ 			return false;
+-		Transform4x4f trans = mCamera * parentTransform;
++		Transform4x4f trans = parentTransform;
++		trans.translate(-mCurrentView->getPosition());
+ 		return mCurrentView->hitTest(x, y, trans, pResult);
+ 	}
+ 	bool ret = false;

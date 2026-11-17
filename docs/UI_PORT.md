@@ -375,3 +375,13 @@ records SDL mouse-event window IDs rather than relying on SDL_GetMouseFocus,
 which changes to the primary window on touch release. Frontend-only build passed
 and was installed live. First-touch/release regression test pending; full image
 has not been rebuilt with this fix.
+
+## Lower-screen first-press coordinates
+
+After patch 105 user confirmed no upper carousel movement but noticed an initial
+approximately half-second delay. Lower rendering translates by the view's own
+position; hit-testing still used mCamera, which updates after goToGameList on the
+next frame. Patch 106 uses the same view-position transform as lower rendering,
+so the initial touch can hit the displayed grid before the camera update.
+Frontend build passed; installed live for first-touch verification. This fixes a
+specific coordinate mismatch; physical timing confirmation remains pending.
