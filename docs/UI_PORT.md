@@ -349,3 +349,12 @@ border styling. Generator: tools/update_console_cards.py; source names come from
 the built es_systems.cfg. Original art is retained separately. Embedded image data
 avoids librsvg restrictions on parent-directory image references. Live capture
 verified Game Boy/GBA/GBC/DS/NES/PICO-8 artwork and labels together.
+
+## Readable text entry
+
+Ported the Flip's dark editable-text treatment to RG DS: input text and the caret
+use dark ink against the built-in pale entry box, including the unfocused caret.
+Patch 104 compiled successfully and was installed as a live frontend override;
+service is active. Physical contrast confirmation pending. Saved for the next
+image; the just-flashed full image does not contain this later fix. Runtime live
+binary selection is under /run and ends at reboot.

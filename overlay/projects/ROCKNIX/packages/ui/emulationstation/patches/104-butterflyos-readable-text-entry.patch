@@ -1,0 +1,23 @@
+--- a/es-core/src/components/TextEditComponent.cpp
++++ b/es-core/src/components/TextEditComponent.cpp
+@@ -283,7 +283,7 @@
+ void TextEditComponent::onTextChanged()
+ {
+ 	std::string wrappedText = (isMultiline() ? mFont->wrapText(mText, getTextAreaSize().x()) : mText);
+-	mTextCache = std::unique_ptr<TextCache>(mFont->buildTextCache(wrappedText, 0, 0, (ThemeData::getMenuTheme()->Text.color & 0xFFFFFF00) | getOpacity()));
++	mTextCache = std::unique_ptr<TextCache>(mFont->buildTextCache(wrappedText, 0, 0, 0x10182700 | getOpacity()));
+ 	
+ 	if(mCursor > (int)mText.length())
+ 		mCursor = (unsigned int)mText.length();
+@@ -363,9 +363,9 @@
+ 		{
+ 			float cursorHeight = mFont->getHeight() * 0.8f;
+ 
+-			auto cursorColor = (ThemeData::getMenuTheme()->Text.color & 0xFFFFFF00) | getOpacity();
++			auto cursorColor = 0x10182700 | getOpacity();
+ 			if (!mEditing)
+-				cursorColor = (ThemeData::getMenuTheme()->Text.color & 0xFFFFFF00) | (unsigned char) (getOpacity() * 0.25f);
++				cursorColor = 0x10182700 | (unsigned char) (getOpacity() * 0.25f);
+ 
+ 			Renderer::drawRect(cursorPos.x(), cursorPos.y() + (mFont->getHeight() - cursorHeight) / 2, 2.0f, cursorHeight, cursorColor, cursorColor); // 0x000000FF
+ 		}
