@@ -37,3 +37,7 @@ The pinned library cross-built successfully for AArch64 on 2026-11-17, with its 
 ### First-launch asset correction
 
 The first hardware launch initialized DRM successfully but DraStic reported missing `drastic_bios_arm9.bin`; its private system directory was empty. The device's `cp -an source/. existing-directory/` returned success while copying zero files. The launcher now copies absent support files individually and preserves existing files/symlinks. The corrected copy ran on the local test device; private ARM7/ARM9 replacement BIOS files matched the bundled originals, and microphone data was present. Game-launch retesting is pending. This correction is queued after image 20261118T165542Z; normal DraStic was unchanged.
+
+### Returned-menu touch
+
+The user confirmed successful SuperDrastic launch and in-game touch after the asset repair. Returned-menu touch initially failed: tracing showed SDL lost its touch registration after recreating the frontend windows. The single-seat compositor test resolved the failure, with a user-reported short input-registration delay. The production configuration generator now uses seat0 consistently. No SDL library patch is retained. Check ordinary DraStic, repeated exits, and the next fresh image as regressions.

@@ -23,9 +23,15 @@ def main():
         if not all(re.fullmatch(r"[A-Za-z0-9_-]+", value) for value in (top, bottom)):
             raise SystemExit("Invalid display identifier")
         state.mkdir(exist_ok=True)
-        base = "\n".join(line for line in config.read_text().splitlines()
-                         if not ("seat seat1 attach" in line and "Goodix" in line)) + "\n"
-        base += f"seat seat1 attach {TOUCH}\n"
+        lines = []
+        for line in config.read_text().splitlines():
+            line = re.sub(r"\bseat1\b", "seat0", line)
+            if "seat seat0 attach" in line and "Goodix" in line:
+                continue
+            if "seat seat0" not in line or line not in lines:
+                lines.append(line)
+        base = "\n".join(lines) + "\n"
+        base += f"seat seat0 attach {TOUCH}\n"
         for name, matrix, output in (("menu", "1 0 0 0 1 0", bottom),
                                      ("game", "0.5 0 0.5 0 1 0", top)):
             write(state / (name + ".conf"), base +

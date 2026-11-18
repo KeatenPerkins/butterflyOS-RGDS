@@ -390,3 +390,11 @@ User validation after patch 106: initial menu touch was fully responsive, with n
 perceived delay, and DraStic still worked. Mark first-touch routing/coordinates
 and DS regression as passed on the local test device. Include patches 104–106
 and the Grid default in the next complete image; no new full rebuild requested.
+
+### 2026-11-18: single input seat after emulator return
+
+This supersedes the earlier seat0/seat1 findings above. The earlier working setup still created two Wayland seats. SDL2 has a single Wayland input record; after renderer teardown/reinitialization, capability events from the seat without touch could leave SDL with zero touch devices. The input trace showed normal touch/click events before launch and no registered touch device after return. Restarting only the frontend restored it.
+
+A clean compositor restart with only seat0 restored touch after SuperDrastic exit. The user confirmed game touch and returned-menu touch, with approximately 0.3 seconds before menu touch responds. The successful trace contains touch and synthetic click events after return. The generator now normalizes both menu/game templates to seat0 and removes duplicate virtual-keyboard attachments; calibration and output mapping are unchanged.
+
+The unsuccessful SDL touch-state experiment was rolled back and is not included in the overlay. Original SDL remains in use. Temporary frontend tracing was removed after evidence collection. The live single-seat test uses a runtime Sway override and does not survive reboot; the generator fix is queued for the next image. Ordinary DraStic and fresh-image regression tests remain required.
