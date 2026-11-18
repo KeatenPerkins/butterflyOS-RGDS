@@ -103,3 +103,5 @@ Fresh-device testing remains pending. Priorities:
 - Ordinary DraStic still works; optional SuperDrastic launches, handles both screens/touch, opens its menu, saves/loads privately, quits cleanly, and survives sleep/resume.
 
 The image is local and has not been published or flashed by the build process.
+
+Fresh-flash result: the 20261118T165542Z image booted, but setup did not auto-open because the early userconfig service did not initialize the device identity used to find its first-boot hook. The dispatcher correction was tested live with an empty service-like environment and successfully opened the wizard. That correction is queued for the next rebuild; it is not in this image artifact. Other device testing can continue.

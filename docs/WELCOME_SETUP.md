@@ -36,3 +36,7 @@ Country filtering cross-built and was deployed live on 2026-11-18. The device ta
 First-boot qualification for the next image: fresh flash shows setup once; Back, Skip All, or completion followed by a frontend restart does not auto-open it again; Settings still reopens it. Updating an already configured card must not create the pending marker.
 
 The first-boot-only frontend guard and quirks package cross-built successfully on 2026-11-18; the executable device first-boot hook was verified in the installed package. Shell syntax and the complete welcome patch chain checks passed. Fresh-flash and update behavior still need validation with the next full test image. Build log: `../../builds/welcome-firstboot-only.log`.
+
+### First-boot service environment correction
+
+Fresh-image testing found that `userconfig.service` sources only `001-functions`; it does not initialize `QUIRK_DEVICE`. The first-boot hook dispatch now loads `002-autostart` when the device identity is missing. On the local test device, an empty-environment test reproduced the missing identity, resolved Anbernic RG DS Plus, and created the pending marker. Restarting the frontend consumed the marker and opened the wizard. The next rebuilt image still needs a complete fresh-boot retest.
