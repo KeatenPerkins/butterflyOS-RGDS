@@ -162,6 +162,8 @@
     <text name="select-menu-hint-label" extra="true"><pos>0.309 0.901</pos><size>0.245 0.057</size><fontPath>${fontBold}</fontPath><fontSize>0.029</fontSize><forceUppercase>false</forceUppercase><alignment>left</alignment><verticalAlignment>center</verticalAlignment><color>d9e7ffff</color><text>Shut Down Menu</text><zIndex>8</zIndex></text>
     <image name="start-menu-hint" extra="true"><pos>0.585 0.907</pos><maxSize>0.06 0.045</maxSize><path>./assets/button_start.svg</path><zIndex>8</zIndex></image>
     <text name="start-menu-hint-label" extra="true"><pos>0.653 0.901</pos><size>0.15 0.057</size><fontPath>${fontBold}</fontPath><fontSize>0.029</fontSize><forceUppercase>false</forceUppercase><alignment>left</alignment><verticalAlignment>center</verticalAlignment><color>d9e7ffff</color><text>Main Menu</text><zIndex>8</zIndex></text>
+    <image name="start-centered-hint" extra="true"><pos>0.391 0.907</pos><maxSize>0.06 0.045</maxSize><path>./assets/button_start.svg</path><zIndex>8</zIndex></image>
+    <text name="start-centered-hint-label" extra="true"><pos>0.459 0.901</pos><size>0.15 0.057</size><fontPath>${fontBold}</fontPath><fontSize>0.029</fontSize><forceUppercase>false</forceUppercase><alignment>left</alignment><verticalAlignment>center</verticalAlignment><color>d9e7ffff</color><text>Main Menu</text><zIndex>8</zIndex></text>
     <image name="r1-hint" extra="true"><pos>0.815 0.907</pos><maxSize>0.055 0.045</maxSize><path>./assets/button_r1.png</path><zIndex>8</zIndex></image>
     <text name="r1-hint-label" extra="true"><pos>0.879 0.901</pos><size>0.07 0.057</size><fontPath>${fontBold}</fontPath><fontSize>0.029</fontSize><forceUppercase>false</forceUppercase><alignment>left</alignment><verticalAlignment>center</verticalAlignment><color>d9e7ffff</color><text>Right</text><zIndex>8</zIndex></text>
   </view>
@@ -234,6 +236,8 @@
       <text>Search</text>
       <zIndex>8</zIndex>
     </text>
+    <image name="view-options-hint" extra="true"><origin>0 1</origin><pos>0.355 0.953</pos><maxSize>0.065 0.045</maxSize><path>/usr/config/emulationstation/resources/help/button_select.svg</path><zIndex>8</zIndex></image>
+    <text name="view-options-hint-label" extra="true"><origin>0 1</origin><pos>0.427 0.9595</pos><size>0.30 0.06</size><fontPath>${fontBold}</fontPath><fontSize>0.031</fontSize><forceUppercase>false</forceUppercase><alignment>left</alignment><verticalAlignment>center</verticalAlignment><color>d9e7ffff</color><text>Menu Options</text><zIndex>8</zIndex></text>
     <image name="favorite-button-hint" extra="true">
       <origin>0 1</origin>
       <pos>0.745 0.9595</pos>

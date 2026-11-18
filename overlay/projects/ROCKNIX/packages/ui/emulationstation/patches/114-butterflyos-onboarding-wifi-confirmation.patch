@@ -1,0 +1,93 @@
+--- a/es-app/src/guis/GuiWifi.h
++++ b/es-app/src/guis/GuiWifi.h
+@@ -16,6 +16,7 @@
+ private:
+ 	void	load(std::vector<std::string> ssids);
+ 
++	void showConnectionSuccess();
+ 	void	onManualInput();
+ 	void	onRefresh();
+ 
+@@ -26,4 +27,5 @@
+ 	std::string mTitle;
+ 
+ 	bool		mWaitingLoad;
++	bool mTouchSetup;
+ };
+--- a/es-app/src/guis/GuiWifi.cpp
++++ b/es-app/src/guis/GuiWifi.cpp
+@@ -13,11 +13,36 @@
+ #include "guis/GuiTextEditPopupKeyboard.h"
+ #include "GuiLoading.h"
+ 
++namespace {
++class GuiWifiConnectedMessage : public GuiMsgBox
++{
++public:
++    GuiWifiConnectedMessage(Window* window, const std::function<void()>& onClose) :
++        GuiMsgBox(window, _("CONNECTED SUCCESSFULLY"), _("OK"), onClose), mOnClose(onClose) { }
++
++    void update(int deltaTime) override
++    {
++        GuiMsgBox::update(deltaTime);
++        if (mWindow->peekGui() != this) return;
++        mElapsed += deltaTime;
++        if (mElapsed < 1500) return;
++        auto onClose = mOnClose;
++        delete this;
++        if (onClose) onClose();
++    }
++
++private:
++    int mElapsed = 0;
++    std::function<void()> mOnClose;
++};
++}
++
+ GuiWifi::GuiWifi(Window* window, const std::string title, bool touchSetup)
+ 	: GuiComponent(window), mMenu(window, title.c_str())
+ {
+ 	mTitle = title;
+ 	mWaitingLoad = false;
++	mTouchSetup = touchSetup;
+ 
+ 	auto theme = ThemeData::getMenuTheme();
+ 	if (touchSetup)
+@@ -103,6 +128,15 @@
+ 	mWaitingLoad = false;
+ }
+ 
++void GuiWifi::showConnectionSuccess()
++{
++    auto refresh = [this] { load(ApiSystem::getInstance()->getWifiNetworks()); };
++    if (mTouchSetup)
++        mWindow->pushGui(new GuiWifiConnectedMessage(mWindow, refresh));
++    else
++        mWindow->pushGui(new GuiMsgBox(mWindow, _("CONNECTED SUCCESSFULLY"), _("OK"), refresh));
++}
++
+ void GuiWifi::connectNetwork(const std::string& ssid, bool isSaved)
+ {
+ 	Window* window = mWindow;
+@@ -116,9 +150,7 @@
+ 					SystemConf::getInstance()->set("wifi.ssid", ssid);
+ 					SystemConf::getInstance()->set("wifi.key", "");
+ 					SystemConf::getInstance()->saveSystemConf();
+-					window->pushGui(new GuiMsgBox(window, _("CONNECTED SUCCESSFULLY"), _("OK"), [this] {
+-						this->load(ApiSystem::getInstance()->getWifiNetworks());
+-					}));
++					showConnectionSuccess();
+ 				} else {
+ 					window->pushGui(new GuiMsgBox(window, _("FAILED TO CONNECT"), _("OK")));
+ 				}
+@@ -142,9 +174,7 @@
+ 				},
+ 				[this, window, ssid](bool success) {
+ 					if (success) {
+-						window->pushGui(new GuiMsgBox(window, _("CONNECTED SUCCESSFULLY"), _("OK"), [this] {
+-							this->load(ApiSystem::getInstance()->getWifiNetworks());
+-						}));
++						showConnectionSuccess();
+ 					} else {
+ 						window->pushGui(new GuiMsgBox(window, _("FAILED TO CONNECT"), _("OK")));
+ 					}

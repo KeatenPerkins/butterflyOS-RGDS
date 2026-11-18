@@ -124,3 +124,17 @@ Fresh-card testing remains required: first-boot wizard appears once; default DS
 launch, in-game save/load, separate save states, sleep/resume, and menu touch after
 quitting both DS launchers. The image has not been published or flashed.
 Verification report: `../builds/20261118T205402Z/artifact-verification.json`.
+
+## Queued after live testing of 20261118T205402Z
+
+The user passed single-tap Back navigation, larger onboarding controls, and the
+contextual help-strip layout on the local test device. Onboarding buttons use
+larger touch targets and option text is about 20% larger, including its Wi-Fi
+picker; normal Settings retains its original sizing. Successful Wi-Fi connection
+messages in onboarding now auto-close after 1.5 seconds; errors remain manual.
+Games and Favorites move Select → Menu Options to the lower help strip and center
+Start on top. Settings hides Select and Start hints; Tools and Media retain their
+existing layout. Both themes include the help-strip changes.
+
+These source changes are queued for the next full image. Live frontend/theme
+overrides reset on reboot and are not part of the already-flashed image.
