@@ -4,9 +4,15 @@ set -e
 . /etc/profile
 [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = true ] || exit 1
 [ -f "$1" ] || exit 1
-TEST_ROOT=/storage/.config/superdrastic-test
-WORKDIR=${TEST_ROOT}/drastic
-mkdir -p "${WORKDIR}/config" "${WORKDIR}/system" "${WORKDIR}/backup" "${WORKDIR}/savestates"
+APP_ROOT=/storage/.config/superdrastic
+WORKDIR=${APP_ROOT}/drastic
+mkdir -p "${WORKDIR}/config" "${WORKDIR}/system" "${WORKDIR}/savestates"
+mkdir -p /storage/roms/nds
+if [ -e "${WORKDIR}/backup" ] && [ ! -L "${WORKDIR}/backup" ]; then
+  echo "Existing private save folder preserved: ${WORKDIR}/backup" >&2
+  exit 1
+fi
+ln -sfn /storage/roms/nds "${WORKDIR}/backup"
 if [ ! -f "${WORKDIR}/config/drastic.cfg" ]; then
   config=/storage/.config/drastic/config/drastic.cfg
   [ -f "$config" ] || config=/usr/config/drastic/config/drastic.cfg
@@ -31,8 +37,8 @@ for bios in nds_bios_arm9.bin nds_bios_arm7.bin; do
   fi
 done
 export DSFLIP_DRASTIC_DIR="$WORKDIR"
-export DSFLIP_STATE="${TEST_ROOT}/state"
-export DSFLIP_DATA="${TEST_ROOT}/data" DSFLIP_LOGDIR="${TEST_ROOT}/logs"
+export DSFLIP_STATE="${APP_ROOT}/state"
+export DSFLIP_DATA="${APP_ROOT}/data" DSFLIP_LOGDIR="${APP_ROOT}/logs"
 export DSFLIP_MENU=1 DSFLIP_MENU_FONT=/usr/share/fonts/liberation/LiberationSans-Regular.ttf
 export DSFLIP_TOP=DSI-2 DSFLIP_TOUCH=fe5e0000.i2c
 export DSFLIP_HANDOVER=vt DSFLIP_VT=12 DSFLIP_FALLBACK=0

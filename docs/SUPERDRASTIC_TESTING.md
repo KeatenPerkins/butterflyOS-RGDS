@@ -1,34 +1,34 @@
-# Optional SuperDrastic testing
+# SuperDrastic integration and testing
 
-The next local image includes **SuperDrastic** as an alternative Nintendo DS emulator choice. Normal **DraStic remains the default**. Select SuperDrastic in a game's advanced emulator settings to qualify it before changing any defaults.
+The next local image makes **SuperDrastic the default Nintendo DS emulator** at the user's request. Ordinary **DraStic remains available** in advanced emulator settings. Existing explicit per-system or per-game emulator choices still take priority.
 
 SuperDrastic is an MIT-licensed companion to the existing proprietary Linux DraStic emulator, not a replacement emulator. It provides direct dual-screen output and a larger touch menu with Resume, Save, Load, Quick Settings, DraStic Menu, and Quit. The M button opens that menu. Its initial appearance is upstream's theme; ButterflyOS styling comes after functionality passes.
 
 Source: [JorreFog/SuperDrastic](https://github.com/JorreFog/SuperDrastic/tree/87e45514695da0839aaa8d77d73a0aa73f1a2428). The pinned revision matches the backend studied in BananaOS. The package fetches and verifies its source archive during the build.
 
-## Save isolation
+## Saves and states
 
-This qualification launcher uses `/storage/.config/superdrastic-test/drastic/`:
+The default launcher uses `/storage/.config/superdrastic/drastic/`:
 
-- Standard DraStic support files, bundled replacement BIOS files, and microphone data are supplied from the installed DraStic package. Existing private files are retained.
+- Standard support files, bundled replacement BIOS files, and microphone data come from the installed DraStic package. Existing files are retained.
 - `config/` initially copies the current DraStic controls, or the shipped defaults.
-- `backup/` holds its own in-game saves.
-- `savestates/` holds its own states.
+- `backup/` links to `/storage/roms/nds`, the ordinary DraStic in-game save directory. Both launchers use the same DraStic binary and save format, so existing in-game saves remain available.
+- `savestates/` holds SuperDrastic's separate state slots. Ordinary DraStic's numbered states are not imported or overwritten.
 
-Existing DraStic saves and states are neither imported nor overwritten. A game therefore starts fresh unless a test save is deliberately copied into this private directory. Returning the emulator setting to DraStic returns to the ordinary save locations. Do not mistake a new test game for a missing original save.
+Earlier private test saves under `/storage/.config/superdrastic-test/` are left untouched and are not automatically merged. An existing real `backup/` directory in the new production profile is preserved and causes the launcher to stop rather than silently replacing it with a link.
 
-Logs are under `/storage/.config/superdrastic-test/logs/`. The launcher switches virtual terminals so Sway releases the display, and the upstream runner restores the previous terminal after exit. Plain-DraStic fallback is disabled so an integration failure is visible instead of silently testing the wrong backend. Existing OS lid and power handling stays responsible for sleep; SuperDrastic's own lid/home handlers and clock/audio-rate adjustments are disabled for initial testing.
+Logs are under `/storage/.config/superdrastic/logs/`. The launcher switches virtual terminals so Sway releases the display; the upstream runner restores the previous terminal after exit. Plain-DraStic fallback is disabled so an integration failure stays visible. Existing OS lid/power handling remains responsible for sleep; SuperDrastic's own lid/home handlers and clock/audio-rate adjustments stay disabled for now.
 
 ## Qualification checklist
 
 1. Launch a test game; confirm both screens, audio, buttons, and accurate lower-screen touch.
 2. Press M; confirm the large menu appears, navigation works, and Resume returns cleanly.
-3. Test a private in-game save, state save/load, and relaunch persistence.
+3. Test a shared in-game save, private state save/load, and relaunch persistence.
 4. Quit from the menu and confirm the frontend and lower-screen touch return.
 5. Test lid sleep/resume, charger insertion/removal, and repeated launches.
 6. Return to ordinary DraStic and verify its controls, touch, and original saves remain intact.
 
-A package build is not hardware qualification. No default change is planned until these tests pass on the local test device.
+A package build is not hardware qualification. Save/load persistence and lid sleep/resume still need qualification in the rebuilt image.
 
 ## Build verification
 

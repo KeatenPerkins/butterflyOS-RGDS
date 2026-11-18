@@ -19,6 +19,11 @@ def configure(systems_path, settings_path=None):
             if emulators is not None and emulators.find("emulator[@name='superdrastic']") is None:
                 emulator = ET.SubElement(emulators, "emulator", name="superdrastic")
                 ET.SubElement(ET.SubElement(emulator, "cores"), "core").text = "superdrastic-sa"
+            if emulators is not None:
+                for emulator in emulators.findall("emulator"):
+                    for core in emulator.findall("cores/core"):
+                        selected = emulator.get("name") == "superdrastic" and core.text == "superdrastic-sa"
+                        core.set("default", "true" if selected else "false")
         if system.findtext("name") == "mplayer":
             system.find("fullname").text = "Media"
             system.find("theme").text = "media"
