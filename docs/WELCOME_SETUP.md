@@ -3,7 +3,7 @@
 The RG DS Plus setup wizard keeps ButterflyOS artwork, a welcome banner, and page progress on the top screen. The lower screen presents one task at a time, with touch/controller navigation and Back/Next buttons plus **Skip All**:
 
 1. **Language** — choose an installed UI language or keep the default. Existing translated interface strings change for subsequent pages; new introduction text still needs translation.
-2. **Time zone** — choose a local zone from the installed time-zone database.
+2. **Time zone** — choose a region, then a nearby city from its shorter alphabetical list. Common US zones have labels such as Chicago - Central Time. The current zone remains selected, UTC is available, and additional ocean/Antarctic zones remain under Other Regions / Oceans. The actual installed time-zone identifier is saved so daylight-saving rules remain automatic.
 3. **Wi-Fi** — open the network picker, connect, and return to continue. Next allows offline setup; opening the picker enables the Wi-Fi radio.
 4. **Device name** — choose the network hostname. Names use 1–63 letters, numbers, or hyphens, with a letter or number at each end.
 5. **SSH password** — optionally set and confirm a new root password, and choose whether SSH is enabled. Leaving both fields empty keeps the current password. The password also applies to other root-authenticated services through the existing OS password utility.
@@ -28,3 +28,5 @@ Normal settings and emulator menus remain on the lower screen. The dedicated upp
 The earlier single-page hub was compiled and captured live on 2026-11-18. This guided flow supersedes that layout. Hardware qualification of the guided pages is recorded separately; building the frontend does not qualify every setup action.
 
 The guided version cross-built successfully on 2026-11-18 and was loaded on the local test device. Captures confirmed the upper-screen banner, lower-screen language page, and the single Next/Back/Skip All button strip. Full page interaction, password changes, and completion persistence remain user qualification steps. Build log: `../../builds/guided-skip.log`.
+
+The region/city picker cross-built successfully and was deployed to the local test device on 2026-11-18. Its patch reverse-check passed. User validation of region switching and saved selection is pending. Build log: `../../builds/timezone-regions.log`.

@@ -1,0 +1,84 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -296,8 +296,9 @@
+     }
+     else if (step == 1)
+     {
+-        page->addGroup(_("CHOOSE YOUR LOCAL TIME ZONE."));
+-        auto choices = std::make_shared<OptionListComponent<std::string>>(window, _("TIMEZONE"), false);
++        page->addGroup(_("CHOOSE A REGION, THEN A NEARBY CITY IN YOUR TIME ZONE."));
++        auto regions = std::make_shared<OptionListComponent<std::string>>(window, _("REGION"), false);
++        auto choices = std::make_shared<OptionListComponent<std::string>>(window, _("CITY / TIME ZONE"), false);
+         auto current = SystemConf::getInstance()->get("system.timezone");
+         if (current.empty()) current = Utils::Platform::GetShOutput("/usr/bin/timeinfo current_timezone");
+         auto trim = [](std::string value) {
+@@ -305,14 +306,66 @@
+             return start == std::string::npos ? std::string() : value.substr(start, value.find_last_not_of(" \t\r\n") - start + 1);
+         };
+         current = trim(current);
++        if (current.empty()) current = "UTC";
++        auto regionFor = [](const std::string& zone) -> std::string {
++            auto prefix = zone.substr(0, zone.find('/'));
++            if (prefix == "America") return "Americas";
++            if (prefix == "Europe" || prefix == "Asia" || prefix == "Africa") return prefix;
++            if (prefix == "Australia" || prefix == "Pacific") return "Oceania";
++            if (prefix == "Etc" || zone == "UTC" || zone == "GMT") return "UTC";
++            return "Other";
++        };
++        auto labelFor = [](std::string zone) {
++            const std::map<std::string, std::string> familiar = {
++                {"America/Chicago", "Chicago - Central Time"},
++                {"America/New_York", "New York - Eastern Time"},
++                {"America/Denver", "Denver - Mountain Time"},
++                {"America/Los_Angeles", "Los Angeles - Pacific Time"},
++                {"America/Anchorage", "Anchorage - Alaska Time"},
++                {"Pacific/Honolulu", "Honolulu - Hawaii Time"},
++                {"UTC", "UTC - Coordinated Universal Time"}
++            };
++            auto familiarName = familiar.find(zone);
++            if (familiarName != familiar.end()) return familiarName->second;
++            std::replace(zone.begin(), zone.end(), '_', ' ');
++            auto slash = zone.find('/');
++            if (slash == std::string::npos) return zone;
++            auto city = zone.substr(slash + 1);
++            auto subregion = city.find_last_of('/');
++            if (subregion != std::string::npos)
++                city = city.substr(subregion + 1) + " (" + city.substr(0, subregion) + ")";
++            return city;
++        };
++        std::vector<std::pair<std::string, std::string>> zones;
+         std::string timezone;
+         for (std::stringstream stream(Utils::Platform::GetShOutput("/usr/bin/timeinfo timezones")); std::getline(stream, timezone, ','); )
+         {
+             timezone = trim(timezone);
+-            if (!timezone.empty()) choices->add(timezone, timezone, timezone == current);
++            if (!timezone.empty()) zones.emplace_back(labelFor(timezone), timezone);
+         }
+-        if (!choices->hasSelection()) choices->add(current.empty() ? "UTC" : current, current.empty() ? "UTC" : current, true);
+-        page->addWithLabel(_("TIMEZONE"), choices);
++        for (const auto& zone : {current, std::string("UTC")})
++            if (std::none_of(zones.begin(), zones.end(), [&zone](const auto& item) { return item.second == zone; }))
++                zones.emplace_back(labelFor(zone), zone);
++        std::sort(zones.begin(), zones.end());
++        const std::vector<std::pair<std::string, std::string>> regionNames = {
++            {_("AMERICAS"), "Americas"}, {_("EUROPE"), "Europe"}, {_("ASIA"), "Asia"},
++            {_("AFRICA"), "Africa"}, {_("OCEANIA"), "Oceania"}, {_("UTC"), "UTC"},
++            {_("OTHER REGIONS / OCEANS"), "Other"}
++        };
++        for (const auto& region : regionNames)
++            if (std::any_of(zones.begin(), zones.end(), [&region, regionFor](const auto& zone) { return regionFor(zone.second) == region.second; }))
++                regions->add(region.first, region.second, region.second == regionFor(current));
++        auto populate = [choices, zones, current, regionFor](const std::string& region) {
++            choices->clear();
++            for (const auto& zone : zones)
++                if (regionFor(zone.second) == region) choices->add(zone.first, zone.second, zone.second == current);
++            if (!choices->hasSelection()) choices->selectFirstItem();
++            choices->invalidate();
++        };
++        populate(regions->getSelected());
++        regions->setSelectedChangedCallback([populate](std::string region) { populate(region); });
++        page->addWithLabel(_("REGION"), regions);
++        page->addWithLabel(_("CITY / TIME ZONE"), choices);
+         apply = [choices, error] {
+             auto zone = choices->getSelected();
+             std::string target = "/usr/share/zoneinfo/" + zone;
