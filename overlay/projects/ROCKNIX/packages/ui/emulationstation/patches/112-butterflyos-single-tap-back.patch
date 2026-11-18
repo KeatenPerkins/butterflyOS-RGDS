@@ -1,0 +1,41 @@
+--- a/es-core/src/components/ImageGridComponent.h
++++ b/es-core/src/components/ImageGridComponent.h
+@@ -100,6 +100,8 @@
+ 	void onSizeChanged() override;
+ 	inline void setCursorChangedCallback(const std::function<void(CursorState state)>& func) { mCursorChangedCallback = func; }
+ 
++	void setSingleClickPredicate(const std::function<bool(const T&)>& predicate) { mSingleClickPredicate = predicate; }
++
+ 	void setThemeName(std::string name) { mName = name; };
+ 
+ 	virtual void topWindow(bool isTop);
+@@ -195,6 +197,7 @@
+ 	ScrollbarComponent mScrollbar;
+ 
+ 	std::function<void(CursorState state)> mCursorChangedCallback;
++	std::function<bool(const T&)> mSingleClickPredicate;
+ 
+ 	// Mouse
+ 	int		  mPressedCursor;
+@@ -1550,6 +1553,8 @@
+ 						mCursorChangedCallback(CURSOR_STOPPED);
+ 
+ 					mLastCursor = mCursor;
++					if (mSingleClickPredicate && mSingleClickPredicate(mEntries[mCursor].object))
++						mPressedCursor = mCursor;
+ 				}
+ 				else
+ 					mPressedCursor = mCursor;
+--- a/es-app/src/views/gamelist/GridGameListView.cpp
++++ b/es-app/src/views/gamelist/GridGameListView.cpp
+@@ -31,6 +31,10 @@
+ 	mGrid.setPosition(mSize.x() * 0.1f, mSize.y() * 0.1f);
+ 	mGrid.setDefaultZIndex(20);
+ 	mGrid.setCursorChangedCallback([&](const CursorState& /*state*/) { updateInfoPanel(); });
++	mGrid.setSingleClickPredicate([](FileData* const& file) {
++		return Settings::getInstance()->getBool("ButterflyDualScreen") &&
++			file != nullptr && file->getType() == FOLDER && file->getPath() == "..";
++	});
+ 	addChild(&mGrid);
+ 	
+ 	if (!themeName.empty())
