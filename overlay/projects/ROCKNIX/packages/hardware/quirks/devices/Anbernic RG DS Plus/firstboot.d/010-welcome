@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+mkdir -p /storage/.config
+touch /storage/.config/butterflyos-welcome.pending

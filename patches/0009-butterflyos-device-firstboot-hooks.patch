@@ -1,0 +1,15 @@
+--- a/projects/ROCKNIX/packages/sysutils/systemd/scripts/userconfig-setup
++++ b/projects/ROCKNIX/packages/sysutils/systemd/scripts/userconfig-setup
+@@ -59,6 +59,12 @@
+     done
+   fi
+ 
++  for setup in /usr/lib/autostart/quirks/devices/"${QUIRK_DEVICE}"/firstboot.d/*; do
++    if [ -f "${setup}" ] && [ -x "${setup}" ]; then
++      "${setup}"
++    fi
++  done
++
+   mkdir -p /storage/.config/modprobe.d  >/dev/null 2>&1
+   touch /storage/.configured  >/dev/null 2>&1
+   sync
