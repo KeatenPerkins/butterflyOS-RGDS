@@ -1,0 +1,88 @@
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -27,6 +27,8 @@
+ {
+ public:
+         GuiMenu(Window* window, bool animate = true, bool embedded = false);
++
++        void openWelcome(bool firstBoot = false);
+ 
+         bool input(InputConfig* config, Input input) override;        
+         std::vector<HelpPrompt> getHelpPrompts() override;      
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -131,8 +131,49 @@
+ #define fake_gettext_resolution_max_1K  _("maximum 1920x1080")
+ #define fake_gettext_resolution_max_640 _("maximum 640x480")
+ 
++void GuiMenu::openWelcome(bool firstBoot)
++{
++    auto welcome = new GuiSettings(mWindow, _("WELCOME TO BUTTERFLYOS"), _("LET'S PLAY"),
++        [this, firstBoot](GuiSettings* page) {
++            SystemConf::getInstance()->set("butterflyos.welcome.completed", "1");
++            SystemConf::getInstance()->saveSystemConf();
++            auto owner = firstBoot ? this : nullptr;
++            page->close();
++            delete owner;
++        });
++    auto theme = ThemeData::getMenuTheme();
++    ComponentListRow banner;
++    auto logo = std::make_shared<ImageComponent>(mWindow);
++    logo->setImage("/usr/share/themes/es-theme-butterflyos/assets/butterflyos-logo.png");
++    logo->setResize(Renderer::getScreenHeight() * 0.16f, Renderer::getScreenHeight() * 0.12f);
++    banner.addElement(logo, false);
++    banner.addElement(std::make_shared<TextComponent>(mWindow, _("YOUR GAMES. BOTH SCREENS.\nMAKE YOURSELF AT HOME."),
++        theme->TextSmall.font, theme->Text.color), true);
++    welcome->addRow(banner);
++    welcome->addGroup(_("A FEW THINGS TO GET STARTED"));
++    welcome->addWithDescription(_("1. LANGUAGE & TIME"), _("Set language and time zone. SSH password options are under Security."),
++        nullptr, [this] { openSystemSettings(); });
++    welcome->addWithDescription(_("2. CONNECT & TRANSFER"), _("Optional: connect Wi-Fi and enable SSH or file-transfer services."),
++        nullptr, [this] { openNetworkSettings(); });
++    welcome->addWithDescription(_("3. ADD YOUR GAMES"), _("Learn where games, BIOS files, and artwork belong."),
++        nullptr, [this] {
++            mWindow->pushGui(new GuiMsgBox(mWindow,
++                _("Put your own game files in the matching folders under /storage/roms.\n\nExamples: nds, nes, snes, gb, gbc, gba, and psx. Put required BIOS files in roms/bios.\n\nUse Network Settings to enable a supported file-transfer method. After copying games, choose Update Gamelists in Game Settings.\n\nThe OS card's Linux storage partition may not appear in Windows. The small boot partition is not the games folder."), _("GOT IT")));
++        });
++    welcome->addWithDescription(_("4. KNOW YOUR CONTROLS"), _("Use the pen or D-pad below. L1 and R1 change the top section."),
++        nullptr, [this] {
++            mWindow->pushGui(new GuiMsgBox(mWindow,
++                _("Touch an item or use the D-pad and A to select. B goes back.\n\nL1 / R1: change the top section\nStart: main menu\nSelect: shutdown menu\nY: search games\nX: game options\n\nSave and exit your game before shutting down. Emulator shortcuts vary; check the selected emulator's menu."), _("GOT IT")));
++        });
++    welcome->addGroup(_("SETUP IS OPTIONAL. YOU CAN RETURN HERE FROM SETTINGS."));
++    mWindow->pushGui(welcome);
++}
++
+ GuiMenu::GuiMenu(Window *window, bool animate, bool embedded) : GuiComponent(window), mEmbedded(embedded), mMenu(window, _(embedded ? "SETTINGS" : "MAIN MENU").c_str())
+ {
++	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++		addEntry(_("WELCOME & SETUP"), true, [this] { openWelcome(); }, "iconSystem");
++
+ 	// MAIN MENU
+ 	bool isFullUI = !UIModeController::getInstance()->isUIModeKid() && !UIModeController::getInstance()->isUIModeKiosk();
+ 
+--- a/es-app/src/main.cpp
++++ b/es-app/src/main.cpp
+@@ -4,6 +4,7 @@
+ #include "services/HttpServerThread.h"
+ #include "guis/GuiDetectDevice.h"
+ #include "guis/GuiMsgBox.h"
++#include "guis/GuiMenu.h"
+ #include "utils/FileSystemUtil.h"
+ #include "views/ViewController.h"
+ #include "CollectionSystemManager.h"
+@@ -671,6 +672,14 @@
+ 		std::remove(markerFile.c_str());
+ 	}
+ 
++    if (errorMsg == NULL && Settings::getInstance()->getBool("ButterflyDualScreen") &&
++        SystemConf::getInstance()->get("butterflyos.welcome.completed") != "1")
++    {
++        auto menu = new GuiMenu(&window, false);
++        window.pushGui(menu);
++        menu->openWelcome(true);
++    }
++
+ 	// Create a flag in  temporary directory to signal READY state
+ 	ApiSystem::getInstance()->setReadyFlag();
+ 
