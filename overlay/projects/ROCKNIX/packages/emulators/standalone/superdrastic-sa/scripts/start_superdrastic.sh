@@ -14,7 +14,12 @@ if [ ! -f "${WORKDIR}/config/drastic.cfg" ]; then
 fi
 for directory in system microphone; do
   mkdir -p "${WORKDIR}/${directory}"
-  cp -an "/usr/config/drastic/${directory}/." "${WORKDIR}/${directory}/"
+  for source in "/usr/config/drastic/${directory}/"*; do
+    destination="${WORKDIR}/${directory}/${source##*/}"
+    if [ -e "$source" ] && [ ! -e "$destination" ] && [ ! -L "$destination" ]; then
+      cp -a "$source" "$destination"
+    fi
+  done
 done
 for asset in game_database.xml usrcheat.dat drastic_logo_0.raw drastic_logo_1.raw; do
   ln -sfn "/usr/config/drastic/${asset}" "${WORKDIR}/${asset}"

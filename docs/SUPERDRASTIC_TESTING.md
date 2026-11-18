@@ -33,3 +33,7 @@ A package build is not hardware qualification. No default change is planned unti
 ## Build verification
 
 The pinned library cross-built successfully for AArch64 on 2026-11-17, with its runner, shaders, licenses, and launcher installed into the package. Shell syntax and the optional emulator entry were checked; repeated configuration preserves the DraStic default and does not duplicate the entry. Hardware qualification is pending the next local image. Build log: `../builds/superdrastic-package.log`.
+
+### First-launch asset correction
+
+The first hardware launch initialized DRM successfully but DraStic reported missing `drastic_bios_arm9.bin`; its private system directory was empty. The device's `cp -an source/. existing-directory/` returned success while copying zero files. The launcher now copies absent support files individually and preserves existing files/symlinks. The corrected copy ran on the local test device; private ARM7/ARM9 replacement BIOS files matched the bundled originals, and microphone data was present. Game-launch retesting is pending. This correction is queued after image 20261118T165542Z; normal DraStic was unchanged.
