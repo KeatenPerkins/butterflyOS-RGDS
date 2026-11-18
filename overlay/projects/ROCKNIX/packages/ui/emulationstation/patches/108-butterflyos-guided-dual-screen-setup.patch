@@ -1,0 +1,380 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -1,4 +1,10 @@
+ #include "guis/GuiMenu.h"
++#include "LocaleES.h"
++#include <sys/wait.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <cerrno>
++#include <fstream>
+ 
+ #include "components/OptionListComponent.h"
+ #include "components/SliderComponent.h"
+@@ -131,42 +137,284 @@
+ #define fake_gettext_resolution_max_1K  _("maximum 1920x1080")
+ #define fake_gettext_resolution_max_640 _("maximum 640x480")
+ 
++struct ButterflyWelcomeState
++{
++    std::string hostname, password, confirmation;
++};
++
++namespace {
++class ButterflyWelcomePage : public GuiSettings
++{
++public:
++    ButterflyWelcomePage(Window* window, const std::string& title, int step) :
++        GuiSettings(window, title, std::string("-----")), mLogo(window), mTitle(window), mSubtitle(window), mProgress(window)
++    {
++        const float w = Renderer::getScreenWidth(), h = Renderer::getScreenHeight();
++        mLogo.setImage("/usr/share/themes/es-theme-butterflyos/assets/butterflyos-logo.png");
++        mLogo.setMaxSize(w * 0.48f, h * 0.42f);
++        mLogo.setOrigin(0.5f, 0.5f);
++        mLogo.setPosition(w * 0.5f, h * 0.34f);
++        auto style = [w, h](TextComponent& text, float y, float size, unsigned int color) {
++            text.setFont(Font::get(h * size));
++            text.setColor(color);
++            text.setSize(w * 0.9f, h * 0.10f);
++            text.setHorizontalAlignment(ALIGN_CENTER);
++            text.setPosition(w * 0.05f, h * y);
++        };
++        style(mTitle, 0.59f, 0.052f, 0xffffffff);
++        style(mSubtitle, 0.70f, 0.031f, 0xd9e7ffff);
++        style(mProgress, 0.83f, 0.027f, 0x10d9ffff);
++        mTitle.setText(_("WELCOME TO BUTTERFLYOS"));
++        mSubtitle.setText(_("Setup happens on the screen below."));
++        mProgress.setText(std::to_string(step + 1) + " / 5  -  " + title);
++    }
++
++    void setActions(const std::string& nextLabel, std::function<void()> next, std::function<void()> back, std::function<void()> skip)
++    {
++        mBack = back;
++        addButton(nextLabel, nextLabel, next);
++        addButton(_("BACK"), _("BACK"), back);
++        addButton(_("SKIP ALL"), _("SKIP ALL"), skip);
++    }
++
++    bool input(InputConfig* config, Input input) override
++    {
++        if (input.value && (config->isMappedTo(BUTTON_BACK, input) || config->isMappedTo("start", input)))
++        {
++            auto back = mBack;
++            if (back) back();
++            return true;
++        }
++        return GuiSettings::input(config, input);
++    }
++
++    bool renderPrimary(const Transform4x4f& transform) override
++    {
++        Renderer::setMatrix(transform);
++        Renderer::drawRect(0, 0, Renderer::getScreenWidth(), Renderer::getScreenHeight(), 0x081326ff, 0x183858ff);
++        mLogo.render(transform);
++        mTitle.render(transform);
++        mSubtitle.render(transform);
++        mProgress.render(transform);
++        return true;
++    }
++
++private:
++    ImageComponent mLogo;
++    TextComponent mTitle, mSubtitle, mProgress;
++    std::function<void()> mBack;
++};
++
++bool welcomeCommand(const std::string& program, const std::vector<std::string>& arguments)
++{
++    std::vector<char*> argv{const_cast<char*>(program.c_str())};
++    for (const auto& argument : arguments) argv.push_back(const_cast<char*>(argument.c_str()));
++    argv.push_back(nullptr);
++    pid_t child = fork();
++    if (child == 0)
++    {
++        int output = open("/dev/null", O_WRONLY);
++        if (output >= 0) { dup2(output, STDOUT_FILENO); dup2(output, STDERR_FILENO); close(output); }
++        execv(program.c_str(), argv.data());
++        _exit(127);
++    }
++    if (child < 0) return false;
++    int status;
++    while (waitpid(child, &status, 0) < 0) { if (errno != EINTR) return false; }
++    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
++}
++}
++
+ void GuiMenu::openWelcome(bool firstBoot)
+ {
+-    auto welcome = new GuiSettings(mWindow, _("WELCOME TO BUTTERFLYOS"), _("LET'S PLAY"),
+-        [this, firstBoot](GuiSettings* page) {
++    auto state = std::make_shared<ButterflyWelcomeState>();
++    state->hostname = SystemConf::getInstance()->get("system.hostname");
++    if (state->hostname.empty()) state->hostname = "butterflyos-rgds";
++    openWelcomeStep(state, 0, firstBoot);
++}
++
++void GuiMenu::openWelcomeStep(std::shared_ptr<ButterflyWelcomeState> state, int step, bool firstBoot)
++{
++    Window* window = mWindow;
++    const std::string titles[] = {_("LANGUAGE"), _("TIMEZONE"), _("WI-FI"), _("DEVICE NAME"), _("SSH PASSWORD")};
++    auto page = new ButterflyWelcomePage(window, titles[step], step);
++    std::function<bool()> apply = [] { return true; };
++    auto error = [window](const std::string& message) { window->pushGui(new GuiMsgBox(window, message, _("OK"))); };
++    if (step == 0)
++    {
++        page->addGroup(_("CHOOSE YOUR LANGUAGE, OR KEEP THE DEFAULT AND SELECT NEXT."));
++        auto language_choice = std::make_shared<OptionListComponent<std::string>>(window, _("LANGUAGE"), false);
++        std::string language = SystemConf::getInstance()->get("system.language");
++        if (language.empty()) language = "en_US";
++	language_choice->add("العربية",               "ar_YE", language == "ar_YE");
++	language_choice->add("CATALÀ",               "ca_ES", language == "ca_ES");
++	language_choice->add("ČEŠTINA",                "cs_CZ", language == "cs_CZ");
++	language_choice->add("CYMRAEG",              "cy_GB", language == "cy_GB");
++	language_choice->add("DEUTSCH", 	     "de_DE", language == "de_DE");
++	language_choice->add("ΕΛΛΗΝΙΚΆ",                "el_GR", language == "el_GR");
++	language_choice->add("ENGLISH (US)", 	     "en_US", language == "en_US" || language == "en");
++	language_choice->add("ENGLISH (UK)", 	     "en_GB", language == "en_GB");
++	language_choice->add("ESPAÑOL", 	     "es_ES", language == "es_ES" || language == "es");
++	language_choice->add("ESPAÑOL MEXICANO",     "es_MX", language == "es_MX");
++	language_choice->add("EUSKARA",               "eu_ES", language == "eu_ES");
++	language_choice->add("SUOMI",                "fi_FI", language == "fi_FI");
++	language_choice->add("FRANÇAIS",             "fr_FR", language == "fr_FR" || language == "fr");
++	language_choice->add("GALEGO",               "gl_ES", language == "gl_ES");
++	language_choice->add("עברית",                "he_IL", language == "he_IL");
++	language_choice->add("HRVATSKI",            "hu_HU", language == "hu_HU");
++	language_choice->add("BAHASA INDONESIA",     "id_ID", language == "id_ID");
++	language_choice->add("ITALIANO",             "it_IT", language == "it_IT");
++	language_choice->add("日本語", 	     "ja_JP", language == "ja_JP");
++	language_choice->add("한국어",   	     "ko_KR", language == "ko_KR" || language == "ko");
++	language_choice->add("NORSK BOKMÅL",     "nb_NO", language == "nb_NO");
++	language_choice->add("NEDERLANDS",                "nl_NL", language == "nl_NL");
++	language_choice->add("NORSK NYNORSK",            "nn_NO", language == "nn_NO");
++	language_choice->add("OCCITAN",              "oc_FR", language == "oc_FR");
++	language_choice->add("POLSKI",               "pl_PL", language == "pl_PL");
++	language_choice->add("PORTUGUÊS BRASILEIRO", "pt_BR", language == "pt_BR");
++	language_choice->add("PORTUGUÊS",   "pt_PT", language == "pt_PT");
++	language_choice->add("ROMÂNĂ",               "ro_RO", language == "ro_RO");
++	language_choice->add("РУССКИЙ",              "ru_RU", language == "ru_RU");
++	language_choice->add("SLOVENČINA", 	     "sk_SK", language == "sk_SK");
++	language_choice->add("SVENSKA", 	     "sv_SE", language == "sv_SE");
++	language_choice->add("TÜRKÇE",  	     "tr_TR", language == "tr_TR");
++	language_choice->add("УКРАЇНСЬКА",           "uk_UA", language == "uk_UA");
++	language_choice->add("TIẾNG VIỆT",           "vi_VN", language == "vi_VN");
++	language_choice->add("简体中文", 	     "zh_CN", language == "zh_CN");
++	language_choice->add("正體中文", 	     "zh_TW", language == "zh_TW");
++
++        if (!language_choice->hasSelection()) language_choice->selectFirstItem();
++        page->addWithLabel(_("LANGUAGE"), language_choice);
++        apply = [language_choice] {
++            auto language = language_choice->getSelected();
++            SystemConf::getInstance()->set("system.language", language);
++            EsLocale::changeLocale(language);
++            FileSorts::reset();
++            MetaDataList::initMetadata();
++            return true;
++        };
++    }
++    else if (step == 1)
++    {
++        page->addGroup(_("CHOOSE YOUR LOCAL TIME ZONE."));
++        auto choices = std::make_shared<OptionListComponent<std::string>>(window, _("TIMEZONE"), false);
++        auto current = SystemConf::getInstance()->get("system.timezone");
++        if (current.empty()) current = Utils::Platform::GetShOutput("/usr/bin/timeinfo current_timezone");
++        auto trim = [](std::string value) {
++            auto start = value.find_first_not_of(" \t\r\n");
++            return start == std::string::npos ? std::string() : value.substr(start, value.find_last_not_of(" \t\r\n") - start + 1);
++        };
++        current = trim(current);
++        std::string timezone;
++        for (std::stringstream stream(Utils::Platform::GetShOutput("/usr/bin/timeinfo timezones")); std::getline(stream, timezone, ','); )
++        {
++            timezone = trim(timezone);
++            if (!timezone.empty()) choices->add(timezone, timezone, timezone == current);
++        }
++        if (!choices->hasSelection()) choices->add(current.empty() ? "UTC" : current, current.empty() ? "UTC" : current, true);
++        page->addWithLabel(_("TIMEZONE"), choices);
++        apply = [choices, error] {
++            auto zone = choices->getSelected();
++            std::string target = "/usr/share/zoneinfo/" + zone;
++            if (!Utils::FileSystem::exists(target) || !welcomeCommand("/usr/bin/ln", {"-sfn", target, "/var/run/localtime"}))
++            { error(_("COULD NOT APPLY THE TIME ZONE. PLEASE TRY AGAIN.")); return false; }
++            SystemConf::getInstance()->set("system.timezone", zone);
++            return true;
++        };
++    }
++    else if (step == 2)
++    {
++        page->addGroup(_("CONNECT NOW, OR SELECT NEXT TO SET UP WI-FI LATER."));
++        page->addEntry(_("CHOOSE A WI-FI NETWORK"), true, [window] {
++            window->pushGui(new GuiLoading<bool>(window, _("PLEASE WAIT"), [](auto gui) {
++                return welcomeCommand("/usr/bin/wifictl", {"enable"});
++            }, [window](bool success) {
++                if (success) {
++                    SystemConf::getInstance()->set("wifi.enabled", "1");
++                    SystemConf::getInstance()->saveSystemConf();
++                    window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS")));
++                } else window->pushGui(new GuiMsgBox(window, _("WI-FI COULD NOT BE ENABLED. YOU CAN RETRY OR CONTINUE OFFLINE."), _("OK")));
++            }));
++        });
++    }
++    else if (step == 3)
++    {
++        page->addGroup(_("CHOOSE HOW THIS DEVICE APPEARS ON YOUR NETWORK."));
++        page->addInputTextRow(_("DEVICE NAME"), state->hostname, false, nullptr, [state](std::string value) { state->hostname = value; });
++        page->addGroup(_("USE LETTERS, NUMBERS, AND HYPHENS. NO SPACES."));
++        apply = [state, error] {
++            const auto& name = state->hostname;
++            auto alnum = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); };
++            if (name.empty() || name.size() > 63 || !alnum(name.front()) || !alnum(name.back()) ||
++                !std::all_of(name.begin(), name.end(), [alnum](char c) { return alnum(c) || c == '-'; }))
++            { error(_("USE 1 TO 63 LETTERS, NUMBERS, OR HYPHENS. BEGIN AND END WITH A LETTER OR NUMBER.")); return false; }
++            if (sethostname(name.c_str(), name.size()) != 0)
++            { error(_("COULD NOT APPLY THE DEVICE NAME. PLEASE TRY AGAIN.")); return false; }
++            SystemConf::getInstance()->set("system.hostname", name);
++            return true;
++        };
++    }
++    else
++    {
++        page->addGroup(_("OPTIONAL REMOTE ACCESS. SSH USERNAME: ROOT."));
++        page->addGroup(_("LEAVE BOTH PASSWORD FIELDS EMPTY TO KEEP THE CURRENT PASSWORD."));
++        page->addInputTextRow(_("NEW PASSWORD"), state->password, true, nullptr, [state](std::string value) { state->password = value; });
++        page->addInputTextRow(_("CONFIRM PASSWORD"), state->confirmation, true, nullptr, [state](std::string value) { state->confirmation = value; });
++        auto ssh = std::make_shared<SwitchComponent>(window);
++        ssh->setState(SystemConf::getInstance()->get("ssh.enabled") == "1");
++        page->addWithLabel(_("ENABLE SSH"), ssh);
++        apply = [state, ssh, error] {
++            if (state->password != state->confirmation)
++            { error(_("THE PASSWORDS DO NOT MATCH.")); return false; }
++            if (!state->password.empty())
++            {
++                if (state->password.size() > 128 || state->password.find_first_of("\r\n") != std::string::npos)
++                { error(_("USE A PASSWORD OF AT MOST 128 CHARACTERS WITHOUT LINE BREAKS.")); return false; }
++                if (!welcomeCommand("/usr/bin/setrootpass", {state->password}) || !Utils::FileSystem::exists("/storage/.cache/rootpass.applied"))
++                { error(_("COULD NOT SET THE PASSWORD. PLEASE TRY AGAIN.")); return false; }
++                SystemConf::getInstance()->set("root.password", state->password);
++                state->password.clear(); state->confirmation.clear();
++            }
++            bool enabled = ssh->getState();
++            if (enabled != (SystemConf::getInstance()->get("ssh.enabled") == "1"))
++            {
++                if (!welcomeCommand("/usr/bin/systemctl", {enabled ? "enable" : "disable", "--now", "sshd"}))
++                { error(_("COULD NOT CHANGE SSH. PLEASE TRY AGAIN.")); return false; }
++                const std::string marker = "/storage/.cache/services/sshd.conf";
++                if (enabled) { Utils::FileSystem::createDirectory("/storage/.cache/services"); std::ofstream file(marker); }
++                else std::remove(marker.c_str());
++                SystemConf::getInstance()->set("ssh.enabled", enabled ? "1" : "0");
++            }
++            return true;
++        };
++    }
++    auto next = [this, page, state, step, firstBoot, apply] {
++        if (!apply()) return;
++        SystemConf::getInstance()->saveSystemConf();
++        if (step < 4) {
++            openWelcomeStep(state, step + 1, firstBoot);
++            page->close();
++        } else {
+             SystemConf::getInstance()->set("butterflyos.welcome.completed", "1");
+             SystemConf::getInstance()->saveSystemConf();
+             auto owner = firstBoot ? this : nullptr;
+             page->close();
+             delete owner;
+-        });
+-    auto theme = ThemeData::getMenuTheme();
+-    ComponentListRow banner;
+-    auto logo = std::make_shared<ImageComponent>(mWindow);
+-    logo->setImage("/usr/share/themes/es-theme-butterflyos/assets/butterflyos-logo.png");
+-    logo->setResize(Renderer::getScreenHeight() * 0.16f, Renderer::getScreenHeight() * 0.12f);
+-    banner.addElement(logo, false);
+-    banner.addElement(std::make_shared<TextComponent>(mWindow, _("YOUR GAMES. BOTH SCREENS.\nMAKE YOURSELF AT HOME."),
+-        theme->TextSmall.font, theme->Text.color), true);
+-    welcome->addRow(banner);
+-    welcome->addGroup(_("A FEW THINGS TO GET STARTED"));
+-    welcome->addWithDescription(_("1. LANGUAGE & TIME"), _("Set language and time zone. SSH password options are under Security."),
+-        nullptr, [this] { openSystemSettings(); });
+-    welcome->addWithDescription(_("2. CONNECT & TRANSFER"), _("Optional: connect Wi-Fi and enable SSH or file-transfer services."),
+-        nullptr, [this] { openNetworkSettings(); });
+-    welcome->addWithDescription(_("3. ADD YOUR GAMES"), _("Learn where games, BIOS files, and artwork belong."),
+-        nullptr, [this] {
+-            mWindow->pushGui(new GuiMsgBox(mWindow,
+-                _("Put your own game files in the matching folders under /storage/roms.\n\nExamples: nds, nes, snes, gb, gbc, gba, and psx. Put required BIOS files in roms/bios.\n\nUse Network Settings to enable a supported file-transfer method. After copying games, choose Update Gamelists in Game Settings.\n\nThe OS card's Linux storage partition may not appear in Windows. The small boot partition is not the games folder."), _("GOT IT")));
+-        });
+-    welcome->addWithDescription(_("4. KNOW YOUR CONTROLS"), _("Use the pen or D-pad below. L1 and R1 change the top section."),
+-        nullptr, [this] {
+-            mWindow->pushGui(new GuiMsgBox(mWindow,
+-                _("Touch an item or use the D-pad and A to select. B goes back.\n\nL1 / R1: change the top section\nStart: main menu\nSelect: shutdown menu\nY: search games\nX: game options\n\nSave and exit your game before shutting down. Emulator shortcuts vary; check the selected emulator's menu."), _("GOT IT")));
+-        });
+-    welcome->addGroup(_("SETUP IS OPTIONAL. YOU CAN RETURN HERE FROM SETTINGS."));
+-    mWindow->pushGui(welcome);
++        }
++    };
++    auto back = [this, page, state, step, firstBoot] {
++        if (step > 0) openWelcomeStep(state, step - 1, firstBoot);
++        page->close();
++    };
++    auto skip = [this, page, firstBoot] {
++        SystemConf::getInstance()->set("butterflyos.welcome.completed", "1");
++        SystemConf::getInstance()->saveSystemConf();
++        auto owner = firstBoot ? this : nullptr;
++        page->close();
++        delete owner;
++    };
++    page->setActions(step == 4 ? _("LET'S PLAY") : _("NEXT"), next, back, skip);
++    window->pushGui(page);
+ }
+ 
+ GuiMenu::GuiMenu(Window *window, bool animate, bool embedded) : GuiComponent(window), mEmbedded(embedded), mMenu(window, _(embedded ? "SETTINGS" : "MAIN MENU").c_str())
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -23,6 +23,8 @@
+         std::string imageUrl;
+ };
+ 
++struct ButterflyWelcomeState;
++
+ class GuiMenu : public GuiComponent
+ {
+ public:
+@@ -43,6 +45,7 @@
+         static void editKeyboardMappings(Window *window, IKeyboardMapContainer* mapping, bool editable);
+ 
+ private:
++        void openWelcomeStep(std::shared_ptr<ButterflyWelcomeState> state, int step, bool firstBoot);
+         void addEntry(const std::string& name, bool add_arrow, const std::function<void()>& func, const std::string iconName = "");
+         void addVersionInfo();
+         void openCollectionSystemSettings();
+--- a/es-app/src/guis/GuiSettings.h
++++ b/es-app/src/guis/GuiSettings.h
+@@ -20,6 +20,8 @@
+ 	GuiSettings(Window* window, const std::string& title, bool tabbedUI);
+ 
+ 	virtual ~GuiSettings(); // just calls save();
++
++	void addButton(const std::string& text, const std::string& help, const std::function<void()>& action) { mMenu.addButton(text, help, action); }
+ 
+ 	void save();
+ 	void close();
+--- a/es-core/src/GuiComponent.h
++++ b/es-core/src/GuiComponent.h
+@@ -59,6 +59,7 @@
+ 	virtual bool	input(InputConfig* config, Input input);
+ 	virtual void	update(int deltaTime);
+ 	virtual void	render(const Transform4x4f& parentTrans);
++	virtual bool renderPrimary(const Transform4x4f& parentTrans) { return false; }
+ 
+ 	Vector3f		getPosition() const;
+ 	void			setPosition(float x, float y, float z = 0.0f);
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -687,6 +687,10 @@
+ 		if (mMenuBackgroundShaderTextureCache == -1)
+ 			bottom->render(transform);
+ 
++        if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++            for (auto gui = mGuiStack.rbegin(); gui != mGuiStack.rend(); ++gui)
++                if ((*gui)->renderPrimary(transform)) break;
++
+ 		if (bottom != top && Settings::getInstance()->getBool("ButterflyDualScreen"))
+ 		{
+ 			Renderer::renderSecondary([&]() {

@@ -1,27 +1,30 @@
 # Welcome and setup
 
-The RG DS Plus welcome screen uses the selected ButterflyOS menu theme, with a butterfly banner, readable setup choices, and the existing touch/controller navigation. It opens automatically until the user selects **Let's Play**. It remains available under **Settings → Welcome & Setup**.
+The RG DS Plus setup wizard keeps ButterflyOS artwork, a welcome banner, and page progress on the top screen. The lower screen presents one task at a time, with touch/controller navigation and Back/Next buttons plus **Skip All**:
 
-The first version is an optional setup hub:
+1. **Language** — choose an installed UI language or keep the default. Existing translated interface strings change for subsequent pages; new introduction text still needs translation.
+2. **Time zone** — choose a local zone from the installed time-zone database.
+3. **Wi-Fi** — open the network picker, connect, and return to continue. Next allows offline setup; opening the picker enables the Wi-Fi radio.
+4. **Device name** — choose the network hostname. Names use 1–63 letters, numbers, or hyphens, with a letter or number at each end.
+5. **SSH password** — optionally set and confirm a new root password, and choose whether SSH is enabled. Leaving both fields empty keeps the current password. The password also applies to other root-authenticated services through the existing OS password utility.
 
-1. **Language & Time** opens System Settings for language and time zone, with password options under Security.
-2. **Connect & Transfer** opens Network Settings for Wi-Fi, SSH enablement, and transfer services.
-3. **Add Your Games** explains console directories, BIOS placement, refreshing the game list, and why Windows may only show the small boot partition.
-4. **Know Your Controls** explains lower-screen touch/D-pad navigation, L1/R1 section switching, menu buttons, Search, and Options.
+The wizard opens automatically until **Let's Play** is selected on the final page. Skip All on any page also marks setup complete and leaves unfinished fields unapplied; choices already saved on earlier pages stay in effect. The wizard remains available under **Settings → Welcome & Setup**. Back returns to the previous page; Back on the first page exits without marking setup complete. The completion flag is `butterflyos.welcome.completed=1` in the ordinary system configuration.
 
-All configuration is performed by existing settings screens. The welcome screen does not enable networking, remote access, or change credentials automatically. Back leaves setup unfinished so it returns at the next frontend start. Let's Play records `butterflyos.welcome.completed=1` in the ordinary system configuration. Reopening the screen does not reset existing preferences.
+Language, time zone, and device name are applied and saved when Next is selected on their page. Wi-Fi changes happen when the user chooses to connect. Password and SSH changes happen only when finishing the last page. Completed earlier steps remain saved if setup is interrupted. Password input is masked; confirmation and hostname errors keep the user on the current page. No shell command is assembled from the hostname or password, and password utility output is suppressed.
 
-This initial flow does not include a new account system, a device-name prompt, automatic RetroAchievements sign-in, or boot animations. New introduction strings are currently English; configuration screens retain the existing language support.
+Normal settings and emulator menus remain on the lower screen. The dedicated upper-screen renderer belongs only to the active wizard, including while its keyboard or network picker is open. It stops when the wizard closes.
 
 ## Local qualification
 
-- Check that first startup displays the welcome banner on the lower menu screen.
-- Test touch, D-pad, A/B, and each of the four entries.
-- Return from Network/System Settings to the setup screen.
-- Check Let's Play returns to the home screen and remains completed across a restart.
-- Open Welcome & Setup again from Settings without changing existing preferences.
-- Verify normal menu touch and DraStic input still work.
+- Check the top banner and lower-screen page layout, including keyboard and network popups.
+- Test touch, D-pad, A/B, Next, Back, and Skip All across all five pages.
+- Keep defaults through the flow and confirm completion persists across a frontend restart.
+- Reopen setup and change the language/time zone, then verify the saved values.
+- Test Wi-Fi connection, failed connection, retry, and offline continuation.
+- Test invalid names, a valid unique name, password mismatch, and blank password preservation.
+- With a deliberately chosen new password, verify a new SSH login succeeds. Existing SSH sessions need not reconnect automatically.
+- Check normal menu touch, navigation, and DraStic after leaving setup.
 
-## Initial verification — 2026-11-18
+The earlier single-page hub was compiled and captured live on 2026-11-18. This guided flow supersedes that layout. Hardware qualification of the guided pages is recorded separately; building the frontend does not qualify every setup action.
 
-The frontend cross-build passed. The live test device loaded the welcome screen successfully; a lower-screen capture confirmed readable entries and corrected logo/text spacing. Capture: `../../benchmarks/welcome-20261118/welcome-bottom.png`. Touch/controller navigation, configuration changes, and completion persistence still require user qualification. No full image was rebuilt for this preview.
+The guided version cross-built successfully on 2026-11-18 and was loaded on the local test device. Captures confirmed the upper-screen banner, lower-screen language page, and the single Next/Back/Skip All button strip. Full page interaction, password changes, and completion persistence remain user qualification steps. Build log: `../../builds/guided-skip.log`.
