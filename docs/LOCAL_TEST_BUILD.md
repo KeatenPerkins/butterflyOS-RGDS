@@ -138,3 +138,29 @@ existing layout. Both themes include the help-strip changes.
 
 These source changes are queued for the next full image. Live frontend/theme
 overrides reset on reboot and are not part of the already-flashed image.
+
+## Startup improvements queued after live reboot tests
+
+The RG DS Plus boot-order generator derives four unit overrides from the packaged
+vendor units. Autostart, seat management, Sway, and volume alignment no longer put
+the menu behind the complete multi-user/network-online startup path. Storage,
+user configuration, InputPlumber, compositor configuration, and volume alignment
+remain ordered before the frontend. Network services keep their readiness rules.
+The generator excludes other device models and installer boots.
+
+Frontend setup batches locale and quirk environment imports into one systemctl
+call. The dual-screen launcher checks the Wayland socket and compositor IPC before
+starting EmulationStation, avoiding the first-launch failure exposed by faster
+setup. Timing instrumentation used live is excluded from production source.
+
+The local test device passed touch, buttons, networking, and game audio after the
+boot-order change. The final reboot had zero frontend restarts and no failed
+services. Systemd's kernel-plus-userspace milestone improved from 23.593 s to
+18.384 s; environment setup took approximately 0.29 s and compositor readiness was
+logged at 20.92 s. These are startup milestones, not a measured first usable menu
+frame. Repeat fresh-image and normal-boot qualification after the next rebuild.
+Local evidence: `../benchmarks/boot-order-20261118/`.
+
+The live boot-order unit overrides and temporary launcher service persist across
+reboots on the test card. The next image carries the production generator and
+launcher scripts directly; it does not require the temporary test service.

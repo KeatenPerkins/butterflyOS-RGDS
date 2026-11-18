@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+[ -r /proc/device-tree/model ] || exit 0
+[ "$(tr -d '\000' </proc/device-tree/model)" = "Anbernic RG DS Plus" ] || exit 0
+grep -qw installer /proc/cmdline && exit 0
+[ -n "$1" ] || exit 0
+# Ordering dependencies cannot be cleared by a systemd drop-in.
+write_unit() {
+    unit=$1
+    after=$2
+    before=$3
+    destination=$4
+    vendor="/usr/lib/systemd/system/${unit}.service"
+    [ -r "$vendor" ] || return 1
+    awk -v after="$after" -v before="$before" '
+        /^\[/ { in_unit = ($0 == "[Unit]") }
+        in_unit && /^After=/ { next }
+        { print }
+        $0 == "[Unit]" {
+            print "After=" after
+            if (before != "") print "Before=" before
+        }
+    ' "$vendor" >"$destination/${unit}.service"
+}
+write_unit rocknix-autostart "network.target userconfig.service inputplumber.service" "sway.service" "$1" || exit 1
+write_unit seatd "userconfig.service" "" "$1" || exit 1
+write_unit sway "userconfig.service rocknix-autostart.service rocknix-automount.service seatd.service inputplumber.service" "" "$1" || exit 1
+write_unit volume-fixup "rocknix-autostart.service" "" "$1"

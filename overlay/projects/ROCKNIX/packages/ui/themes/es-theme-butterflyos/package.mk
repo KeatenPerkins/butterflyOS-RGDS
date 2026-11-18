@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Keaten Perkins
 
 PKG_NAME="es-theme-butterflyos"
-PKG_VERSION="0.1.17-rgds1"
+PKG_VERSION="0.1.18-rgds1"
 PKG_LICENSE="GPL-2.0-only"
 PKG_SITE="https://github.com/KeatenPerkins/butterflyOS"
 PKG_URL=""
@@ -10,6 +10,9 @@ PKG_LONGDESC="ButterflyOS controller-first EmulationStation theme"
 PKG_TOOLCHAIN="manual"
 
 makeinstall_target() {
+  mkdir -p ${INSTALL}/usr/lib/systemd/system-generators
+  install -m 0755 ${PKG_DIR}/sources/butterflyos-boot-order-generator \
+    ${INSTALL}/usr/lib/systemd/system-generators/butterflyos-boot-order-generator
   mkdir -p ${INSTALL}/usr/bin
   cp ${PKG_DIR}/sources/butterflyos-touch-mode ${PKG_DIR}/sources/butterflyos-run-game ${INSTALL}/usr/bin/
   mkdir -p ${INSTALL}/usr/share/themes/${PKG_NAME}

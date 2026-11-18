@@ -1,0 +1,23 @@
+--- a/projects/ROCKNIX/packages/ui/emulationstation/sources/start_es.sh
++++ b/projects/ROCKNIX/packages/ui/emulationstation/sources/start_es.sh
+@@ -11,4 +11,20 @@
+ 
+ scanout_reset_stale
+ 
++if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ]; then
++  SWAY_READY=false
++  for ((attempt = 0; attempt < 100; attempt++)); do
++    if [ -S "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" ] && swaymsg -t get_outputs >/dev/null 2>&1; then
++      SWAY_READY=true
++      break
++    fi
++    sleep 0.1
++  done
++  if [ "${SWAY_READY}" != "true" ]; then
++    echo "ButterflyOS: compositor not ready after 10 seconds" >&2
++    exit 1
++  fi
++  unset SWAY_READY attempt
++fi
++
+ emulationstation --log-path /var/log --no-splash

@@ -1,0 +1,41 @@
+--- a/projects/ROCKNIX/packages/ui/emulationstation/sources/es_settings
++++ b/projects/ROCKNIX/packages/ui/emulationstation/sources/es_settings
+@@ -7,6 +7,7 @@
+ . /etc/profile
+ 
+ export SDL_AUDIODRIVER=pulseaudio
++ES_IMPORT_VARIABLES=()
+ 
+ TZ=$(get_setting system.timezone)
+ echo -n "TIMEZONE=${TZ}" > /storage/.cache/timezone
+@@ -37,16 +38,25 @@
+   export LOCPATH="${MYLOCPATH}/locale"
+   export LANG=${MYLANG}
+   export LANGUAGE=${MYLANG}
+-  systemctl import-environment LANG
+-  systemctl import-environment LOCPATH
+-  systemctl import-environment I18NPATH
+-  systemctl import-environment LANGUAGE
++  ES_IMPORT_VARIABLES+=(LANG LOCPATH I18NPATH LANGUAGE)
+ fi
+ 
+ ### Import quirk variables.
+ for VARIABLE in $(cat /etc/profile.d/999-export | grep _ | sed 's/export//g; s/^\W//g; s/\\//g')
+ do
+-  systemctl import-environment ${VARIABLE}
++  ES_IMPORT_VARIABLES+=("${VARIABLE}")
+ done
+ 
++ES_SET_VARIABLES=()
++for VARIABLE in "${ES_IMPORT_VARIABLES[@]}"
++do
++  if [[ -v "${VARIABLE}" ]]; then
++    ES_SET_VARIABLES+=("${VARIABLE}")
++  fi
++done
++if [ "${#ES_SET_VARIABLES[@]}" -gt 0 ]; then
++  systemctl import-environment "${ES_SET_VARIABLES[@]}"
++fi
++unset ES_IMPORT_VARIABLES ES_SET_VARIABLES
++
+ set_kill set "emulationstation"
