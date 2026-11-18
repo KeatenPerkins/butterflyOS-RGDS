@@ -105,3 +105,22 @@ Fresh-device testing remains pending. Priorities:
 The image is local and has not been published or flashed by the build process.
 
 Fresh-flash result: the 20261118T165542Z image booted, but setup did not auto-open because the early userconfig service did not initialize the device identity used to find its first-boot hook. The dispatcher correction was tested live with an empty service-like environment and successfully opened the wizard. That correction is queued for the next rebuild; it is not in this image artifact. Other device testing can continue.
+
+## Rebuilt local test image — 20261118T205402Z
+
+Built from runtime commit `ecdc7553c630fb07d65a5656e42d53e6aeeb1430`.
+
+Image: `source/rocknix/target/ButterflyOS-RGDS-Plus-bringup-20261118T205402Z-Specific.img.gz`
+
+SHA-256: `b5f3f90d2ce32930b6b3766cdcd9ea69125233e629544c7942103816fa442379`
+
+All artifact checks passed, including matching flash/update SYSTEM payloads,
+SuperDrastic as the sole DS default, shared in-game saves with separate states,
+first-boot device identity initialization, and single-seat touch handoff templates.
+This supersedes the previous image's default-emulator and touch configuration.
+Existing explicit emulator selections remain respected; normal DraStic is available.
+
+Fresh-card testing remains required: first-boot wizard appears once; default DS
+launch, in-game save/load, separate save states, sleep/resume, and menu touch after
+quitting both DS launchers. The image has not been published or flashed.
+Verification report: `../builds/20261118T205402Z/artifact-verification.json`.
