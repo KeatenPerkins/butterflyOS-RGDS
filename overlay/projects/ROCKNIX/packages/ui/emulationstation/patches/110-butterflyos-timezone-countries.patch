@@ -1,0 +1,109 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -296,8 +296,9 @@
+     }
+     else if (step == 1)
+     {
+-        page->addGroup(_("CHOOSE A REGION, THEN A NEARBY CITY IN YOUR TIME ZONE."));
++        page->addGroup(_("CHOOSE A REGION, COUNTRY, THEN YOUR CITY / TIME ZONE."));
+         auto regions = std::make_shared<OptionListComponent<std::string>>(window, _("REGION"), false);
++        auto countries = std::make_shared<OptionListComponent<std::string>>(window, _("COUNTRY"), false);
+         auto choices = std::make_shared<OptionListComponent<std::string>>(window, _("CITY / TIME ZONE"), false);
+         auto current = SystemConf::getInstance()->get("system.timezone");
+         if (current.empty()) current = Utils::Platform::GetShOutput("/usr/bin/timeinfo current_timezone");
+@@ -336,16 +337,45 @@
+                 city = city.substr(subregion + 1) + " (" + city.substr(0, subregion) + ")";
+             return city;
+         };
++        std::map<std::string, std::string> countryNames;
++        std::ifstream names("/usr/share/zoneinfo/iso3166.tab");
++        std::string line;
++        while (std::getline(names, line))
++        {
++            if (line.empty() || line.front() == '#') continue;
++            auto tab = line.find('\t');
++            if (tab != std::string::npos) countryNames[line.substr(0, tab)] = trim(line.substr(tab + 1));
++        }
++        countryNames["UTC"] = _("UTC / NO COUNTRY");
++        countryNames["ZZ"] = _("OTHER / UNASSIGNED");
+         std::vector<std::pair<std::string, std::string>> zones;
+-        std::string timezone;
+-        for (std::stringstream stream(Utils::Platform::GetShOutput("/usr/bin/timeinfo timezones")); std::getline(stream, timezone, ','); )
++        std::map<std::string, std::vector<std::string>> zoneCountries;
++        std::ifstream table("/usr/share/zoneinfo/zone.tab");
++        if (!table.is_open()) table.open("/usr/share/zoneinfo/zone1970.tab");
++        while (std::getline(table, line))
+         {
+-            timezone = trim(timezone);
+-            if (!timezone.empty()) zones.emplace_back(labelFor(timezone), timezone);
++            if (line.empty() || line.front() == '#') continue;
++            std::stringstream row(line);
++            std::string codes, coordinates, zone, code;
++            if (!std::getline(row, codes, '\t') || !std::getline(row, coordinates, '\t') || !std::getline(row, zone, '\t')) continue;
++            zone = trim(zone);
++            if (zone.empty()) continue;
++            zones.emplace_back(labelFor(zone), zone);
++            for (std::stringstream list(codes); std::getline(list, code, ','); )
++                zoneCountries[zone].push_back(code);
+         }
+         for (const auto& zone : {current, std::string("UTC")})
+             if (std::none_of(zones.begin(), zones.end(), [&zone](const auto& item) { return item.second == zone; }))
++            {
+                 zones.emplace_back(labelFor(zone), zone);
++                auto canonical = Utils::FileSystem::getCanonicalPath("/usr/share/zoneinfo/" + zone);
++                const std::string prefix = "/usr/share/zoneinfo/";
++                if (canonical.find(prefix) == 0) canonical = canonical.substr(prefix.size());
++                auto found = zoneCountries.find(canonical);
++                zoneCountries[zone] = regionFor(zone) == "UTC" ? std::vector<std::string>{"UTC"} :
++                    found != zoneCountries.end() ? found->second : std::vector<std::string>{"ZZ"};
++            }
++        const auto currentCountry = zoneCountries.at(current).front();
+         std::sort(zones.begin(), zones.end());
+         const std::vector<std::pair<std::string, std::string>> regionNames = {
+             {_("AMERICAS"), "Americas"}, {_("EUROPE"), "Europe"}, {_("ASIA"), "Asia"},
+@@ -355,16 +385,41 @@
+         for (const auto& region : regionNames)
+             if (std::any_of(zones.begin(), zones.end(), [&region, regionFor](const auto& zone) { return regionFor(zone.second) == region.second; }))
+                 regions->add(region.first, region.second, region.second == regionFor(current));
+-        auto populate = [choices, zones, current, regionFor](const std::string& region) {
++        auto populateCities = [choices, zones, zoneCountries, current](const std::string& country) {
+             choices->clear();
+             for (const auto& zone : zones)
+-                if (regionFor(zone.second) == region) choices->add(zone.first, zone.second, zone.second == current);
++            {
++                const auto& codes = zoneCountries.at(zone.second);
++                if (std::find(codes.begin(), codes.end(), country) != codes.end())
++                    choices->add(zone.first, zone.second, zone.second == current);
++            }
+             if (!choices->hasSelection()) choices->selectFirstItem();
+             choices->invalidate();
+         };
+-        populate(regions->getSelected());
+-        regions->setSelectedChangedCallback([populate](std::string region) { populate(region); });
++        auto populateCountries = [countries, zones, zoneCountries, countryNames, regionFor, currentCountry, populateCities](const std::string& region) {
++            std::map<std::string, std::string> available;
++            for (const auto& zone : zones)
++                if (regionFor(zone.second) == region)
++                    for (const auto& code : zoneCountries.at(zone.second))
++                    {
++                        auto name = countryNames.find(code);
++                        available[code] = name == countryNames.end() ? code : name->second;
++                    }
++            std::vector<std::pair<std::string, std::string>> sorted;
++            for (const auto& country : available) sorted.emplace_back(country.second, country.first);
++            std::sort(sorted.begin(), sorted.end());
++            countries->clear();
++            for (const auto& country : sorted)
++                countries->add(country.first, country.second, country.second == currentCountry);
++            if (!countries->hasSelection()) countries->selectFirstItem();
++            countries->invalidate();
++            populateCities(countries->getSelected());
++        };
++        populateCountries(regions->getSelected());
++        countries->setSelectedChangedCallback([populateCities](std::string country) { populateCities(country); });
++        regions->setSelectedChangedCallback([populateCountries](std::string region) { populateCountries(region); });
+         page->addWithLabel(_("REGION"), regions);
++        page->addWithLabel(_("COUNTRY"), countries);
+         page->addWithLabel(_("CITY / TIME ZONE"), choices);
+         apply = [choices, error] {
+             auto zone = choices->getSelected();
