@@ -12,6 +12,13 @@ if [ ! -f "${WORKDIR}/config/drastic.cfg" ]; then
   [ -f "$config" ] || config=/usr/config/drastic/config/drastic.cfg
   cp "$config" "${WORKDIR}/config/drastic.cfg"
 fi
+for directory in system microphone; do
+  mkdir -p "${WORKDIR}/${directory}"
+  cp -an "/usr/config/drastic/${directory}/." "${WORKDIR}/${directory}/"
+done
+for asset in game_database.xml usrcheat.dat drastic_logo_0.raw drastic_logo_1.raw; do
+  ln -sfn "/usr/config/drastic/${asset}" "${WORKDIR}/${asset}"
+done
 ln -sfn /usr/config/drastic/drastic "${WORKDIR}/drastic"
 for bios in nds_bios_arm9.bin nds_bios_arm7.bin; do
   if [ -f "/storage/roms/bios/${bios}" ]; then

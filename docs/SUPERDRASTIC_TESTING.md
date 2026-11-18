@@ -10,6 +10,7 @@ Source: [JorreFog/SuperDrastic](https://github.com/JorreFog/SuperDrastic/tree/87
 
 This qualification launcher uses `/storage/.config/superdrastic-test/drastic/`:
 
+- Standard DraStic support files, bundled replacement BIOS files, and microphone data are supplied from the installed DraStic package. Existing private files are retained.
 - `config/` initially copies the current DraStic controls, or the shipped defaults.
 - `backup/` holds its own in-game saves.
 - `savestates/` holds its own states.
