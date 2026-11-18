@@ -84,3 +84,22 @@ The first-boot theme exposure fix is included, with ButterflyOS as the default.
 New labeled console tiles and Back tile, plus the bordered L1/Select/Start/R1 top
 help strip, are included in standard and White themes. This supersedes earlier
 notes describing menu touch as disabled. Validate this integration on a fresh card.
+
+## Local test image — 2026-11-18
+
+Build `20261118T165542Z` completed from runtime commit `990040fc3edcbac6db1feaca71ea30ce58272ee0`.
+
+Image: `source/rocknix/target/ButterflyOS-RGDS-Plus-bringup-20261118T165542Z-Specific.img.gz`
+
+SHA-256: `2ba1a707681eb66af8aada7f9265cd9c5f28529c389c368089952626f5d61b5f`
+
+Artifact checks passed: matching checksums, gzip integrity, identical SYSTEM payloads in the flash image and update package, ButterflyOS/Grid defaults, touch enabled, both themes' help strips, optional SuperDrastic with normal DraStic still default, bundled DraStic support assets, first-boot wizard trigger and executable hook, and installed country/time-zone tables. Report: `../builds/20261118T165542Z/artifact-verification.json` relative to the project workspace's parent directory.
+
+Fresh-device testing remains pending. Priorities:
+
+- Fresh setup appears once; Language → Time Zone (Region/Country/City) → Wi-Fi → Device Name → SSH Password works with touch and buttons.
+- Back, Skip All, completion, and restart behavior; manual reopening from Settings.
+- Normal menu Grid, first-touch response, text contrast, and both screens' help borders.
+- Ordinary DraStic still works; optional SuperDrastic launches, handles both screens/touch, opens its menu, saves/loads privately, quits cleanly, and survives sleep/resume.
+
+The image is local and has not been published or flashed by the build process.
