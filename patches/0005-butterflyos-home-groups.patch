@@ -14,10 +14,15 @@ index ad3c01d..534372b 100644
 +	<string name="FullScreenMenu" value="true" />
  </config>
 diff --git a/projects/ROCKNIX/packages/virtual/emulators/package.mk b/projects/ROCKNIX/packages/virtual/emulators/package.mk
-index 8b2ba8a..702db93 100644
+index 8b2ba8a..2be7cf2 100644
 --- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
 +++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
-@@ -11,6 +11,10 @@ PKG_TOOLCHAIN="manual"
+@@ -7,10 +7,15 @@ PKG_SITE="https://rocknix.org"
+ PKG_SECTION="emulation" # Do not change to virtual or makeinstall_target will not execute.
+ PKG_LONGDESC="Emulation metapackage."
+ PKG_TOOLCHAIN="manual"
++PKG_DEPENDS_TARGET+=" es-theme-butterflyos"
+ 
  PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
            ppsspp-sa scummvm-sa touchhle-sa vice-sa wine"
  
@@ -28,7 +33,7 @@ index 8b2ba8a..702db93 100644
  EMUS_32BIT=""
  
  PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays retropie-shaders slang-shaders"
-@@ -1683,6 +1687,8 @@ makeinstall_target() {
+@@ -1683,6 +1688,8 @@ makeinstall_target() {
    ### Create es_systems
    mk_es_systems
  
