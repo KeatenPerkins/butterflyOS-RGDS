@@ -164,3 +164,17 @@ Local evidence: `../benchmarks/boot-order-20261118/`.
 The live boot-order unit overrides and temporary launcher service persist across
 reboots on the test card. The next image carries the production generator and
 launcher scripts directly; it does not require the temporary test service.
+
+## Early boot branding queued
+
+The initramfs rocknix-splash package now includes the existing ButterflyOS boot
+art and the PPM renderer already used by the Flip build. The image is scaled with
+its aspect ratio preserved. Rendering is gated by the exact RG DS Plus device
+model; other models retain the upstream splash. The upstream source pin and
+archive checksum are retained. No boot delay or animation loop was added.
+
+Focused `rocknix-splash:init` compilation/installation passed, including the
+packaged boot image. A host framebuffer fixture passed 16/32-bit rendering at
+0/90/180/270 degrees. Device early-boot qualification remains pending the next
+full image rebuild and flash. This changes the initramfs splash, not an internal
+bootloader image. Animation is deferred until its display handoff is designed.

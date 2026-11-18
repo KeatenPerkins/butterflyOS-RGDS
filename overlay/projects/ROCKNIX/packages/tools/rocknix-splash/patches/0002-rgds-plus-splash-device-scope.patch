@@ -1,0 +1,29 @@
+--- a/main.c
++++ b/main.c
+@@ -12,6 +12,17 @@
+ int z9(void);
+ 
+ #define BUTTERFLYOS_SPLASH "/usr/share/butterflyos/boot.ppm"
++
++static int butterflyos_device(void) {
++    char model[64] = {0};
++    FILE *fp = fopen("/proc/device-tree/model", "rb");
++    if (!fp)
++        return 0;
++    size_t count = fread(model, 1, sizeof(model) - 1, fp);
++    fclose(fp);
++    return count > 0 && strcmp(model, "Anbernic RG DS Plus") == 0;
++}
++
+ 
+ static int read_ppm_header(FILE *fp, unsigned int *width,
+                            unsigned int *height) {
+@@ -211,7 +222,7 @@
+         }
+     }
+ 
+-    if (render_ppm(fb, BUTTERFLYOS_SPLASH, rotation) != 0) {
++    if (!butterflyos_device() || render_ppm(fb, BUTTERFLYOS_SPLASH, rotation) != 0) {
+         // Process and render each path component as the default fallback
+         for (size_t i = 0; i < NUM_PATHS; i++) {
+             SVGPath *svg = parse_svg_path(svg_paths[i], svg_colors[i]);
