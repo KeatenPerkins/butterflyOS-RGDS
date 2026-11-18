@@ -1,0 +1,173 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -150,6 +150,9 @@
+         GuiSettings(window, title, std::string("-----")), mLogo(window), mTitle(window), mSubtitle(window), mProgress(window)
+     {
+         const float w = Renderer::getScreenWidth(), h = Renderer::getScreenHeight();
++        auto font = ThemeData::getMenuTheme()->Text.font;
++        mMenu.setEntryFont(Font::get(font->getSize() * 1.2f, font->getPath()));
++        mMenu.setButtonSizeMultiplier(2.0f);
+         mLogo.setImage("/usr/share/themes/es-theme-butterflyos/assets/butterflyos-logo.png");
+         mLogo.setMaxSize(w * 0.48f, h * 0.42f);
+         mLogo.setOrigin(0.5f, 0.5f);
+@@ -244,6 +247,7 @@
+     {
+         page->addGroup(_("CHOOSE YOUR LANGUAGE, OR KEEP THE DEFAULT AND SELECT NEXT."));
+         auto language_choice = std::make_shared<OptionListComponent<std::string>>(window, _("LANGUAGE"), false);
++        language_choice->setFont(page->getMenu().getEntryFont());
+         std::string language = SystemConf::getInstance()->get("system.language");
+         if (language.empty()) language = "en_US";
+ 	language_choice->add("العربية",               "ar_YE", language == "ar_YE");
+@@ -298,8 +302,11 @@
+     {
+         page->addGroup(_("CHOOSE A REGION, COUNTRY, THEN YOUR CITY / TIME ZONE."));
+         auto regions = std::make_shared<OptionListComponent<std::string>>(window, _("REGION"), false);
++        regions->setFont(page->getMenu().getEntryFont());
+         auto countries = std::make_shared<OptionListComponent<std::string>>(window, _("COUNTRY"), false);
++        countries->setFont(page->getMenu().getEntryFont());
+         auto choices = std::make_shared<OptionListComponent<std::string>>(window, _("CITY / TIME ZONE"), false);
++        choices->setFont(page->getMenu().getEntryFont());
+         auto current = SystemConf::getInstance()->get("system.timezone");
+         if (current.empty()) current = Utils::Platform::GetShOutput("/usr/bin/timeinfo current_timezone");
+         auto trim = [](std::string value) {
+@@ -440,7 +447,7 @@
+                 if (success) {
+                     SystemConf::getInstance()->set("wifi.enabled", "1");
+                     SystemConf::getInstance()->saveSystemConf();
+-                    window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS")));
++                    window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS"), true));
+                 } else window->pushGui(new GuiMsgBox(window, _("WI-FI COULD NOT BE ENABLED. YOU CAN RETRY OR CONTINUE OFFLINE."), _("OK")));
+             }));
+         });
+--- a/es-app/src/guis/GuiSettings.cpp
++++ b/es-app/src/guis/GuiSettings.cpp
+@@ -255,7 +255,7 @@
+ 	, const std::function<void(std::string)>& onsave)
+ {
+ 	auto theme = ThemeData::getMenuTheme();
+-	std::shared_ptr<Font> font = theme->Text.font;
++	std::shared_ptr<Font> font = mMenu.getEntryFont();
+ 	unsigned int color = theme->Text.color;
+ 
+ 	// LABEL
+--- a/es-app/src/guis/GuiWifi.cpp
++++ b/es-app/src/guis/GuiWifi.cpp
+@@ -13,13 +13,19 @@
+ #include "guis/GuiTextEditPopupKeyboard.h"
+ #include "GuiLoading.h"
+ 
+-GuiWifi::GuiWifi(Window* window, const std::string title)
++GuiWifi::GuiWifi(Window* window, const std::string title, bool touchSetup)
+ 	: GuiComponent(window), mMenu(window, title.c_str())
+ {
+ 	mTitle = title;
+ 	mWaitingLoad = false;
+ 
+ 	auto theme = ThemeData::getMenuTheme();
++	if (touchSetup)
++	{
++		auto font = theme->Text.font;
++		mMenu.setEntryFont(Font::get(font->getSize() * 1.2f, font->getPath()));
++		mMenu.setButtonSizeMultiplier(2.0f);
++	}
+ 
+ 	addChild(&mMenu);
+ 
+--- a/es-app/src/guis/GuiWifi.h
++++ b/es-app/src/guis/GuiWifi.h
+@@ -9,7 +9,7 @@
+ class GuiWifi : public GuiComponent
+ {
+ public:
+-	GuiWifi(Window* window, const std::string title);
++	GuiWifi(Window* window, const std::string title, bool touchSetup = false);
+ 	bool input(InputConfig* config, Input input) override;
+ 	virtual std::vector<HelpPrompt> getHelpPrompts() override;
+ 
+--- a/es-core/src/components/MenuComponent.cpp
++++ b/es-core/src/components/MenuComponent.cpp
+@@ -182,7 +182,7 @@
+ 
+ 	addMenuIcon(mWindow, row, iconName);
+ 
+-	auto text = std::make_shared<TextComponent>(mWindow, Utils::String::toUpper(label), theme->Text.font, theme->Text.color);
++	auto text = std::make_shared<TextComponent>(mWindow, Utils::String::toUpper(label), getEntryFont(), theme->Text.color);
+ 	row.addElement(text, true);
+ 
+ 	if (EsLocale::isRTL())
+@@ -213,7 +213,7 @@
+ 		row.addElement(std::make_shared<MultiLineMenuEntry>(mWindow, Utils::String::toUpper(label), description, multiLine), true);
+ 	}
+ 	else
+-		row.addElement(std::make_shared<TextComponent>(mWindow, Utils::String::toUpper(label), theme->Text.font, theme->Text.color), true);
++		row.addElement(std::make_shared<TextComponent>(mWindow, Utils::String::toUpper(label), getEntryFont(), theme->Text.color), true);
+ 
+ 	if (comp != nullptr)
+ 		row.addElement(comp, false);
+@@ -228,7 +228,7 @@
+ void MenuComponent::addEntry(const std::string& name, bool add_arrow, const std::function<void()>& func, const std::string& iconName, bool setCursorHere, bool onButtonRelease, const std::string& userData, bool doUpdateSize)
+ {
+ 	auto theme = ThemeData::getMenuTheme();
+-	std::shared_ptr<Font> font = theme->Text.font;
++	std::shared_ptr<Font> font = getEntryFont();
+ 	unsigned int color = theme->Text.color;
+ 
+ 	// populate the list
+@@ -459,6 +459,10 @@
+ void MenuComponent::addButton(const std::string& name, const std::string& helpText, const std::function<void()>& callback)
+ {
+ 	mButtons.push_back(std::make_shared<ButtonComponent>(mWindow, Utils::String::toUpper(name), helpText, callback));
++	auto size = mButtons.back()->getSize() * mButtonSizeMultiplier;
++	if (mButtonSizeMultiplier > 1.0f)
++		size.x() = Math::min(size.x(), Renderer::getScreenWidth() * 0.28f);
++	mButtons.back()->setSize(size);
+ 	updateGrid();
+ 	updateSize();
+ }
+--- a/es-core/src/components/MenuComponent.h
++++ b/es-core/src/components/MenuComponent.h
+@@ -41,6 +41,10 @@
+ 	void removeEntry(const std::string& userData, bool doUpdateSize = true) { mList->remove(userData); if (doUpdateSize) updateSize(); }
+ 
+ 	void addButton(const std::string& label, const std::string& helpText, const std::function<void()>& callback);
++
++	void setEntryFont(const std::shared_ptr<Font>& font) { mEntryFont = font; }
++	std::shared_ptr<Font> getEntryFont() const { return mEntryFont ? mEntryFont : ThemeData::getMenuTheme()->Text.font; }
++	void setButtonSizeMultiplier(float multiplier) { mButtonSizeMultiplier = multiplier; }
+ 
+ 	void setButtonGrid(std::shared_ptr<GuiComponent> grid);
+ 
+@@ -105,6 +109,8 @@
+ 	std::shared_ptr<ComponentTab>	mTabs;
+ 	int mTabIndex;
+ 	std::vector< std::shared_ptr<ButtonComponent> > mButtons;
++	std::shared_ptr<Font> mEntryFont;
++	float mButtonSizeMultiplier = 1.0f;
+ 
+ 	float mMaxHeight;
+ 	std::function<void()> mOnTabIndexChanged;
+--- a/es-core/src/components/OptionListComponent.h
++++ b/es-core/src/components/OptionListComponent.h
+@@ -60,7 +60,7 @@
+ 			mMenu(window, title.c_str()), mParent(parent)
+ 		{
+ 			auto menuTheme = ThemeData::getMenuTheme();
+-			auto font = menuTheme->Text.font;
++			auto font = parent->mText.getFont();
+ 			auto color = menuTheme->Text.color;
+ 
+ 		//	if (parent->mMultiSelect && parent->mMultiSelectShowNames)
+@@ -255,6 +255,13 @@
+ 		setSize(mLeftArrow.getSize().x() + mRightArrow.getSize().x(), theme->Text.font->getHeight());
+ 	}
+ 
++	void setFont(const std::shared_ptr<Font>& font)
++	{
++		mText.setFont(font);
++		setSize(mSize.x(), font->getHeight());
++		onSizeChanged();
++	}
++
+ 	virtual void setColor(unsigned int color)
+ 	{
+ 		mText.setColor(color);
