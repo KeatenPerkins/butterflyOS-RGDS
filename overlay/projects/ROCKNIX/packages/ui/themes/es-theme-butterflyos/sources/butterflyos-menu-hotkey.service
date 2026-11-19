@@ -1,0 +1,8 @@
+[Unit]
+Description=ButterflyOS external controller menu button
+After=bluetooth.service
+
+[Service]
+ExecStart=/usr/bin/butterflyos-menu-hotkey daemon
+Restart=on-failure
+RestartSec=2

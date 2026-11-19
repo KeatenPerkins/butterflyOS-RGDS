@@ -1,0 +1,169 @@
+--- a/es-app/src/guis/GuiControllersSettings.h
++++ b/es-app/src/guis/GuiControllersSettings.h
+@@ -28,6 +28,7 @@
+ 	
+ 	GuiControllersSettings(Window* wnd, int autosel = 0);
+ 	~GuiControllersSettings();
++	void update(int deltaTime) override;
+ 
+ private:
+ 	void openControllersSpecificSettings_sindengun();
+@@ -41,4 +42,6 @@
+ 
+ 	std::vector<InputConfigInfo*> mLoadedInput;
+ 	void clearLoadedInput();
++	bool mExternalControllerConnected = false;
++	int mControllerRefreshTimer = 0;
+ };
+--- a/es-app/src/guis/GuiControllersSettings.cpp
++++ b/es-app/src/guis/GuiControllersSettings.cpp
+@@ -14,7 +14,20 @@
+ #include "InputManager.h"
+ #include "SystemConf.h"
+ 
++#include "utils/FileSystemUtil.h"
+ #include "utils/Platform.h"
++#include <chrono>
++#include <fstream>
++#include <future>
++
++namespace {
++std::string controllerMenuHelperCommand(const std::string& action)
++{
++    const std::string helper = Utils::FileSystem::exists("/usr/bin/butterflyos-menu-hotkey") ?
++        "/usr/bin/butterflyos-menu-hotkey" : "/storage/bin/butterflyos-menu-hotkey";
++    return helper + " " + action;
++}
++}
+ 
+ #define gettext_controllers_settings				_("CONTROLLER SETTINGS")
+ #define gettext_controllers_and_bluetooth_settings  _("CONTROLLER & BLUETOOTH SETTINGS")
+@@ -186,6 +199,95 @@
+ #endif
+ 		// FORGET BLUETOOTH CONTROLLERS OR BT AUDIO DEVICES
+ 		addEntry(_("BLUETOOTH DEVICE LIST"), false, [window] { window->pushGui(new GuiBluetoothDevices(window)); });
++
++		for (auto controller : InputManager::getInstance()->getInputConfigs())
++			if (controller->getDeviceName() != "retrogame_joypad" &&
++                !(controller->getDeviceName() == "Sony Interactive Entertainment DualSense Wireless Controller" &&
++                  controller->getDeviceParentSysPath().find("/devices/virtual/misc/uhid/0003:") != std::string::npos))
++				mExternalControllerConnected = true;
++
++		if (Settings::getInstance()->getBool("ButterflyDualScreen") && mExternalControllerConnected &&
++			(Utils::FileSystem::exists("/usr/bin/butterflyos-menu-hotkey") ||
++             Utils::FileSystem::exists("/storage/bin/butterflyos-menu-hotkey")))
++		{
++			addEntry(_("SET CONTROLLER MENU BUTTON"), false, [window]
++			{
++				window->pushGui(new GuiLoading<bool>(window,
++					_("PRESS 0/3 TIMES - 8 SEC"),
++					[](auto gui)
++					{
++						auto task = std::async(std::launch::async, []
++						{
++							return Utils::Platform::runSystemCommand(
++								controllerMenuHelperCommand("capture"), "", nullptr) == 0;
++						});
++						auto started = std::chrono::steady_clock::now();
++						while (task.wait_for(std::chrono::seconds(1)) != std::future_status::ready)
++						{
++							int presses = 0;
++							std::ifstream progress("/tmp/butterflyos-menu-hotkey-progress");
++							progress >> presses;
++							int elapsed = std::chrono::duration_cast<std::chrono::seconds>(
++								std::chrono::steady_clock::now() - started).count();
++							int remaining = std::max(0, 8 - elapsed);
++							gui->setText(std::string(_("PRESS")) + " " +
++								std::to_string(presses) + "/3 " + _("TIMES") + " - " +
++								std::to_string(remaining) + " " + _("SEC"));
++						}
++						return task.get();
++					},
++					[window](bool success)
++					{
++						window->pushGui(new GuiMsgBox(window, success ?
++							_("MENU BUTTON SAVED. IT WILL OPEN THE RETROARCH QUICK MENU DURING A GAME.") :
++							_("NO BUTTON WAS DETECTED. KEEP ONE CONTROLLER CONNECTED AND TRY AGAIN.")));
++					}));
++			});
++
++			addEntry(_("TEST CONTROLLER MENU BUTTON"), false, [window]
++			{
++				window->pushGui(new GuiLoading<bool>(window,
++					_("TEST MENU BUTTON\rPRESS BUTTON\r8 SEC"),
++					[](auto gui)
++					{
++						auto task = std::async(std::launch::async, []
++						{
++							return Utils::Platform::runSystemCommand(
++								controllerMenuHelperCommand("test"), "", nullptr) == 0;
++						});
++						auto started = std::chrono::steady_clock::now();
++						while (task.wait_for(std::chrono::seconds(1)) != std::future_status::ready)
++						{
++							int elapsed = std::chrono::duration_cast<std::chrono::seconds>(
++								std::chrono::steady_clock::now() - started).count();
++							int remaining = std::max(0, 8 - elapsed);
++							gui->setText(std::string(_("TEST MENU BUTTON")) +
++								"\r" + _("PRESS BUTTON") +
++								"\r" + std::to_string(remaining) + " " + _("SEC"));
++						}
++						return task.get();
++					},
++					[window](bool success)
++					{
++						window->pushGui(new GuiMsgBox(window, success ?
++							_("MENU BUTTON TEST PASSED.") :
++							_("MENU BUTTON NOT DETECTED. SET IT AGAIN OR CHECK THE CONTROLLER CONNECTION.")));
++					}));
++			});
++
++			addEntry(_("RESET CONTROLLER MENU BUTTON"), false, [window]
++			{
++				window->pushGui(new GuiMsgBox(window,
++					_("REMOVE THE SAVED MENU BUTTON FOR THE CONNECTED CONTROLLER?"),
++					_("RESET"), [window]
++					{
++						bool success = Utils::Platform::runSystemCommand(
++							controllerMenuHelperCommand("reset"), "", nullptr) == 0;
++						window->pushGui(new GuiMsgBox(window, success ?
++							_("MENU BUTTON RESET.") : _("NO SAVED MENU BUTTON WAS FOUND.")));
++					}, _("CANCEL"), nullptr));
++			});
++		}
+ 
+ #if defined(BATOCERA) || defined(ROCKNIX)
+ 		}
+@@ -847,6 +949,32 @@
+ 	mLoadedInput.clear();
+ }
+ 
++void GuiControllersSettings::update(int deltaTime)
++{
++	GuiSettings::update(deltaTime);
++
++	mControllerRefreshTimer += deltaTime;
++	if (mControllerRefreshTimer < 500)
++		return;
++	mControllerRefreshTimer = 0;
++
++	bool connected = false;
++	for (auto controller : InputManager::getInstance()->getInputConfigs())
++		if (controller->getDeviceName() != "retrogame_joypad" &&
++                !(controller->getDeviceName() == "Sony Interactive Entertainment DualSense Wireless Controller" &&
++                  controller->getDeviceParentSysPath().find("/devices/virtual/misc/uhid/0003:") != std::string::npos))
++			connected = true;
++
++	if (connected != mExternalControllerConnected)
++	{
++		Window* parent = mWindow;
++		setSave(false);
++		delete this;
++		openControllersSettings(parent);
++		return;
++	}
++}
++
+ GuiControllersSettings::~GuiControllersSettings() 
+ {
+ 	clearLoadedInput();

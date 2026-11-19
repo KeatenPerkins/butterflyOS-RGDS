@@ -1,0 +1,66 @@
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh
+@@ -348,6 +348,30 @@
+ function configure_hotkeys() {
+     log "Configure hotkeys..."
+     local MY_CONTROLLER
++    if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ] &&
++       [ "$(get_setting system.autohotkeys)" = "1" ] &&
++       { [ -x /usr/bin/butterflyos-menu-hotkey ] || [ -x /storage/bin/butterflyos-menu-hotkey ]; }; then
++        for setting in input_enable_hotkey_btn input_exit_emulator_btn input_fps_toggle_btn \
++                       input_menu_toggle_btn input_save_state_btn input_load_state_btn \
++                       input_toggle_fast_forward_btn input_toggle_fast_forward_axis \
++                       input_hold_fast_forward_btn input_hold_fast_forward_axis \
++                       input_rewind_btn input_rewind_axis input_state_slot_increase_btn \
++                       input_state_slot_decrease_btn; do
++            clear_setting "${setting}"
++        done
++        clear_setting input_menu_toggle_gamepad_combo
++        flush_settings
++        for setting in input_enable_hotkey_btn input_exit_emulator_btn input_fps_toggle_btn \
++                       input_menu_toggle_btn input_save_state_btn input_load_state_btn \
++                       input_toggle_fast_forward_btn input_toggle_fast_forward_axis \
++                       input_hold_fast_forward_btn input_hold_fast_forward_axis \
++                       input_rewind_btn input_rewind_axis input_state_slot_increase_btn \
++                       input_state_slot_decrease_btn; do
++            printf '%s = "nul"\n' "$setting" >> "${RETROARCH_CONFIG}"
++        done
++        echo 'input_menu_toggle_gamepad_combo = "0"' >> "${RETROARCH_CONFIG}"
++        return 0
++    fi
+ 
+     if grep -q "Sony Interactive Entertainment DualSense Wireless Controller" /proc/bus/input/devices; then
+         # InputPlumber virtual DS5
+@@ -1162,6 +1186,10 @@
+         then
+             PINDEX="${CONTROLLERS#*-p${i}index }"
+             PINDEX="${PINDEX%% -p${i}guid*}"
++            if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ] &&
++               grep -Eq '^input_joypad_driver[[:space:]]*=[[:space:]]*"udev"' "${RETROARCH_CONFIG}"; then
++                PINDEX=$((i - 1))
++            fi
+             log "Set up controller ($i) (${PINDEX})"
+             add_setting "none" "input_player${i}_joypad_index" "${PINDEX}"
+             case ${PLATFORM} in
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
+@@ -299,6 +299,19 @@
+     fi
+     ${VERBOSE} && log $0 "Execute setsettings (${PLATFORM} ${ROMNAME} ${CORE} --controllers=${CONTROLLERCONFIG} --autosave=${AUTOSAVE} --snapshot=${SNAPSHOT})"
+     (/usr/bin/setsettings.sh "${PLATFORM}" "${ROMNAME}" "${CORE}" --controllers="${CONTROLLERCONFIG}" --autosave="${AUTOSAVE}" --snapshot="${SNAPSHOT}" >${SET_SETTINGS_TMP})
++
++    if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ]; then
++      if [ "$(get_setting system.autohotkeys)" = "1" ] &&
++         { [ -x /usr/bin/butterflyos-menu-hotkey ] || [ -x /storage/bin/butterflyos-menu-hotkey ]; }; then
++        export BUTTERFLYOS_HOTKEY_BRIDGE=1
++      fi
++      if grep -Eq '^input_joypad_driver[[:space:]]*=[[:space:]]*"udev"' "${RETROARCH_TEMP_CONFIG}"; then
++        export BUTTERFLYOS_SHARED_PLAYER1=1
++      fi
++      echo 'network_cmd_enable = "true"' >> "${RETROARCH_APPEND_CONFIG}"
++      echo 'network_cmd_port = "55355"' >> "${RETROARCH_APPEND_CONFIG}"
++      echo 'network_cmd_bind_address = "127.0.0.1"' >> "${RETROARCH_APPEND_CONFIG}"
++    fi
+ 
+     ### Enable RetroArch Network Control for this session on dual-screen devices
+     ### so the bottom-screen UI can forward save-state / load-state / resume commands.

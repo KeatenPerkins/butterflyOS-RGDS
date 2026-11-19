@@ -1,0 +1,277 @@
+#!/usr/bin/python3
+"""Configure external menu keys and provide local RetroArch controller shortcuts."""
+import hashlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+CONFIG = Path('/storage/.config/butterflyos/menu-buttons')
+PROGRESS = Path('/tmp/butterflyos-menu-hotkey-progress')
+EVENT = struct.Struct('@llHHi')
+
+
+def external_devices():
+    result = {}
+    for entry in Path('/sys/class/input').glob('event*'):
+        device = entry / 'device'
+        node = Path('/dev/input') / entry.name
+        try:
+            bus = int((device / 'id/bustype').read_text().strip(), 16)
+            ancestry = str(device.resolve())
+            if bus not in (3, 5) or (bus == 3 and '/devices/virtual/' in ancestry):
+                continue
+            words = (device / 'capabilities/key').read_text().split()
+            keys = sum(int(word, 16) << (64 * index)
+                       for index, word in enumerate(reversed(words)))
+            if not keys & (1 << 304) or not node.exists():
+                continue
+            name = (device / 'name').read_text().strip()
+            identity = [name] + [(device / ('id/' + field)).read_text().strip()
+                                 for field in ('vendor', 'product', 'version')]
+            key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+            result[str(node)] = (key, name)
+        except (OSError, ValueError):
+            continue
+    return result
+
+
+def read_events(fd):
+    try:
+        data = os.read(fd, EVENT.size * 64)
+    except BlockingIOError:
+        return []
+    if not data:
+        raise OSError('Controller disconnected')
+    return [EVENT.unpack_from(data, offset)[2:]
+            for offset in range(0, len(data) - EVENT.size + 1, EVENT.size)]
+
+
+def capture(test=False):
+    devices = external_devices()
+    if len(devices) != 1:
+        return 2
+    node, (key, name) = next(iter(devices.items()))
+    path = CONFIG / (key + '.json')
+    expected = None
+    if test:
+        try:
+            expected = json.loads(path.read_text())['key_code']
+        except (OSError, ValueError, KeyError):
+            return 2
+    previous, count = None, 0
+    PROGRESS.write_text('0\n')
+    fd = None
+    try:
+        fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([fd], [], [], max(0, deadline - time.monotonic()))
+            if not ready:
+                break
+            for kind, code, value in read_events(fd):
+                if kind != 1 or value != 1:
+                    continue
+                if test:
+                    if code == expected:
+                        return 0
+                    continue
+                count = count + 1 if code == previous else 1
+                previous = code
+                PROGRESS.write_text(str(count) + '\n')
+                if count == 3:
+                    CONFIG.mkdir(parents=True, exist_ok=True)
+                    temporary = path.with_suffix('.tmp')
+                    temporary.write_text(json.dumps({'name': name, 'key_code': code}) + '\n')
+                    os.replace(str(temporary), str(path))
+                    return 0
+    except OSError:
+        return 3
+    finally:
+        if fd is not None:
+            os.close(fd)
+        try:
+            PROGRESS.unlink()
+        except FileNotFoundError:
+            pass
+    return 3
+
+
+def reset():
+    devices = external_devices()
+    if len(devices) != 1:
+        return 2
+    key, _ = next(iter(devices.values()))
+    try:
+        (CONFIG / (key + '.json')).unlink()
+        return 0
+    except FileNotFoundError:
+        return 1
+
+
+def retroarch_session():
+    try:
+        pid = subprocess.check_output(['pidof', 'retroarch'], text=True).split()[0]
+        environment = Path('/proc', pid, 'environ').read_bytes().split(b'\0')
+        return pid, b'BUTTERFLYOS_HOTKEY_BRIDGE=1' in environment
+    except (OSError, subprocess.CalledProcessError, IndexError):
+        return None, False
+
+
+def builtin_device():
+    for entry in Path('/sys/class/input').glob('event*'):
+        device = entry / 'device'
+        try:
+            if ((device / 'name').read_text().strip() ==
+                    'Sony Interactive Entertainment DualSense Wireless Controller' and
+                    '/devices/virtual/misc/uhid/0003:' in str(device.resolve())):
+                return str(Path('/dev/input') / entry.name)
+        except OSError:
+            continue
+    return None
+
+
+class Hotkeys:
+    def __init__(self, menu, legacy=False, chords=True, thresholds=None):
+        self.menu, self.legacy, self.chords = menu, legacy, chords
+        self.armed = self.used = False
+        self.exit_press = None
+        self.triggers = {}
+        self.thresholds = thresholds or {2: (256, 768), 5: (256, 768)}
+
+    def event(self, kind, code, value, now=None):
+        now = time.monotonic() if now is None else now
+        if kind == 1 and code == self.menu:
+            if value == 1:
+                self.armed, self.used = True, False
+            elif value == 0 and self.armed:
+                self.armed = False
+                if not self.used:
+                    self.exit_press = None
+                    return 'MENU_TOGGLE'
+            return None
+        if not self.chords:
+            return None
+        command = None
+        if kind == 1 and value == 1 and self.armed:
+            mapping = {307: 'FPS_TOGGLE', 547: 'STATE_SLOT_PLUS', 546: 'STATE_SLOT_MINUS'}
+            mapping.update({309: 'SAVE_STATE', 308: 'LOAD_STATE', 310: 'REWIND'} if self.legacy else
+                           {311: 'SAVE_STATE', 310: 'LOAD_STATE', 313: 'FAST_FORWARD', 312: 'REWIND'})
+            start = 311 if self.legacy else 315
+            if code == start:
+                self.used = True
+                if self.exit_press is not None and now - self.exit_press <= 2:
+                    self.exit_press = None
+                    return 'QUIT'
+                self.exit_press = now
+                return None
+            command = mapping.get(code)
+        elif kind == 3 and code == 16 and value and self.armed:
+            command = 'STATE_SLOT_PLUS' if value > 0 else 'STATE_SLOT_MINUS'
+        elif kind == 3 and code in self.thresholds and self.legacy:
+            low, high = self.thresholds[code]
+            pressed = self.triggers.get(code, False)
+            if value >= high and not pressed:
+                self.triggers[code] = True
+                if self.armed:
+                    command = 'FAST_FORWARD' if code == 5 else 'REWIND'
+            elif value <= low:
+                self.triggers[code] = False
+        if command:
+            self.used = True
+            self.exit_press = None
+        return command
+
+
+def trigger_thresholds(fd):
+    result = {}
+    for axis in (2, 5):
+        try:
+            request = (2 << 30) | (24 << 16) | (ord('E') << 8) | (0x40 + axis)
+            _, minimum, maximum, _, _, _ = struct.unpack('@iiiiii', fcntl.ioctl(fd, request, bytes(24)))
+            if maximum > minimum:
+                result[axis] = (minimum + (maximum - minimum) // 4,
+                                minimum + (maximum - minimum) * 3 // 4)
+        except OSError:
+            continue
+    return result
+
+
+def daemon():
+    readers = {}
+    session = None
+    refresh = 0
+    try:
+        while True:
+            now = time.monotonic()
+            if now >= refresh:
+                current, full_hotkeys = retroarch_session()
+                wanted = {}
+                if current:
+                    for node, (key, name) in external_devices().items():
+                        try:
+                            code = int(json.loads((CONFIG / (key + '.json')).read_text())['key_code'])
+                            # This controller's tested legacy Linux layout uses BTN_C/BTN_Z for L1/R1.
+                            legacy = name == '8BitDo SN30 Pro+'
+                            wanted[node] = (code, legacy, full_hotkeys)
+                        except (OSError, ValueError, KeyError):
+                            continue
+                    builtin = builtin_device() if full_hotkeys else None
+                    if builtin:
+                        wanted[builtin] = (316, False, True)
+                for node in list(readers):
+                    if current != session or node not in wanted or readers[node][1] != wanted[node]:
+                        os.close(readers.pop(node)[0])
+                for node, mapping in wanted.items():
+                    if node not in readers:
+                        try:
+                            fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
+                            readers[node] = (fd, mapping, Hotkeys(*mapping, thresholds=trigger_thresholds(fd)))
+                        except OSError:
+                            continue
+                session = current
+                refresh = now + 2
+            if not readers:
+                time.sleep(max(0.05, refresh - time.monotonic()))
+                continue
+            by_fd = {item[0]: node for node, item in readers.items()}
+            ready, _, _ = select.select(list(by_fd), [], [], max(0, refresh - time.monotonic()))
+            for fd in ready:
+                node = by_fd[fd]
+                try:
+                    for event in read_events(fd):
+                        action = readers[node][2].event(*event)
+                        if action:
+                            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as command:
+                                command.sendto((action + '\n').encode(), ('127.0.0.1', 55355))
+                except OSError:
+                    os.close(readers.pop(node)[0])
+    finally:
+        for fd, _, _ in readers.values():
+            os.close(fd)
+
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else ''
+    if action == 'capture':
+        return capture()
+    if action == 'test':
+        return capture(test=True)
+    if action == 'reset':
+        return reset()
+    if action == 'list':
+        print(json.dumps(list(external_devices().values())))
+        return 0
+    if action == 'daemon':
+        daemon()
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())
