@@ -1,0 +1,38 @@
+# Lower-screen game controls — local prototype
+
+For non-DS RetroArch games on the RG DS Plus, the lower screen shows large touch
+controls for the menu, fast-forward toggle, FPS overlay, save/load state, rewind
+step, state-slot selection and quitting. The screen also shows the current slot,
+its available state thumbnail and save time, and current fast-forward status.
+Display FPS is an estimate from RetroArch's presented-frame counter over the
+polling interval; it is not a measurement of game-speed percentage or frame pacing.
+
+Load, quit and replacing an existing state require a second tap within four
+seconds. A new state can be saved with one tap; the saved indication waits for
+the state file to change. Ordinary in-game saves are not edited by the panel.
+The state preview preserves its image's aspect ratio. Rewind step depends on
+rewind being enabled and supported in RetroArch.
+
+The panel uses the installed lowerdeck SDL2 binding with a ButterflyOS layout.
+It polls localhost RetroArch status twice per second, runs queries off the touch
+thread, redraws on state changes, and exits when that RetroArch process ends.
+It returns keyboard focus to the game after a released touch. The gamepad helper
+continues to handle physical controller shortcuts independently.
+
+DS and 3DS games keep the existing game touchscreen mapping. Non-DS RetroArch
+uses the bottom-screen menu mapping so pen coordinates match the control panel.
+The device-specific vertical-check integration selects this panel instead of the
+existing lowerdeck interface. It reads RetroArch's null-separated command line
+to preserve ROM filenames containing spaces. Other devices retain their setup.
+Standalone emulators are not covered by this first prototype.
+
+Live source and bindings are staged on the local test device. The preview was
+visually inspected with Pokemon Blue: game continued, status queries responded,
+and an existing state thumbnail appeared. The user approved the live panel for the next rebuild. Fresh-image qualification
+should still cover state operations, normal game exit, controller hotkeys,
+relaunch, DS touch regression and lid sleep/resume.
+
+The live systemd unit is butterflyos-game-panel-live.service; the automatic next
+launch uses vertical-check. Local test files are under
+/storage/.config/butterflyos-tests/game-panel and
+/storage/.config/butterflyos/game-panel. These changes have not been released.

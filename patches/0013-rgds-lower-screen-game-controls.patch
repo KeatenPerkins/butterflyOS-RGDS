@@ -1,0 +1,42 @@
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/vertical-check
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/vertical-check
+@@ -16,6 +16,27 @@
+     s/__ESC_SP__/ /g
+     s/\\\(.\)/\1/g
+ ')
++
++if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ]; then
++    RA_PID=$(pgrep -x retroarch | head -n 1)
++    if [ -n "${RA_PID}" ]; then
++        ROM_PATH=$(python3 - "${RA_PID}" <<'PYROM'
++from pathlib import Path
++import sys
++try:
++    arguments = Path('/proc', sys.argv[1], 'cmdline').read_bytes().split(b'\0')
++    print([argument.decode() for argument in arguments if argument][-1])
++except (OSError, IndexError, UnicodeError):
++    pass
++PYROM
++        )
++    fi
++    if [ -f /usr/share/butterflyos/game-panel/main.py ]; then
++        BOTTOM_SCREEN_UI_DIR=/usr/share/butterflyos/game-panel
++    elif [ -f /storage/.config/butterflyos/game-panel/main.py ]; then
++        BOTTOM_SCREEN_UI_DIR=/storage/.config/butterflyos/game-panel
++    fi
++fi
+ 
+ if [ -z "${CURRENT_CORE}" ] || [ -z "${ROM_PATH}" ]; then
+     exit 0
+@@ -169,6 +190,11 @@
+ 
+         swaymsg "output ${OUTPUT} power on" >/dev/null 2>&1
+         RA_PID=$(pgrep -f '/usr/bin/retroarch' | head -n 1)
++        if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ]; then
++            swaymsg input "1046:911:Goodix_Capacitive_TouchScreen" calibration_matrix 1 0 0 0 1 0 >/dev/null 2>&1
++            swaymsg input "1046:911:Goodix_Capacitive_TouchScreen" map_to_output "${OUTPUT}" >/dev/null 2>&1
++        fi
++
+ 
+         ( cd "${BOTTOM_SCREEN_UI_DIR}" && \
+           exec python3 "${BOTTOM_SCREEN_UI_DIR}/main.py" \

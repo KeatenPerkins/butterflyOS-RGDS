@@ -2,18 +2,20 @@
 # Copyright (C) 2026 Keaten Perkins
 
 PKG_NAME="es-theme-butterflyos"
-PKG_VERSION="0.1.19-rgds1"
+PKG_VERSION="0.1.20-rgds1"
 PKG_LICENSE="GPL-2.0-only"
 PKG_SITE="https://github.com/KeatenPerkins/butterflyOS"
 PKG_URL=""
 PKG_LONGDESC="ButterflyOS controller-first EmulationStation theme"
 PKG_TOOLCHAIN="manual"
-PKG_DEPENDS_TARGET="toolchain Python3"
+PKG_DEPENDS_TARGET="toolchain Python3 lowerdeck"
 
 makeinstall_target() {
   mkdir -p ${INSTALL}/usr/lib/systemd/system-generators
   install -m 0755 ${PKG_DIR}/sources/butterflyos-boot-order-generator \
     ${INSTALL}/usr/lib/systemd/system-generators/butterflyos-boot-order-generator
+  mkdir -p ${INSTALL}/usr/share/butterflyos/game-panel
+  install -m 0644 ${PKG_DIR}/sources/game-panel/main.py ${INSTALL}/usr/share/butterflyos/game-panel/
   mkdir -p ${INSTALL}/usr/bin
   install -m 0755 ${PKG_DIR}/sources/butterflyos-menu-hotkey ${INSTALL}/usr/bin/
   mkdir -p ${INSTALL}/usr/lib/systemd/system

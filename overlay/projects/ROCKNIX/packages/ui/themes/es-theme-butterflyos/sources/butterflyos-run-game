@@ -4,6 +4,18 @@ if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" != "true" ]; then
   exec /usr/bin/runemu.sh "$@"
 fi
 trap '/usr/bin/butterflyos-touch-mode menu' EXIT
-/usr/bin/butterflyos-touch-mode game || exit 1
+touch_mode=game
+platform=
+emulator=
+for argument in "$@"; do
+  case "$argument" in
+    -P*) platform=${argument#-P} ;;
+    --emulator=*) emulator=${argument#--emulator=} ;;
+  esac
+done
+if [ "$emulator" = "retroarch" ] && [ "$platform" != "nds" ] && [ "$platform" != "3ds" ]; then
+  touch_mode=menu
+fi
+/usr/bin/butterflyos-touch-mode "$touch_mode" || exit 1
 /usr/bin/runemu.sh "$@"
 exit $?

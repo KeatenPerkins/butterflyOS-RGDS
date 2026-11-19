@@ -178,3 +178,25 @@ packaged boot image. A host framebuffer fixture passed 16/32-bit rendering at
 0/90/180/270 degrees. Device early-boot qualification remains pending the next
 full image rebuild and flash. This changes the initramfs splash, not an internal
 bootloader image. Animation is deferred until its display handoff is designed.
+
+## Controller and lower-screen controls queued
+
+RetroArch sessions now opt into shared Player 1 defaults for the built-in pad and
+first external controller, with later pads using subsequent game ports. Controller
+settings expose capture/test/reset for the external menu key. A device-scoped
+helper provides Flip-style shortcuts on the built-in virtual controller and the
+configured external pad without reading InputPlumber's physical input sources.
+Gambatte's native R2 hold override is suppressed only in bridge-owned sessions,
+allowing the frontend fast-forward toggle to remain enabled after release.
+
+The non-DS RetroArch lower screen now offers nine large touch controls, display
+FPS estimate, fast-forward status, state slot and available state thumbnail/time.
+Load, replacing a state, and quit require confirmation. The launcher preserves
+ROM paths containing spaces and selects the bottom-screen touch mapping; DS games
+retain their existing game mapping.
+
+Menu capture/opening and persistent fast-forward passed user testing; the user
+approved the live panel for the next build. RetroArch, frontend and Gambatte builds
+passed. Shortcut state-machine checks passed. Fresh-image, multiple-controller,
+DS touch, and sleep/resume regression checks remain for the next image.
+See CONTROLLER_PORT_PLAN.md and GAME_CONTROL_PANEL.md for scope and limitations.
