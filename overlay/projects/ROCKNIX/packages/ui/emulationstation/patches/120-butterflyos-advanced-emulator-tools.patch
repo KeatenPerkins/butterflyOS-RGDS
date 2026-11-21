@@ -1,0 +1,46 @@
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -1035,6 +1035,15 @@
+ 	return mSourceFileData->getName();
+ }
+ 
++static bool butterflyAdvancedLauncher(const std::string& filename, const std::string& genre)
++{
++	return filename == "Start M8C.sh" || filename == "Mount NFS.sh" ||
++		filename == "cloud_backup.sh" || filename == "cloud_restore.sh" ||
++		filename == "Remove ._ Files.sh" || filename == "Scan id Tech Games.sh" ||
++		(filename.compare(0, 6, "Start ") == 0 && genre == "Emulator" &&
++		 filename != "Start PortMaster.sh" && filename != "Start ScummVM.sh");
++}
++
+ const std::vector<FileData*> FolderData::getChildrenListToDisplay() 
+ {
+ 	std::vector<FileData*> ret;
+@@ -1083,6 +1092,11 @@
+ 
+ 	for (auto it = items->cbegin(); it != items->cend(); it++)
+ 	{
++		if (Settings::getInstance()->getBool("ButterflyDualScreen") && mSystem->getName() == "tools" &&
++			SystemConf::getInstance()->get("ButterflyAdvancedMode") != "1" &&
++			butterflyAdvancedLauncher(Utils::FileSystem::getFileName((*it)->getPath()), (*it)->getMetadata(MetaDataId::Genre)))
++			continue;
++
+ 		if (!showHiddenFiles && (*it)->getHidden())
+ 			continue;
+ 
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -2037,6 +2037,13 @@
+ 	bool isFullUI = UIModeController::getInstance()->isUIModeFull();
+ 
+ 	s->addGroup(_("SYSTEM"));
++	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++		s->addSwitch(_("ADVANCED MODE"), _("Show standalone emulator launchers in Tools. PortMaster and ScummVM are always available."),
++			"ButterflyAdvancedMode", false, [] {
++				if (auto tools = SystemData::getSystem("tools"))
++					ViewController::get()->reloadGameListView(tools);
++			});
++
+ 
+ 	// System informations
+ 	s->addEntry(_("INFORMATION"), true, [this] { openSystemInformations(); });
