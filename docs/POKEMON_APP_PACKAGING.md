@@ -149,3 +149,23 @@ checks the completed image staging tree for accidental app binaries, launchers,
 backend cores, bundled configuration or default menu entries; the RG DS build
 wrapper runs that check before declaring a build successful. The separate native
 app package recipes remain available for creating downloadable artifacts.
+
+## PokéDaisy RG DS Plus preview
+
+Run `python3 tools/btools/prepare_pokedaisy.py --output <new-package-directory>`
+to discover the newest stable upstream release that ships the ARM64 PortMaster
+asset and prepare a ButterflyOS Tools ZIP and catalog metadata. The packager
+checks the upstream asset URL, size, SHA-256, archive member paths and ARM64 ELF
+headers. It retains the upstream licenses, source references and release
+checksum. The resulting metadata uses PokéDaisy's own version independently
+of the Btools releases. Pass the ZIP and metadata to the regular tools catalog
+signer only after testing the candidate. The RG DS OS contains the launcher
+route; the optional app is delivered through the tools catalog.
+
+The initial v1.6.1 device check passed package signature verification,
+installation and native launch via an isolated loopback Tools test catalog.
+InputPlumber was recognized. The Linux menu rendered on the upper display and
+the lower panel stayed blank. Gameplay, stylus, exit and save persistence still
+need a pass on the RG DS development device. The launcher searches the normal
+GB, GBC, GBA and DS ROM paths, and uses /storage/.config/pokedaisy for separate
+saves, states and settings. Use a copy for the first save test.

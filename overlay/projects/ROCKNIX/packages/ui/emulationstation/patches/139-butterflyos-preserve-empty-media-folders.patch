@@ -1,0 +1,15 @@
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -295,6 +295,12 @@
+ 	{
+ 		if ((*folder)->getChildren().size())
+ 			continue;
++		if (mMetadata.name == "mplayer" && (*folder)->getParent() == mRootFolder)
++		{
++			const auto name = Utils::String::toLower(Utils::FileSystem::getFileName((*folder)->getPath()));
++			if (name == "music" || name == "videos")
++				continue;
++		}
+ 		
+ 		auto it = fileMap.find((*folder)->getPath());
+ 		if (it != fileMap.cend())
