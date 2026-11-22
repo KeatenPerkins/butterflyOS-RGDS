@@ -1,0 +1,17 @@
+--- a/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
++++ b/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
+@@ -502,4 +502,14 @@
+         <genre>tool</genre>
+         <players>1</players>
+     </game>
++    <game>
++        <path>./Format 2nd SD Card.sh</path>
++        <name>Format 2nd SD Card</name>
++        <desc>Erase and prepare the second SD card as exFAT with game and media folders.</desc>
++        <developer>ButterflyOS</developer>
++        <publisher>ButterflyOS</publisher>
++        <genre>Tool</genre>
++        <players>1</players>
++        <image>./images/prepare-game-card.png</image>
++    </game>
+ </gameList>

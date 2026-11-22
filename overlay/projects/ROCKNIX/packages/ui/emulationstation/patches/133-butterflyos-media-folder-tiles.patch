@@ -1,0 +1,47 @@
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -415,8 +415,9 @@
+ 			FolderData* newFolder = new FolderData(filePath, this);
+ 			populateFolder(newFolder, fileMap);
+ 
+-			//ignore folders that do not contain games
+-			if(newFolder->getChildren().size() == 0)
++			const bool mediaHomeFolder = mMetadata.name == "mplayer" && folder == mRootFolder &&
++				(fn == "music" || fn == "videos");
++			if (newFolder->getChildren().empty() && !mediaHomeFolder)
+ 				delete newFolder;
+ 			else 
+ 			{
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -1051,7 +1051,8 @@
+ {
+ 	std::vector<FileData*> ret;
+ 
+-	std::string showFoldersMode = getSystem()->getFolderViewMode();
++	const bool mediaRoot = mSystem->getName() == "mplayer" && this == mSystem->getRootFolder();
++	std::string showFoldersMode = mediaRoot ? "always" : getSystem()->getFolderViewMode();
+ 	
+ 	bool showHiddenFiles = Settings::ShowHiddenFiles();
+ 
+--- a/es-app/src/views/gamelist/GridGameListView.cpp
++++ b/es-app/src/views/gamelist/GridGameListView.cpp
+@@ -120,6 +120,18 @@
+ 
+ const std::string GridGameListView::getImagePath(FileData* file)
+ {
++	if (file->getType() == FOLDER && file->getSystem()->getName() == "mplayer" &&
++		file->getParent() == file->getSystem()->getRootFolder())
++	{
++		const auto folder = Utils::FileSystem::getFileName(file->getPath());
++		if (folder == "Music")
++			return "/usr/share/themes/ButterflyOS White/assets/menu/media-card.png";
++		if (folder == "Videos")
++			return "/usr/share/themes/es-theme-butterflyos/assets/menu/video-folder.png";
++		if (folder == "Playlists")
++			return "/usr/share/themes/es-theme-butterflyos/assets/menu/playlist-folder.png";
++	}
++
+ 	ImageSource src = mGrid.getImageSource();
+ 
+ 	if (src == ImageSource::IMAGE)

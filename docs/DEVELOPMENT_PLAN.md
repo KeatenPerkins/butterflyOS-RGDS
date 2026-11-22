@@ -1,5 +1,14 @@
 # RG DS Plus development plan
 
+## Current priorities
+
+See [the user-prioritized parity checklist](FLIP_PARITY_CHECKLIST.md#user-priorities--2026-11-19).
+High priority: automatic save backups, Blink, Bdex, Bslap, updater, Media Player
+and Settings cleanup. Guides/branding, controllers/emulators, sleep verification,
+Wi-Fi/Bluetooth testing and advanced diagnostics are low priority. Hardware
+changes are issue-driven; working RG DS behavior should be preserved.
+
+
 ## Verified stock baseline — 2026-11-14
 
 The received device is reachable by SSH. Read-only inspection reports:
@@ -37,3 +46,8 @@ ROCKNIX is the intended starting point. BananaLinux can inform hardware and dual
 6. Device-specific updater identity, documentation, recovery and release qualification.
 
 Keep cross-device shared improvements explicit; do not merge Flip hardware scripts or preloader procedures blindly. Emulator distribution and runtime licenses must be checked individually.
+
+Pokémon app extraction is staged as dedicated packages; see POKEMON_TOOLS.md.
+The first RG DS Bslap runtime is AArch64 and keeps normal RetroArch separate.
+Flip interoperability remains gated pending coordinated compatibility metadata
+and real link tests. The optional Tools download/update tab follows qualification.

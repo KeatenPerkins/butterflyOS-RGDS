@@ -1,0 +1,16 @@
+--- a/projects/ROCKNIX/packages/rocknix/sources/post-update
++++ b/projects/ROCKNIX/packages/rocknix/sources/post-update
+@@ -45,5 +45,13 @@
+ echo "Sync modules..." >>${LOG}
+ tocon "Update tool modules..."
+ rsync -a /usr/config/modules/* /storage/.config/modules/
++
++# Recreate downloaded tool launchers and metadata after copying the stock list.
++if [ -x /usr/bin/btools ]; then
++  tocon "Restore downloaded tools..."
++  if ! /usr/bin/btools sync >>"${LOG}" 2>&1; then
++    echo "Could not restore downloaded tools; the startup hook will retry." >>"${LOG}"
++  fi
++fi
+ cp -f /usr/config/retroarch/retroarch-core-options.cfg /storage/.config/retroarch/retroarch-core-options.cfg
+ 

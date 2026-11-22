@@ -1,0 +1,11 @@
+--- a/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
++++ b/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
+@@ -58,7 +58,7 @@
+         <releasedate>2022</releasedate>         
+         <genre>Tool</genre>
+         <players>1</players>
+-        <image>./images/portmaster.svg</image>
++        <image>./images/portmaster.png</image>
+     </game>
+     <game>
+         <path>./cloud_backup.sh</path>

@@ -1,0 +1,53 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+set -e
+
+state=/storage/.config/sway/butterflyos-touch
+keyboard_pid=
+terminal_pid=
+restore_keyboard=false
+prior_workspace=
+cleanup() {
+  if [[ -n "$terminal_pid" ]]; then kill "$terminal_pid" 2>/dev/null || true; fi
+  if [[ -n "$keyboard_pid" ]]; then
+    kill "$keyboard_pid" 2>/dev/null || true
+    wait "$keyboard_pid" 2>/dev/null || true
+  fi
+  if [[ "$restore_keyboard" == true ]]; then systemctl start touchkeyboard.service || true; fi
+  if [[ -n "$prior_workspace" ]]; then swaymsg "workspace $prior_workspace" >/dev/null || true; fi
+  /usr/bin/butterflyos-touch-mode menu || true
+}
+
+exec 9>/run/butterflyos-qterminal.lock
+flock -n 9 || exit 1
+top=$(cat "$state/primary")
+bottom=$(cat "$state/secondary")
+[[ "$top" =~ ^[[:alnum:]_-]+$ && "$bottom" =~ ^[[:alnum:]_-]+$ && "$top" != "$bottom" ]]
+prior_workspace=$(swaymsg -t get_workspaces -r | jq -r '.[] | select(.focused) | .name | @json')
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+/usr/bin/butterflyos-touch-mode menu
+if systemctl is-active --quiet touchkeyboard.service; then
+  restore_keyboard=true
+  systemctl stop touchkeyboard.service
+fi
+
+swaymsg "output $bottom power on" >/dev/null
+swaymsg "focus output $top, workspace ButterflyOS-Terminal, move workspace to output $top" >/dev/null
+/usr/bin/wvkbd-mobintl --output "$bottom" --terminal-close -H 600 -L 600 -fn 32 -l full,nav,special 9>&- &
+keyboard_pid=$!
+QT_QPA_PLATFORM=wayland /usr/bin/qterminal 9>&- &
+terminal_pid=$!
+status=0
+wait -n -p finished "$terminal_pid" "$keyboard_pid" || status=$?
+if [[ "${finished:-}" == "$keyboard_pid" ]]; then
+  keyboard_pid=
+  if [[ "$status" == 42 ]]; then
+    swaymsg '[app_id="^qterminal$" workspace="^ButterflyOS-Terminal$"] kill' >/dev/null ||
+      kill "$terminal_pid" 2>/dev/null || true
+  fi
+  wait "$terminal_pid" || true
+fi
+terminal_pid=

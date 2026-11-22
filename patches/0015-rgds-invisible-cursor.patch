@@ -1,0 +1,11 @@
+--- a/projects/ROCKNIX/packages/wayland/compositor/sway/autostart/111-sway-init
++++ b/projects/ROCKNIX/packages/wayland/compositor/sway/autostart/111-sway-init
+@@ -239,6 +239,8 @@
+   echo 'for_window [app_id="emulationstation"] reload' >> $SWAY_HOME/config
+   if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = "true" ]; then
+     echo "seat * hide_cursor 1" >> $SWAY_HOME/config
++    echo "seat * xcursor_theme ButterflyOS-Invisible 24" >> $SWAY_HOME/config
++    echo "export XCURSOR_THEME=ButterflyOS-Invisible" >> ${env_file}
+     echo 'for_window [title="ButterflyOS Bottom"] move window to output '"${second_con}"', fullscreen enable, focus output '"${con}" >> $SWAY_HOME/config
+     echo 'for_window [title="ButterflyOS Bottom"] output '"${second_con}"' power on' >> $SWAY_HOME/config
+     echo "exec_always swaymsg '[app_id=\"emulationstation\"]' focus output ${con}" >> $SWAY_HOME/config

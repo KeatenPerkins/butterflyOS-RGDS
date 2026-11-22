@@ -1,0 +1,11 @@
+--- a/projects/ROCKNIX/packages/multimedia/mpv/scripts/mpv_sense
++++ b/projects/ROCKNIX/packages/multimedia/mpv/scripts/mpv_sense
+@@ -92,7 +92,7 @@
+ 
+ function send_command() {
+   ${DEBUG} && log $0 "Send command ${1}."
+-  echo '{"command":["'${1}'", "force"]}' | socat - "/tmp/mpvsocket"
++  echo '{"command":["'${1}'", "weak"]}' | socat - "/tmp/mpvsocket"
+ }
+ 
+ get_devices

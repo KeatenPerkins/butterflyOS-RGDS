@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+mkdir -p /storage/.config/butterflyos/apps/locks
+/usr/bin/btools sync

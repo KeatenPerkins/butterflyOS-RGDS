@@ -200,3 +200,383 @@ approved the live panel for the next build. RetroArch, frontend and Gambatte bui
 passed. Shortcut state-machine checks passed. Fresh-image, multiple-controller,
 DS touch, and sleep/resume regression checks remain for the next image.
 See CONTROLLER_PORT_PLAN.md and GAME_CONTROL_PANEL.md for scope and limitations.
+
+## GB palette parity with the Flip — queued
+
+Read the user's Flip live: Blue and Red had legacy per-game Special 3 selections,
+and its current Gambatte options were colorization=internal, palette=Special 3.
+The RG DS Plus now seeds gb.renderer.colorization=Special 3 only when no existing
+GB/global palette key is present. GBC games retain native color rendering.
+
+Ported the Flip's literal-key lookup and option preservation: game selection takes
+priority over system selection, canonical and legacy keys work, unrelated options
+remain intact, and the invalid literal GAMBATTECONF file check is corrected. The
+menu reads canonical keys with legacy fallback, inherits system selection, writes
+canonical keys on changes, and avoids creating an unchanged per-game override.
+Seven isolated launcher tests passed, and the frontend compiled. The live default
+and setsettings script are applied; RetroArch acknowledged internal/Special 3 and
+the running Blue game previews the palette. The frontend menu update is staged
+but must be activated after the game closes. Bslap's existing Special 3 policy is
+unchanged; Bslap itself is not ported to this device yet.
+
+### Invisible pointer during game transitions
+
+Queued a transparent Xcursor theme for the RG DS dual-menu session, including
+both compositor fallback and SDL clients. The lower-screen game panel also hides
+its SDL cursor explicitly. Applied the theme live to the menu and game touch
+configurations and restarted the idle frontend. Sway accepted the theme; the
+asset loaded with libXcursor, and the panel passed Python compilation. Touch
+mapping and input devices are unchanged. Visual game-exit confirmation remains
+with the local test device; this does not require a full image rebuild to test.
+
+### Game panel exit confirmation
+
+Fixed stacked exit confirmations: the panel's second tap now sends two separated
+quit presses to satisfy RetroArch's existing double-press safeguard. The second
+press is sent only while the original game process remains alive. Controller
+confirmation settings remain unchanged. Verified that the first tap sends no
+command and the second queues the quit pair with a 150 ms gap. Installed live;
+ready for a two-tap check on the next game launch.
+
+The game panel now returns keyboard focus to the running RetroArch window after
+its first draw, in addition to after touch release. The live launch had left
+neither client focused, triggering RetroArch's existing pause-when-inactive
+setting. Explicitly focusing the running game resumed it; that setting remains
+enabled. Installed the startup handoff for the next launch.
+
+### SuperDrastic controller parity — ready for hardware testing
+
+Built and installed an opt-in local controller-command bridge, SDL gamepad
+normalization, saved Bluetooth M-button support and matching core shortcuts.
+See SUPERDRASTIC_TESTING.md for mappings and remaining checks. Rollback copies
+were taken before installation; no saves or states were changed by installation.
+
+### Files browser — live test
+
+Added a dual-screen touch/controller file browser behind the existing File
+Manager tile. Supports copy, move, rename, new folders, collision-safe paste,
+cancellation and recoverable Trash deletion. Eight file-operation tests passed
+locally and on disposable fixtures on the device's SD card. Both screens were
+captured and checked. Pen/controller qualification remains with the user. This
+implementation uses Python/SDL and does not copy BananaOS UI code.
+
+The first standalone Files preview allowed the frontend's enabled background
+controller input to navigate Tools underneath it. Relaunched through the native
+EmulationStation /launch endpoint instead; the frontend now waits for the tool
+normally. Added explicit bottom-window focus after the first draw, repaint on
+SDL window events, and a confirmation before B closes Files from the Cards page.
+Verified both Files windows visible and the lower window focused on the device.
+
+The user confirmed Files works after fixing the native launch path and initial
+focus. Added the supplied `files.png` unchanged as the File Manager Tools icon,
+including live metadata and the next-build modules asset. The source PNG is
+1024×1536 RGBA with transparency. Its tile refresh is pending return from Files.
+
+Updated the live File Manager artwork through the frontend's media API after its
+cached metadata overwrote an earlier direct XML edit. The media endpoint now
+serves bytes identical to the supplied PNG. The next-build gamelist already
+points to the packaged artwork.
+
+### Automatic Tools captions
+
+Added a Tools-specific grid theme with a bordered name strip under each app's
+artwork. Captions use the menu metadata rather than baked text, so future apps
+inherit the same layout. The selected full title remains above the grid. Both
+standard and White variants include the same proportional layout; White uses a
+white caption border. XML/SVG parsing passed and both theme variants are installed
+live. Visual approval of the Tools grid remains with the user.
+
+Corrected Tools theme inheritance to use the loader's required `./../` path
+syntax. The initial `../` include silently failed, causing default styling and a
+missing Tools carousel image. Also moved the caption frame behind the icon so
+its coordinates use the tile bounds rather than each icon's aspect ratio.
+Captured the actual Tools page: ButterflyOS styling, Tools icon, selected title
+and caption borders are now present. Both source variants carry these fixes.
+
+### Flip tool artwork audit
+
+Compared existing RG DS Tools entries against custom PNG metadata in the Flip
+repository. Imported the matching PortMaster ship artwork into the image overlay
+and updated its live frontend metadata via the media API. Verified served bytes
+match the source PNG. Other reusable artwork is recorded in TOOL_ARTWORK.md for
+future tool ports; device-specific Miyoo boot/recovery tools were not imported.
+
+### Flip-style Web File Transfer
+
+Ported the Flip landing page and authenticated browser shell, and added Network
+Settings rows for Set SSH Password, Web File Transfer and Web Address. Music and
+Videos map to the existing RG DS Media library. Retained the pinned server's
+AArch64 checksum. The frontend compiled; isolated device tests passed anonymous
+and wrong-password rejection, authenticated upload/download and the production
+service default-password guard. Installed live; transfers remain off until the
+user chooses a non-default password. See WEB_FILE_TRANSFER.md.
+
+### Web File Transfer tool
+
+Added a native Tools → Web File Transfer page sharing password and service
+controls with Network Settings. The switch reads actual service status and
+reports failed changes. Setting/replacing the root password uses the same
+immediate apply path; no separate web account is created. Closing the tool leaves
+the chosen server state intact. The menu compiled successfully and the native
+module entry/icon are installed live. The user changed the device password and
+enabled the transfer server; both were observed active before installation, and
+the service was preserved during the menu restart.
+
+The new Tools entry was opened through the native frontend launch path and its
+lower-screen layout captured. The password row, actual running switch, web
+address, root-login guidance and SSH-password notice all fit. Updated both the
+landing-page instructions and documentation to use Tools as the primary entry
+point, retaining Network Settings as an alternative.
+
+Replaced the temporary Web File Transfer tool icon with the user's
+`webTransfer.png`, unchanged. Updated the next-build module metadata and live
+frontend media entry; served image bytes match the supplied PNG.
+
+### Advanced emulator Tools
+
+Added Advanced Mode under System Settings, defaulting off via the persistent
+system configuration. Normal mode filters direct `Start …` emulator launchers;
+PortMaster, ScummVM, its scanner and non-emulator utilities remain visible.
+Changing the toggle refreshes only the Tools view when settings are saved, with
+no script moves or metadata hiding. The frontend built successfully; 27 compiled
+predicate/catalog checks passed. Installed live and verified the default is off.
+User qualification of toggling both ways remains. See ADVANCED_MODE.md.
+
+### Advanced-only setup shortcut and Flip scraper parity
+
+Restricted the manual Welcome & Setup menu row to Advanced Mode. Kept main.cpp's
+pending-marker/completion checks and direct first-boot wizard call unchanged.
+Advanced Mode now refreshes the parent Settings menu when saved.
+
+Ported the Flip's RetroArch Thumbnails fallback and private ScreenScraper header
+generator, and copied the developer JSON only into ignored local build configs
+with mode 0600. No personal scraper login was saved on the inspected Flip device.
+Applied its provider/box-art/no-video defaults to the test device. A read-only
+ScreenScraper API request succeeded and returned parsed system entries. The
+frontend rebuilt and was installed live; the existing web-transfer service stayed
+active. No fresh-boot wizard simulation or actual game scrape was performed.
+
+### Automatic ordinary-save backup
+
+Ported the Flip backup engine as a separate package and adapted physical ROM
+roots, dynamic SD device indexes (the inserted card is mmcblk2), and SD-versus-
+internal-flash validation. Added DS .dsv saves. Settings → System Settings →
+Hardware exposes an opt-in toggle. Five verified versions, a 10% free-space floor,
+quiet-file checks and separate source UUIDs are retained.
+
+Sixteen isolated safety tests passed. Tests on both real SD cards using only
+uniquely named disposable saves passed bidirectional copy, same-name isolation,
+deduplication, retention and DS backup; fixtures were removed. Temporary units
+verified disabled skipping and repeat scheduling. Production remains off.
+See SAVE_BACKUPS.md for timing, coverage and manual restoration.
+
+The save-backup menu build passed and was installed live. The timer is registered
+for boot, but the production enable marker remains absent (off by default).
+No real saves were scanned or copied during fixture qualification.
+
+### Pokémon application packages
+
+Extracted Blink, Bdex and Bslap into a dedicated package with shared save/sprite
+code, native pksav helper, original tool artwork and Bdex web assets. No Flip
+bootloader, recovery, battery or lid scripts are included. Menus target the lower
+screen with Nintendo-position A/B controls and compositor focus after drawing.
+Bdex collections survive the settings-reset path.
+
+Built isolated AArch64 Bslap frontend/gpSP/Gambatte dependencies using pinned
+source revisions and the RG DS toolchain. Ordinary RetroArch is untouched.
+Backend hashes enforce local integrity and currently restrict peers to the same
+RG DS backend; Flip compatibility is deliberately not claimed yet.
+
+Desktop checks passed: 74 Bdex/native-fixture tests across all three generations;
+180 Gen 1 gift/save reloads; 5,824 Gen 2 gift/family/box cases; six Gen 3 egg/save
+checks; 48 raw/ZIP gift comparisons; sprite refresh/damaged-cache repair across
+all three generations; and the web, acquisition, inspector, discovery and link
+protocol regressions. A native host build of the same helper was used for save
+fixtures; target binaries were separately cross-compiled. Fixture checks do not
+qualify real-device controls, sleep, HDMI or cross-device link sessions.
+See POKEMON_TOOLS.md for the rebuilt-image checks and current limitations.
+
+### Live Blink save-list correction after image testing
+
+User confirmed sprites and save-to-save copy/trade. Event code was present, but
+bind-mounted card aliases listed each save twice, pushing gift/event groups below
+the visible rows. Save discovery now prefers physical card roots and deduplicates
+by device/inode, retaining independent files even when their content is identical.
+Long lists show a scroll thumb and selected/total counter. Added alias and event
+menu regressions; installed as a live bind mount for the next app launch. Include
+this source change in the next image; the current flash does not persist it after
+reboot.
+
+### Cross-device Game Boy link preparation
+
+Flip test device reported native RetroArch SHA f95230555c30c497e9f60c94090063f2fef4363c64b988b87133e9bff09e42c4
+and Gambatte SHA bb25c333e13fa92565f8c79699bf704709dcea1810f00a57361f3356a1b79ba2.
+Matching local package files were staged privately on RG DS, together with six
+older FFmpeg libraries required by that frontend. The isolated frontend loads
+successfully; normal system RetroArch/libraries and the Gen 3 gate are unchanged.
+
+Added a Game Boy Netpacket identity derived from the exact frontend/core hashes,
+independent of unrelated GBA binaries. Local core/frontend/private-library hashes
+remain mandatory. SameBoy fallback keeps its original frontend and gate.
+Protocol and identity regressions pass. RG DS live identity is
+bslap-gb-netpacket-v1-f8c82f51fad6f2fe8aac54b9.
+
+Both test devices now have the matching launcher update. Local runtime integrity
+checks pass and both report the same Game Boy identity. Real host discovery,
+trade/battle and save/reload checks remain pending. No cross-device link
+qualification is claimed. These are live test mounts; no new image has been built
+with the private runtime bundle.
+
+### First cross-device game results
+
+User reports Gen 1 trading works and the traded Pokemon persist after a reset.
+RG DS Netplay notifications look glitchy and audio stutters; cause unqualified,
+polish deferred by user. Gen 2 Crystal-host/Gold-join stalls at room entry: first
+Crystal stalled while Gold entered, then a retry reversed the stalled side.
+Both maintain their network connection, matching frontend/core hashes and session
+token. Bounded traces show live request/reply exchanges followed by asymmetric
+in-game handshake completion, with no recorded serial-byte timeout.
+
+Flip Wi-Fi power saving was on; RG DS was off. Temporarily disabled it on Flip
+for an unchanged-core retry. Initial five-ping RG DS→Flip RTT was 5.4–41.3 ms
+(average 14.1); Flip→RG DS 5.4–12.3 ms (average 7.9). These small samples do not
+establish cause. Power-saving restoration and follow-up game result remain pending;
+no permanent radio-policy change has been implemented.
+
+### Session-only Bslap Wi-Fi power saving
+
+User confirmed Gen 2 trade/persistence and battle with Flip Wi-Fi power saving
+off. Added managed-interface power-save snapshot/off/restore around each emulator
+session, covering all generations. Interfaces already off stay off; restoration
+runs on normal completion or exceptions. Missing iw/unsupported drivers do not
+prevent wired links; failures are logged. No persistent OS setting is changed.
+Five focused lifecycle checks and 33 link/identity regressions pass. Installed the
+script on both test devices for their next Bslap app launch. Existing games were
+left running, so real session restoration verification remains pending. The Flip
+still has the manual temporary off setting from the earlier diagnostic test.
+
+### Native Gen 3 cross-device profile prepared
+
+Audited the installed Flip ARM32 and RG DS AArch64 gpSP builds: serial_proto.c,
+serial.c, serial.h, common.h, gpsp_config.h and libretro/libretro.c are byte-identical.
+The patched Pokemon MPK1 protocol uses fixed-width network-order packet fields;
+the frontend Netpacket negotiation source is also identical and negotiates the
+core's protocol string independently of its compiled library version. Audit
+hashes are saved in builds/cross-device-bslap-gen1/gen3-source-audit.json outside
+this repository.
+
+Added a test profile for exactly the two checksum-pinned frontend/core pairs,
+not a wildcard source-version allowance. Unknown pairs retain their previous
+backend gate. Local integrity checks remain. The GBA launch now explicitly selects
+the verified core path. Both live devices accept the shared profile
+bslap-gba-mpk1-5819380-bfplain1-v1; no ARM32 libraries, drivers or kernel changes
+were added to RG DS. Gen 1/2 identities are unchanged. Identity/discovery, protocol
+and Wi-Fi lifecycle regressions pass. Real Gen 3 trade/battle/save qualification
+is pending. Relaunch Bslap on both test devices before testing.
+
+First Gen 3 attempt used Emerald host and FireRed join, rather than the proposed
+Ruby/Emerald pair. Both frontends established Netpacket connections with 27–40 ms
+reported ping. Captures show FireRed's "I'm awfully sorry" cross-region trade
+refusal and Emerald's "other TRAINER is not ready" response. The matching
+pokefirered cable_club.inc script routes LINKUP_PLAYER_NOT_READY to the
+NotSetUpForFarAwayRegion text. Treat this as a game eligibility test issue before
+attributing it to the cross-architecture backend; retry Ruby/Emerald first.
+
+### Cross-device link testing accepted
+
+User reports successful Gen 3 testing across Ruby/Sapphire, Ruby/Emerald and
+Ruby/FireRed and considers this round sufficient. Cross-device Gen 1 trading and
+post-reset trade persistence passed earlier; Gen 2 trading, persistence and battle
+passed after the temporary Flip Wi-Fi power-saving change. The new Bslap launcher
+scopes power-save off/restore to emulator sessions. This is user-accepted live
+qualification, not an exhaustive all-ROM/revision/host-direction matrix. A fresh
+cross-device Time Capsule test and real power-saving restoration observation are
+not recorded in this round.
+
+Retain RG DS notification rendering and audio stutter as deferred polish. The
+FireRed/Emerald trade refusal observed earlier was a game eligibility restriction;
+it does not qualify that save for cross-region trading. The runtime profile and
+Wi-Fi changes remain local source/live mounts; no rebuilt image or release with
+these post-flash changes has been produced yet.
+
+## Live downloadable Btools prototype — 2026-11-20
+
+Added the shared `butterflyos-apps` installer, signed catalog/package builders and
+a native Installed/Downloads manager reached with Y in Tools. Compiled the native
+frontend and loaded it reversibly on the local RG DS development device. The Flip
+download UI is not changed. No new full image, upload or public feed was created.
+
+Host checks passed: 14 installer cases (including interruptions, tampering,
+rollback, active-app locks, unsafe archive/state paths and preservation), package
+relocation/compilation, plus the existing save-alias, cross-identity and Wi-Fi
+session tests. On-device signed installation passed for all three apps; each
+bundle parsed an existing save with its own helper. Packaged Bslap validated its
+private GB/GBA runtimes and reported the previously qualified link identities.
+The running Bdex web viewer prevented removal as intended. Hands-on native menu
+review and links from the downloaded app remain pending.
+
+Local test artifacts are under `builds/btools-test/` (ignored). Device staging is
+`/storage/.config/butterflyos-tests/app-manager/`; the test HTTP service listens
+only on loopback. Production config has no catalog URL and HTTP testing disabled.
+Existing bundled apps remain fallback copies during this transition. Live menu
+and theme bind mounts clear at reboot; temporary launcher scripts and downloaded
+app state persist on the development SD. Original launchers are backed up under
+that staging directory. A runtime-only web-service override routes the viewer
+through the same app lock.
+
+### Add Tools interface refinement
+
+Renamed the Tools Y hint to Add Tools in both themes. The manager now has
+Installed / Add Tools tabs, larger icon/description/status rows, and bottom
+L1 Installed / Back / Add Tools R1 buttons. Physical mapped shoulders select the
+corresponding tab; Back returns to Tools. Native frontend compilation passed.
+Catalog artwork downloads are separately authenticated by signed SHA-256 metadata;
+15 installer cases and the package relocation check passed. The updated frontend
+and catalog are loaded on the local development device without a full rebuild.
+
+### Remove Tool
+
+Installed app menus now offer Remove Tool, including tools bundled in this test
+image. Removal deletes downloaded versions and their launcher/managed metadata,
+preserves app data, and records bundled tools as removed rather than silently
+falling back to them. Reinstallation clears that marker; startup sync reapplies
+removal state. Active app/web-viewer locks still block removal. The host installer
+suite now passes 17 cases including bundled removal/re-add and unrelated-tool
+preservation. Native compilation and an isolated on-device install/remove/re-add check passed. The revised menu is loaded live for hands-on testing.
+
+### Next image: Btools are optional-only
+
+Removed the Pokémon app dependency from the base theme and installer, removed
+the default Btool launcher/metadata entries, and emptied the bundled-app profile.
+Kept the shared SDL/font libraries and a safely inactive web-viewer service in
+the base installer package. A post-build staging-tree check rejects preinstalled
+Btools or their dedicated link runtimes. Package-install fixtures, default module
+metadata checks, and installer/package tests pass. The current live device is
+unchanged. A complete optional-only image has not been built; the permanent
+public catalog URL is still required before testing that image's download flow.
+
+### Public tools feed — published with user approval
+
+Created `KeatenPerkins/ButterflyOS-Tools` as a public tools-only repository and
+published `btools-20261120.1` (apps 0.1.2, catalog sequence 4). Included app ZIPs,
+icons, signed catalog, SHA256SUMS and a corresponding-source archive with pinned
+upstream archives, patches, configuration records and complete license texts.
+No ROMs, player saves, signing keys or RG DS OS image were published. The RG DS
+OS repository was checked and remains private.
+
+The draft-tag API lookup returned 404; a following shell command published the
+release before upload comparison completed. The complete published asset list,
+all sizes and GitHub SHA-256 digests were subsequently verified against the local
+candidate. For future publishing use the releases list/ID to inspect a draft and
+keep verification and publication dependent, with failure stopping publication.
+
+The live RG DS now uses the anonymous public HTTPS feed with local HTTP testing
+disabled. Public catalog verification and Blink 0.1.2 download/install passed;
+its native helper inspected an existing save successfully. Existing downloaded
+versions remain available for rollback. Main image config uses the same feed.
+The public repository currently offers RG DS variants only; a fresh optional-only
+image and downloaded Bslap link regression remain pending.
+
+Release preparation and upload-verification records are under ignored
+`builds/btools-feed-20261120/`. The private signing key remains only in ignored
+`.config/btools-signing/` with mode 0600.

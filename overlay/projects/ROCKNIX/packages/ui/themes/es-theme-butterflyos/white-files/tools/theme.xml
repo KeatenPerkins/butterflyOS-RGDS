@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<theme>
+  <formatVersion>7</formatVersion>
+  <include>./../theme.xml</include>
+  <view name="grid">
+    <image name="gridtile.image">
+      <origin>0.5 0.5</origin><pos>0.5 0.38</pos><maxSize>0.86 0.64</maxSize>
+    </image>
+    <image name="gridtile.overlay">
+      <path>./../assets/tool-caption.svg</path><visible>true</visible>
+      <origin>0.5 0.5</origin><pos>0.5 0.82</pos><size>0.78 0.17</size><zIndex>-1</zIndex>
+    </image>
+    <text name="gridtile">
+      <visible>true</visible><origin>0.5 0.5</origin><pos>0.5 0.81</pos><size>0.73 0.17</size>
+      <fontPath>${fontBold}</fontPath><fontSize>0.026</fontSize><color>ffffffff</color>
+      <alignment>center</alignment><verticalAlignment>center</verticalAlignment><backgroundColor>00000000</backgroundColor>
+    </text>
+    <text name="gridtile:selected"><visible>true</visible><color>ffffffff</color></text>
+    <text name="search-button-hint-label" extra="true"><text>Manage Tools</text></text>
+  </view>
+</theme>

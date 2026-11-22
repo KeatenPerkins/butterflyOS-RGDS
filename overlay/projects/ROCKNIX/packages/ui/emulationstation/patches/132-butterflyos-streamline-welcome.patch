@@ -1,0 +1,181 @@
+--- a/es-app/src/guis/GuiWifi.h
++++ b/es-app/src/guis/GuiWifi.h
+@@ -4,12 +4,14 @@
+ #include "components/MenuComponent.h"
+ #include "components/BusyComponent.h"
+ 
++#include <functional>
+ #include <thread>
+ 
+ class GuiWifi : public GuiComponent
+ {
+ public:
+-	GuiWifi(Window* window, const std::string title, bool touchSetup = false);
++	GuiWifi(Window* window, const std::string title, bool touchSetup = false,
++		std::function<void()> onConnected = {});
+ 	bool input(InputConfig* config, Input input) override;
+ 	virtual std::vector<HelpPrompt> getHelpPrompts() override;
+ 
+@@ -28,4 +30,5 @@
+ 
+ 	bool		mWaitingLoad;
+ 	bool mTouchSetup;
++	std::function<void()> mOnConnected;
+ };
+--- a/es-app/src/guis/GuiWifi.cpp
++++ b/es-app/src/guis/GuiWifi.cpp
+@@ -37,8 +37,9 @@
+ };
+ }
+ 
+-GuiWifi::GuiWifi(Window* window, const std::string title, bool touchSetup)
+-	: GuiComponent(window), mMenu(window, title.c_str())
++GuiWifi::GuiWifi(Window* window, const std::string title, bool touchSetup,
++	std::function<void()> onConnected)
++	: GuiComponent(window), mMenu(window, title.c_str()), mOnConnected(onConnected)
+ {
+ 	mTitle = title;
+ 	mWaitingLoad = false;
+@@ -96,7 +97,11 @@
+ 				displayName += " (" + _("SAVED") + ")";
+ 			}
+ 
+-			mMenu.addEntry(displayName, true, [this, ssid, isSaved] {
++			mMenu.addEntry(displayName, true, [this, ssid, isSaved, isConnected] {
++				if (isConnected && mOnConnected) {
++					showConnectionSuccess();
++					return;
++				}
+ 				Window* window = mWindow;
+ 				if (isSaved) {
+ 					window->pushGui(new GuiMsgBox(window, _("NETWORK OPTIONS FOR: ") + ssid,
+@@ -130,6 +135,18 @@
+ 
+ void GuiWifi::showConnectionSuccess()
+ {
++    if (mOnConnected)
++    {
++        auto window = mWindow;
++        auto onConnected = mOnConnected;
++        window->postToUiThread([window, this, onConnected] {
++            if (window->peekGui() != this) return;
++            delete this;
++            onConnected();
++        });
++        return;
++    }
++
+     auto refresh = [this] { load(ApiSystem::getInstance()->getWifiNetworks()); };
+     if (mTouchSetup)
+         mWindow->pushGui(new GuiWifiConnectedMessage(mWindow, refresh));
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -141,7 +141,7 @@
+ 
+ struct ButterflyWelcomeState
+ {
+-    std::string hostname, password, confirmation;
++    std::string hostname, password;
+ };
+ 
+ namespace {
+@@ -171,7 +171,7 @@
+         style(mProgress, 0.83f, 0.027f, 0x10d9ffff);
+         mTitle.setText(_("WELCOME TO BUTTERFLYOS"));
+         mSubtitle.setText(_("Setup happens on the screen below."));
+-        mProgress.setText(std::to_string(step + 1) + " / 5  -  " + title);
++        mProgress.setText(std::to_string(step + 1) + " / 6  -  " + title);
+     }
+ 
+     void setActions(const std::string& nextLabel, std::function<void()> next, std::function<void()> back, std::function<void()> skip)
+@@ -241,7 +241,7 @@
+ void GuiMenu::openWelcomeStep(std::shared_ptr<ButterflyWelcomeState> state, int step, bool firstBoot)
+ {
+     Window* window = mWindow;
+-    const std::string titles[] = {_("LANGUAGE"), _("TIMEZONE"), _("WI-FI"), _("DEVICE NAME"), _("SSH PASSWORD")};
++    const std::string titles[] = {_("LANGUAGE"), _("TIMEZONE"), _("WI-FI"), _("DEVICE NAME"), _("SSH PASSWORD"), _("RETROACHIEVEMENTS")};
+     auto page = new ButterflyWelcomePage(window, titles[step], step);
+     std::function<bool()> apply = [] { return true; };
+     auto error = [window](const std::string& message) { window->pushGui(new GuiMsgBox(window, message, _("OK"))); };
+@@ -442,14 +442,19 @@
+     else if (step == 2)
+     {
+         page->addGroup(_("CONNECT NOW, OR SELECT NEXT TO SET UP WI-FI LATER."));
+-        page->addEntry(_("CHOOSE A WI-FI NETWORK"), true, [window] {
++        auto onConnected = [this, window, page, state, firstBoot] {
++            if (window->peekGui() != page) return;
++            openWelcomeStep(state, 3, firstBoot);
++            page->close();
++        };
++        page->addEntry(_("CHOOSE A WI-FI NETWORK"), true, [window, onConnected] {
+             window->pushGui(new GuiLoading<bool>(window, _("PLEASE WAIT"), [](auto gui) {
+                 return welcomeCommand("/usr/bin/wifictl", {"enable"});
+-            }, [window](bool success) {
++            }, [window, onConnected](bool success) {
+                 if (success) {
+                     SystemConf::getInstance()->set("wifi.enabled", "1");
+                     SystemConf::getInstance()->saveSystemConf();
+-                    window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS"), true));
++                    window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS"), true, onConnected));
+                 } else window->pushGui(new GuiMsgBox(window, _("WI-FI COULD NOT BE ENABLED. YOU CAN RETRY OR CONTINUE OFFLINE."), _("OK")));
+             }));
+         });
+@@ -471,18 +476,15 @@
+             return true;
+         };
+     }
+-    else
++    else if (step == 4)
+     {
+         page->addGroup(_("OPTIONAL REMOTE ACCESS. SSH USERNAME: ROOT."));
+-        page->addGroup(_("LEAVE BOTH PASSWORD FIELDS EMPTY TO KEEP THE CURRENT PASSWORD."));
++        page->addGroup(_("LEAVE THE PASSWORD EMPTY TO KEEP THE CURRENT PASSWORD."));
+         page->addInputTextRow(_("NEW PASSWORD"), state->password, true, nullptr, [state](std::string value) { state->password = value; });
+-        page->addInputTextRow(_("CONFIRM PASSWORD"), state->confirmation, true, nullptr, [state](std::string value) { state->confirmation = value; });
+         auto ssh = std::make_shared<SwitchComponent>(window);
+         ssh->setState(SystemConf::getInstance()->get("ssh.enabled") == "1");
+         page->addWithLabel(_("ENABLE SSH"), ssh);
+         apply = [state, ssh, error] {
+-            if (state->password != state->confirmation)
+-            { error(_("THE PASSWORDS DO NOT MATCH.")); return false; }
+             if (!state->password.empty())
+             {
+                 if (state->password.size() > 128 || state->password.find_first_of("\r\n") != std::string::npos)
+@@ -490,7 +492,7 @@
+                 if (!welcomeCommand("/usr/bin/setrootpass", {state->password}) || !Utils::FileSystem::exists("/storage/.cache/rootpass.applied"))
+                 { error(_("COULD NOT SET THE PASSWORD. PLEASE TRY AGAIN.")); return false; }
+                 SystemConf::getInstance()->set("root.password", state->password);
+-                state->password.clear(); state->confirmation.clear();
++                state->password.clear();
+             }
+             bool enabled = ssh->getState();
+             if (enabled != (SystemConf::getInstance()->get("ssh.enabled") == "1"))
+@@ -505,10 +507,18 @@
+             return true;
+         };
+     }
++    else
++    {
++        page->addGroup(_("OPTIONAL - EARN ACHIEVEMENTS IN SUPPORTED GAMES."));
++        page->addEntry(_("RETROACHIEVEMENTS LOGIN"), true, [window] {
++            window->pushGui(new GuiRetroAchievementsSettings(window));
++        });
++        page->addGroup(_("NEW ACCOUNT? CHOOSE SIGN UP AT retroachievements.org."));
++    }
+     auto next = [this, page, state, step, firstBoot, apply] {
+         if (!apply()) return;
+         SystemConf::getInstance()->saveSystemConf();
+-        if (step < 4) {
++        if (step < 5) {
+             openWelcomeStep(state, step + 1, firstBoot);
+             page->close();
+         } else {
+@@ -530,7 +540,7 @@
+         page->close();
+         delete owner;
+     };
+-    page->setActions(step == 4 ? _("LET'S PLAY") : _("NEXT"), next, back, skip);
++    page->setActions(step == 5 ? _("LET'S PLAY") : _("NEXT"), next, back, skip);
+     window->pushGui(page);
+ }
+ 

@@ -1,0 +1,7 @@
+#!/bin/bash
+. /etc/profile
+files=/usr/share/butterflyos/files/main.py
+[ -f "$files" ] || files=/storage/.config/butterflyos/files/main.py
+trap '/usr/bin/butterflyos-touch-mode menu' EXIT
+/usr/bin/butterflyos-touch-mode menu || exit 1
+/usr/bin/python3 "$files" "$@"

@@ -1,0 +1,581 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -6005,237 +6005,8 @@
+     };
+ }
+ 
+-void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
++static void addButterflyWebPassword(GuiSettings* s, Window* window, const std::string& label)
+ {
+-	bool baseWifiEnabled = SystemConf::getInstance()->getBool("wifi.enabled");
+-	bool baseAdhocEnabled = SystemConf::getInstance()->getBool("wifi.adhoc.enabled");
+-
+-	auto theme = ThemeData::getMenuTheme();
+-	std::shared_ptr<Font> font = theme->Text.font;
+-	unsigned int color = theme->Text.color;
+-
+-	Window *window = mWindow;
+-
+-	auto s = new GuiSettings(mWindow, _("NETWORK SETTINGS").c_str());
+-	s->addGroup(_("INFORMATION"));
+-
+-	auto ips = ApiSystem::getInstance()->getIpAddresses();
+-	if (ips.empty()) {
+-		s->addWithLabel(_("IP ADDRESS"), std::make_shared<TextComponent>(mWindow, _("NOT CONNECTED"), font, color));
+-	}
+-	else if (ips.size() == 1) {
+-		s->addWithLabel(_("IP ADDRESS"), std::make_shared<TextComponent>(mWindow, ips[0], font, color));
+-	}
+-	else {
+-		ComponentListRow row;
+-
+-		auto ipLabel = std::make_shared<TextComponent>(mWindow, _("IP ADDRESS"), font, color);
+-		row.addElement(ipLabel, true);
+-
+-		auto ipValue = std::make_shared<TextComponent>(mWindow, ips[0] + " (+)", font, color);
+-		row.addElement(ipValue, false);
+-
+-		row.makeAcceptInputHandler([this, ips] {
+-			std::string ipList = _("AVAILABLE IP ADDRESSES:\n\n");
+-			for (const auto& ip : ips) {
+-				ipList += ip + "\n";
+-			}
+-			ipList.pop_back();
+-
+-			mWindow->pushGui(new GuiMsgBox(mWindow, ipList, _("OK"), nullptr));
+-		});
+-
+-		s->addRow(row);
+-	}
+-
+-	auto status = std::make_shared<TextComponent>(mWindow, ApiSystem::getInstance()->ping() ? _("CONNECTED") : _("NOT CONNECTED"), font, color);
+-	s->addWithLabel(_("INTERNET STATUS"), status);
+-
+-	// Network Indicator
+-	auto networkIndicator = std::make_shared<SwitchComponent>(mWindow);
+-	networkIndicator->setState(Settings::getInstance()->getBool("ShowNetworkIndicator"));
+-	s->addWithLabel(_("SHOW NETWORK INDICATOR"), networkIndicator);
+-	s->addSaveFunc([networkIndicator] { Settings::getInstance()->setBool("ShowNetworkIndicator", networkIndicator->getState()); });
+-
+-	s->addGroup(_("SETTINGS"));
+-
+-#if !WIN32
+-	// Hostname
+-	s->addInputTextConfigRow(_("HOSTNAME"), "system.hostname", false);
+-#endif
+-
+-	// Wifi enable
+-	auto enable_wifi = std::make_shared<SwitchComponent>(mWindow);
+-	enable_wifi->setState(baseWifiEnabled);
+-	s->addWithLabel(_("ENABLE WI-FI"), enable_wifi, selectWifiEnable);
+-
+-#ifdef RK3399
+-        // Add option to disable RG552 wifi gpio
+-        auto internal_wifi = std::make_shared<SwitchComponent>(mWindow);
+-        bool internalmoduleEnabled = SystemConf::getInstance()->get("internal.wifi") == "1";
+-        internal_wifi->setState(internalmoduleEnabled);
+-        s->addWithLabel(_("ENABLE WIFI GPIO"), internal_wifi);
+-        internal_wifi->setOnChangedCallback([internal_wifi] {
+-                if (internal_wifi->getState() == false) {
+-                        Utils::Platform::runSystemCommand("/usr/bin/internalwifi disable", "", nullptr);
+-                } else {
+-                        Utils::Platform::runSystemCommand("/usr/bin/internalwifi enable", "", nullptr);
+-                }
+-                bool internalwifi = internal_wifi->getState();
+-                SystemConf::getInstance()->set("internal.wifi", internalwifi ? "1" : "0");
+-        });
+-#endif
+-
+-	// window, title, settingstring,
+-	const std::string baseSSID = SystemConf::getInstance()->get("wifi.ssid");
+-	const std::string baseKEY = SystemConf::getInstance()->get("wifi.key");
+-#if !WIN32
+-	const std::string baseCountry = SystemConf::getInstance()->get("wifi.country");
+-#endif
+-
+-	// Adhoc mode options
+-	auto enable_adhoc = std::make_shared<SwitchComponent>(mWindow);
+-	enable_adhoc->setState(baseAdhocEnabled);
+-
+-	if (baseWifiEnabled)
+-	{
+-		if (!baseAdhocEnabled)
+-		{
+-			s->addEntry(_("WI-FI NETWORKS"), true, [this] { mWindow->pushGui(new GuiWifi(mWindow, _("WI-FI NETWORKS"))); });
+-#if !WIN32
+-		        // Batocera-specific WI-FI COUNTRY option
+-		        auto country_codes = getCountryCodes();
+-		        auto country = std::make_shared<OptionListComponent<std::string>>(mWindow, _("WI-FI COUNTRY"), false);
+-
+-		        country->add(_("N/A"), "", baseCountry.empty());
+-
+-		        for (auto it = country_codes.cbegin(); it != country_codes.cend(); ++it)
+-		            country->add(it->second, it->first, baseCountry == it->first);
+-
+-		        if (country->getSelectedObjects().size() == 0)
+-		            country->selectFirstItem();
+-
+-		        s->addWithLabel(_("WI-FI COUNTRY"), country);
+-		        s->addSaveFunc([country] { SystemConf::getInstance()->set("wifi.country", country->getSelected()); });
+-#endif
+-		}
+-
+-		if (ApiSystem::getInstance()->isWifiAPModeSupported())
+-			s->addWithLabel(_("LOCAL PLAY MODE"), enable_adhoc, selectAdhocEnable);
+-	}
+-
+-	auto optionsAdhocID = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LOCAL PLAY ID"), false);
+-	std::string selectedAdhocID = SystemConf::getInstance()->get("wifi.adhoc.id");
+-
+-	if (selectedAdhocID.empty())
+-		selectedAdhocID = "1";
+-
+-	optionsAdhocID->add(_("1 (HOST)"),"1", selectedAdhocID == "1");
+-	optionsAdhocID->add(_("2 (CLIENT 1)"),"2", selectedAdhocID == "2");
+-	optionsAdhocID->add(_("3 (CLIENT 2)"),"3", selectedAdhocID == "3");
+-	optionsAdhocID->add(_("4 (CLIENT 3)"),"4", selectedAdhocID == "4");
+-
+-	if (baseAdhocEnabled)
+-	{
+-		s->addWithLabel(_("LOCAL PLAY ID"), optionsAdhocID);
+-		s->addSaveFunc([optionsAdhocID] { SystemConf::getInstance()->set("wifi.adhoc.id", optionsAdhocID->getSelected()); });
+-	}
+-
+-
+-	s->addSaveFunc([baseWifiEnabled, baseSSID, baseKEY,
+-#if !WIN32
+-	baseCountry,
+-#endif
+-	enable_wifi, window]
+-	{
+-		bool wifienabled = enable_wifi->getState();
+-
+-		SystemConf::getInstance()->setBool("wifi.enabled", wifienabled);
+-
+-		if (wifienabled)
+-		{
+-			std::string newSSID = SystemConf::getInstance()->get("wifi.ssid");
+-			std::string newKey = SystemConf::getInstance()->get("wifi.key");
+-#if !WIN32
+-			std::string newCountry = SystemConf::getInstance()->get("wifi.country");
+-
+-			if (baseCountry != newCountry || !baseWifiEnabled)
+-			{
+-				if (ApiSystem::getInstance()->enableWifi(newSSID, newKey, newCountry))
+-					window->pushGui(new GuiMsgBox(window, _("WI-FI ENABLED")));
+-				else
+-					window->pushGui(new GuiMsgBox(window, _("WI-FI CONFIGURATION ERROR")));
+-			}
+-#else
+-			if (!baseWifiEnabled)
+-			{
+-				if (ApiSystem::getInstance()->enableWifi(newSSID, newKey))
+-					window->pushGui(new GuiMsgBox(window, _("WI-FI ENABLED")));
+-				else
+-					window->pushGui(new GuiMsgBox(window, _("WI-FI CONFIGURATION ERROR")));
+-			}
+-#endif
+-		}
+-		else if (baseWifiEnabled)
+-			ApiSystem::getInstance()->disableWifi();
+-	});
+-
+-	enable_wifi->setOnChangedCallback([this, s, baseWifiEnabled, enable_wifi, baseAdhocEnabled, enable_adhoc]()
+-	{
+-		bool wifienabled = enable_wifi->getState();
+-		bool adhocenabled = enable_adhoc->getState();
+-		if (baseWifiEnabled != wifienabled || baseAdhocEnabled != adhocenabled)
+-		{
+-			SystemConf::getInstance()->setBool("wifi.enabled", wifienabled);
+-
+-			if (wifienabled)
+-			{
+-#if !WIN32
+-				std::string country = SystemConf::getInstance()->get("wifi.country");
+-				ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"), country);
+-#else
+-				ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"));
+-#endif
+-			}
+-			else
+-				ApiSystem::getInstance()->disableWifi();
+-
+-			delete s;
+-			openNetworkSettings(true);
+-		}
+-	});
+-
+-	enable_adhoc->setOnChangedCallback([this, s, baseAdhocEnabled, baseWifiEnabled, enable_wifi, enable_adhoc, optionsAdhocID, selectedAdhocID]
+-	{
+-		bool wifienabled = enable_wifi->getState();
+-		bool adhocenabled = enable_adhoc->getState();
+-
+-		SystemConf::getInstance()->set("wifi.adhoc.id", optionsAdhocID->getSelected());
+-
+-		SystemConf::getInstance()->set("global.netplay.host", "192.168.80.1");
+-		SystemConf::getInstance()->set("global.netplay.port", "55435");
+-		SystemConf::getInstance()->set("global.netplay.relay", "none");
+-
+-		SystemConf::getInstance()->setBool("wifi.adhoc.enabled", adhocenabled);
+-		SystemConf::getInstance()->saveSystemConf();
+-
+-		if (wifienabled)
+-		{
+-			ApiSystem::getInstance()->disableWifi();
+-#if !WIN32
+-			ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"), SystemConf::getInstance()->get("wifi.country"));
+-#else
+-			ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"));
+-#endif
+-		}
+-
+-		delete s;
+-		openNetworkSettings(false, true);
+-	});
+-
+-	// NETWORK SERVICES
+-	s->addGroup(_("NETWORK SERVICES"));
+-
+ 	auto editSshPassword = [](Window* win, std::string title, std::string currentPassword,
+ 		const std::function<void(std::string)>& onsave)
+ 	{
+@@ -6261,7 +6032,281 @@
+ 		else
+ 			win->pushGui(new GuiTextEditPopup(win, title, "", applyPassword, false));
+ 	};
+-	s->addInputTextConfigRow(_("SET SSH PASSWORD"), "root.password", true, false, editSshPassword);
++	s->addInputTextConfigRow(label, "root.password", true, false, editSshPassword);
++}
++
++static void addButterflyWebService(GuiSettings* s, Window* window)
++{
++	auto font = ThemeData::getMenuTheme()->Text.font;
++	auto color = ThemeData::getMenuTheme()->Text.color;
++	auto simple_http_enabled = std::make_shared<SwitchComponent>(window);
++	bool simplehttpEnabled = welcomeCommand("/usr/bin/systemctl", {"is-active", "--quiet", "simple-http-server"});
++	simple_http_enabled->setState(simplehttpEnabled);
++	s->addWithDescription(_("WEB FILE TRANSFER"), _("Browse and upload games or media from a web browser on your local network."), simple_http_enabled);
++	auto webAddress = std::make_shared<TextComponent>(window,
++		"http://" + ApiSystem::getInstance()->getIpAddress(), font, color);
++	s->addWithDescription(_("WEB ADDRESS"), _("Open this address on a computer or phone on the same network. Sign in as root with your device password."), webAddress);
++	simple_http_enabled->setOnChangedCallback([simple_http_enabled, window] {
++		const std::string password = SystemConf::getInstance()->get("root.password");
++		if (simple_http_enabled->getState() && (password.empty() || password == "rocknix")) {
++			simple_http_enabled->setState(false);
++			window->pushGui(new GuiMsgBox(window, _("SET A DEVICE PASSWORD BEFORE ENABLING WEB FILE TRANSFER.")));
++			return;
++		}
++		bool simplehttpenabled = simple_http_enabled->getState();
++		if (!welcomeCommand("/usr/bin/systemctl", {simplehttpenabled ? "enable" : "disable", "--now", "simple-http-server"})) {
++			simple_http_enabled->setState(!simplehttpenabled);
++			window->pushGui(new GuiMsgBox(window, _("COULD NOT CHANGE WEB FILE TRANSFER. PLEASE TRY AGAIN.")));
++			return;
++		}
++		SystemConf::getInstance()->set("simplehttp.enabled", simplehttpenabled ? "1" : "0");
++		SystemConf::getInstance()->saveSystemConf();
++	});
++}
++
++void GuiMenu::openWebTransferTool(Window* window)
++{
++	auto s = new GuiSettings(window, _("WEB FILE TRANSFER"));
++	s->addGroup(_("USE A COMPUTER OR PHONE ON THE SAME NETWORK."));
++	addButterflyWebPassword(s, window, _("SET OR CHANGE ROOT PASSWORD"));
++	addButterflyWebService(s, window);
++	s->addGroup(_("USERNAME: root"));
++	s->addGroup(_("CHANGING THIS PASSWORD ALSO CHANGES SSH LOGIN."));
++	window->pushGui(s);
++}
++
++void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
++{
++	bool baseWifiEnabled = SystemConf::getInstance()->getBool("wifi.enabled");
++	bool baseAdhocEnabled = SystemConf::getInstance()->getBool("wifi.adhoc.enabled");
++
++	auto theme = ThemeData::getMenuTheme();
++	std::shared_ptr<Font> font = theme->Text.font;
++	unsigned int color = theme->Text.color;
++
++	Window *window = mWindow;
++
++	auto s = new GuiSettings(mWindow, _("NETWORK SETTINGS").c_str());
++	s->addGroup(_("INFORMATION"));
++
++	auto ips = ApiSystem::getInstance()->getIpAddresses();
++	if (ips.empty()) {
++		s->addWithLabel(_("IP ADDRESS"), std::make_shared<TextComponent>(mWindow, _("NOT CONNECTED"), font, color));
++	}
++	else if (ips.size() == 1) {
++		s->addWithLabel(_("IP ADDRESS"), std::make_shared<TextComponent>(mWindow, ips[0], font, color));
++	}
++	else {
++		ComponentListRow row;
++
++		auto ipLabel = std::make_shared<TextComponent>(mWindow, _("IP ADDRESS"), font, color);
++		row.addElement(ipLabel, true);
++
++		auto ipValue = std::make_shared<TextComponent>(mWindow, ips[0] + " (+)", font, color);
++		row.addElement(ipValue, false);
++
++		row.makeAcceptInputHandler([this, ips] {
++			std::string ipList = _("AVAILABLE IP ADDRESSES:\n\n");
++			for (const auto& ip : ips) {
++				ipList += ip + "\n";
++			}
++			ipList.pop_back();
++
++			mWindow->pushGui(new GuiMsgBox(mWindow, ipList, _("OK"), nullptr));
++		});
++
++		s->addRow(row);
++	}
++
++	auto status = std::make_shared<TextComponent>(mWindow, ApiSystem::getInstance()->ping() ? _("CONNECTED") : _("NOT CONNECTED"), font, color);
++	s->addWithLabel(_("INTERNET STATUS"), status);
++
++	// Network Indicator
++	auto networkIndicator = std::make_shared<SwitchComponent>(mWindow);
++	networkIndicator->setState(Settings::getInstance()->getBool("ShowNetworkIndicator"));
++	s->addWithLabel(_("SHOW NETWORK INDICATOR"), networkIndicator);
++	s->addSaveFunc([networkIndicator] { Settings::getInstance()->setBool("ShowNetworkIndicator", networkIndicator->getState()); });
++
++	s->addGroup(_("SETTINGS"));
++
++#if !WIN32
++	// Hostname
++	s->addInputTextConfigRow(_("HOSTNAME"), "system.hostname", false);
++#endif
++
++	// Wifi enable
++	auto enable_wifi = std::make_shared<SwitchComponent>(mWindow);
++	enable_wifi->setState(baseWifiEnabled);
++	s->addWithLabel(_("ENABLE WI-FI"), enable_wifi, selectWifiEnable);
++
++#ifdef RK3399
++        // Add option to disable RG552 wifi gpio
++        auto internal_wifi = std::make_shared<SwitchComponent>(mWindow);
++        bool internalmoduleEnabled = SystemConf::getInstance()->get("internal.wifi") == "1";
++        internal_wifi->setState(internalmoduleEnabled);
++        s->addWithLabel(_("ENABLE WIFI GPIO"), internal_wifi);
++        internal_wifi->setOnChangedCallback([internal_wifi] {
++                if (internal_wifi->getState() == false) {
++                        Utils::Platform::runSystemCommand("/usr/bin/internalwifi disable", "", nullptr);
++                } else {
++                        Utils::Platform::runSystemCommand("/usr/bin/internalwifi enable", "", nullptr);
++                }
++                bool internalwifi = internal_wifi->getState();
++                SystemConf::getInstance()->set("internal.wifi", internalwifi ? "1" : "0");
++        });
++#endif
++
++	// window, title, settingstring,
++	const std::string baseSSID = SystemConf::getInstance()->get("wifi.ssid");
++	const std::string baseKEY = SystemConf::getInstance()->get("wifi.key");
++#if !WIN32
++	const std::string baseCountry = SystemConf::getInstance()->get("wifi.country");
++#endif
++
++	// Adhoc mode options
++	auto enable_adhoc = std::make_shared<SwitchComponent>(mWindow);
++	enable_adhoc->setState(baseAdhocEnabled);
++
++	if (baseWifiEnabled)
++	{
++		if (!baseAdhocEnabled)
++		{
++			s->addEntry(_("WI-FI NETWORKS"), true, [this] { mWindow->pushGui(new GuiWifi(mWindow, _("WI-FI NETWORKS"))); });
++#if !WIN32
++		        // Batocera-specific WI-FI COUNTRY option
++		        auto country_codes = getCountryCodes();
++		        auto country = std::make_shared<OptionListComponent<std::string>>(mWindow, _("WI-FI COUNTRY"), false);
++
++		        country->add(_("N/A"), "", baseCountry.empty());
++
++		        for (auto it = country_codes.cbegin(); it != country_codes.cend(); ++it)
++		            country->add(it->second, it->first, baseCountry == it->first);
++
++		        if (country->getSelectedObjects().size() == 0)
++		            country->selectFirstItem();
++
++		        s->addWithLabel(_("WI-FI COUNTRY"), country);
++		        s->addSaveFunc([country] { SystemConf::getInstance()->set("wifi.country", country->getSelected()); });
++#endif
++		}
++
++		if (ApiSystem::getInstance()->isWifiAPModeSupported())
++			s->addWithLabel(_("LOCAL PLAY MODE"), enable_adhoc, selectAdhocEnable);
++	}
++
++	auto optionsAdhocID = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LOCAL PLAY ID"), false);
++	std::string selectedAdhocID = SystemConf::getInstance()->get("wifi.adhoc.id");
++
++	if (selectedAdhocID.empty())
++		selectedAdhocID = "1";
++
++	optionsAdhocID->add(_("1 (HOST)"),"1", selectedAdhocID == "1");
++	optionsAdhocID->add(_("2 (CLIENT 1)"),"2", selectedAdhocID == "2");
++	optionsAdhocID->add(_("3 (CLIENT 2)"),"3", selectedAdhocID == "3");
++	optionsAdhocID->add(_("4 (CLIENT 3)"),"4", selectedAdhocID == "4");
++
++	if (baseAdhocEnabled)
++	{
++		s->addWithLabel(_("LOCAL PLAY ID"), optionsAdhocID);
++		s->addSaveFunc([optionsAdhocID] { SystemConf::getInstance()->set("wifi.adhoc.id", optionsAdhocID->getSelected()); });
++	}
++
++
++	s->addSaveFunc([baseWifiEnabled, baseSSID, baseKEY,
++#if !WIN32
++	baseCountry,
++#endif
++	enable_wifi, window]
++	{
++		bool wifienabled = enable_wifi->getState();
++
++		SystemConf::getInstance()->setBool("wifi.enabled", wifienabled);
++
++		if (wifienabled)
++		{
++			std::string newSSID = SystemConf::getInstance()->get("wifi.ssid");
++			std::string newKey = SystemConf::getInstance()->get("wifi.key");
++#if !WIN32
++			std::string newCountry = SystemConf::getInstance()->get("wifi.country");
++
++			if (baseCountry != newCountry || !baseWifiEnabled)
++			{
++				if (ApiSystem::getInstance()->enableWifi(newSSID, newKey, newCountry))
++					window->pushGui(new GuiMsgBox(window, _("WI-FI ENABLED")));
++				else
++					window->pushGui(new GuiMsgBox(window, _("WI-FI CONFIGURATION ERROR")));
++			}
++#else
++			if (!baseWifiEnabled)
++			{
++				if (ApiSystem::getInstance()->enableWifi(newSSID, newKey))
++					window->pushGui(new GuiMsgBox(window, _("WI-FI ENABLED")));
++				else
++					window->pushGui(new GuiMsgBox(window, _("WI-FI CONFIGURATION ERROR")));
++			}
++#endif
++		}
++		else if (baseWifiEnabled)
++			ApiSystem::getInstance()->disableWifi();
++	});
++
++	enable_wifi->setOnChangedCallback([this, s, baseWifiEnabled, enable_wifi, baseAdhocEnabled, enable_adhoc]()
++	{
++		bool wifienabled = enable_wifi->getState();
++		bool adhocenabled = enable_adhoc->getState();
++		if (baseWifiEnabled != wifienabled || baseAdhocEnabled != adhocenabled)
++		{
++			SystemConf::getInstance()->setBool("wifi.enabled", wifienabled);
++
++			if (wifienabled)
++			{
++#if !WIN32
++				std::string country = SystemConf::getInstance()->get("wifi.country");
++				ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"), country);
++#else
++				ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"));
++#endif
++			}
++			else
++				ApiSystem::getInstance()->disableWifi();
++
++			delete s;
++			openNetworkSettings(true);
++		}
++	});
++
++	enable_adhoc->setOnChangedCallback([this, s, baseAdhocEnabled, baseWifiEnabled, enable_wifi, enable_adhoc, optionsAdhocID, selectedAdhocID]
++	{
++		bool wifienabled = enable_wifi->getState();
++		bool adhocenabled = enable_adhoc->getState();
++
++		SystemConf::getInstance()->set("wifi.adhoc.id", optionsAdhocID->getSelected());
++
++		SystemConf::getInstance()->set("global.netplay.host", "192.168.80.1");
++		SystemConf::getInstance()->set("global.netplay.port", "55435");
++		SystemConf::getInstance()->set("global.netplay.relay", "none");
++
++		SystemConf::getInstance()->setBool("wifi.adhoc.enabled", adhocenabled);
++		SystemConf::getInstance()->saveSystemConf();
++
++		if (wifienabled)
++		{
++			ApiSystem::getInstance()->disableWifi();
++#if !WIN32
++			ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"), SystemConf::getInstance()->get("wifi.country"));
++#else
++			ApiSystem::getInstance()->enableWifi(SystemConf::getInstance()->get("wifi.ssid"), SystemConf::getInstance()->get("wifi.key"));
++#endif
++		}
++
++		delete s;
++		openNetworkSettings(false, true);
++	});
++
++	// NETWORK SERVICES
++	s->addGroup(_("NETWORK SERVICES"));
++
++	addButterflyWebPassword(s, window, _("SET SSH PASSWORD"));
+ 
+        auto sshd_enabled = std::make_shared<SwitchComponent>(mWindow);
+ 	bool sshbaseEnabled = SystemConf::getInstance()->get("ssh.enabled") == "1";
+@@ -6301,29 +6346,7 @@
+ 			SystemConf::getInstance()->set("samba.enabled", sambaenabled ? "1" : "0");
+ 		});
+ 
+-	auto simple_http_enabled = std::make_shared<SwitchComponent>(mWindow);
+-	bool simplehttpEnabled = SystemConf::getInstance()->get("simplehttp.enabled") == "1";
+-	simple_http_enabled->setState(simplehttpEnabled);
+-	s->addWithDescription(_("WEB FILE TRANSFER"), _("Browse and upload games or media from a web browser on your local network."), simple_http_enabled);
+-	auto webAddress = std::make_shared<TextComponent>(mWindow,
+-		"http://" + ApiSystem::getInstance()->getIpAddress(), font, color);
+-	s->addWithDescription(_("WEB ADDRESS"), _("Open this address on a computer or phone on the same network. Sign in as root with your device password."), webAddress);
+-	simple_http_enabled->setOnChangedCallback([simple_http_enabled, window] {
+-		const std::string password = SystemConf::getInstance()->get("root.password");
+-		if (simple_http_enabled->getState() && (password.empty() || password == "rocknix")) {
+-			simple_http_enabled->setState(false);
+-			window->pushGui(new GuiMsgBox(window, _("SET A DEVICE PASSWORD BEFORE ENABLING WEB FILE TRANSFER.")));
+-			return;
+-		}
+-		if(simple_http_enabled->getState() == false) {
+-			Utils::Platform::runSystemCommand("systemctl disable --now simple-http-server", "", nullptr);
+-		} else {
+-			Utils::Platform::runSystemCommand("systemctl enable --now simple-http-server", "", nullptr);
+-		}
+-		bool simplehttpenabled = simple_http_enabled->getState();
+-		SystemConf::getInstance()->set("simplehttp.enabled", simplehttpenabled ? "1" : "0");
+-		SystemConf::getInstance()->saveSystemConf();
+-	});
++	addButterflyWebService(s, window);
+ 
+ 	const std::string usbGadgetScript = "/usr/bin/usbgadget";
+ 	auto optionsUSBGadget = std::make_shared<OptionListComponent<std::string> >(mWindow, _("USB GADGET FUNCTION"), false);
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -31,6 +31,7 @@
+         GuiMenu(Window* window, bool animate = true, bool embedded = false);
+ 
+         void openWelcome(bool firstBoot = false);
++        static void openWebTransferTool(Window* window);
+ 
+         bool input(InputConfig* config, Input input) override;        
+         std::vector<HelpPrompt> getHelpPrompts() override;      
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -516,6 +516,13 @@
+ 
+ void ViewController::launch(FileData* game, LaunchGameOptions options, Vector3f center, bool allowCheckLaunchOptions)
+ {
++	if (game && game->getType() == GAME && Settings::getInstance()->getBool("ButterflyDualScreen") &&
++		game->getFullPath() == "/storage/.config/modules/Web File Transfer.sh")
++	{
++		GuiMenu::openWebTransferTool(mWindow);
++		return;
++	}
++
+ 	if (allowCheckLaunchOptions && !checkLaunchOptions(game, options, center))
+ 		return;
+ 

@@ -1,0 +1,100 @@
+--- a/src/dsflip.c
++++ b/src/dsflip.c
+@@ -1293,9 +1293,12 @@
+ static void *touch_thread(void *a) { (void)a; return touch_thread_on(1); }
+ static void *touch_thread_top(void *a) { (void)a; return touch_thread_on(0); }
+ 
++void butterfly_controls_poll(void);
++int butterfly_controls_event(void *event);
+ void lid_poll(void);
+ int SDL_PollEvent(void *e) {
+     REAL(int, SDL_PollEvent, void *);
++    if (ok) butterfly_controls_poll();
+     if (ok) lid_poll();                              /* the lid and HOME (lid.c) */
+     if (ok && e && resume_poll(e)) return 1;         /* a save/load state control press (resume.c) */
+     if (tq_head != tq_tail) {
+@@ -1310,6 +1313,7 @@
+     }
+     int r = real(e);
+     if (r && e && ok) {
++        if (butterfly_controls_event(e)) return 0;
+         resume_saw_event(e);                         /* a save/load state press: CPU boost (resume.c, cpugov.c) */
+         if (pacing_lowlat) lowlat_saw_event(e);      /* DraStic's fast-forward on or off (low latency) */
+         if (menu_event(e)) return 0;                 /* the menu button: the in-game menu (menu.c), not DraStic's */
+--- a/src/resume.c
++++ b/src/resume.c
+@@ -186,11 +186,13 @@
+ /* either set (ROCKNIX maps START and SELECT in controls_b) */
+ static int control_button_any(const char *name) { int b = control_button_in("a", name); return b >= 0 ? b : control_button_in("b", name); }
+ 
++void butterfly_controls_primary(int id);
++
+ void *SDL_JoystickOpen(int i) {
+     static void *(*real)(int); if (!real) real = (void *(*)(int))dlsym(RTLD_NEXT, "SDL_JoystickOpen");
+     void *j = real(i);
+     static int (*inst)(void *); if (!inst) inst = (int (*)(void *))dlsym(RTLD_NEXT, "SDL_JoystickInstanceID");
+-    if (j && inst && joy_id < 0) joy_id = inst(j);
++    if (j && inst && joy_id < 0) { joy_id = inst(j); butterfly_controls_primary(joy_id); }
+     return j;
+ }
+ 
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -915,6 +915,15 @@
+ static void make_keys(void) {
+     char k[80];
+     nkeys = 0;
++    if (getenv("DSFLIP_BUTTERFLY_CONTROLS")) {
++        key_add("M", "This menu");
++        key_add("M + R1", "Save state");
++        key_add("M + L1", "Load state");
++        key_add("M + R2", "Toggle fast-forward");
++        key_add("M + SELECT", "Swap screens");
++        key_add("M + START twice", "Quit");
++        return;
++    }
+     ctl_keys("MENU", k, sizeof k);
+     if (lid_home_on()) { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sHOME", l ? " / " : ""); }
+     key_add(k, "This menu");
+@@ -1411,6 +1420,10 @@
+     }
+ }
+ 
++void butterfly_controls_poll(void);
++int butterfly_controls_event(void *event);
++int butterfly_controls_enabled(void);
++
+ static void menu_run(int start) {
+     if (!setup()) { enabled = 0; return; }
+     static int (*poll_real)(void *);
+@@ -1436,7 +1449,10 @@
+     long long clock_t0 = now_ms();
+     while (open_) {
+         uint8_t ev[64];
+-        while (open_ && poll_real(ev)) handle_sdl(ev);
++        butterfly_controls_poll();
++        while (open_ && poll_real(ev)) {
++            if (!butterfly_controls_event(ev)) handle_sdl(ev);
++        }
+         pthread_mutex_lock(&tm_);
+         int n = tqn, q[16][2]; memcpy(q, tq, sizeof q); tqn = 0;
+         pthread_mutex_unlock(&tm_);
+@@ -1566,3 +1582,18 @@
+         if (enabled) menu_run(test - 1 < 6 ? sc[test - 1] : SC_MAIN);
+     }
+ }
++
++void menu_butterfly_command(const char *action) {
++    if (enabled < 0) menu_event(0);
++    if (!enabled || resume_menu_busy()) return;
++    if (!strcmp(action, "MENU_TOGGLE")) {
++        if (open_) close_menu(); else menu_home();
++    } else if (!open_ && !dsflip_drastic_menu()) {
++        if (!strcmp(action, "SAVE_STATE")) resume_press(resume_control_button("SAVE_STATE"));
++        else if (!strcmp(action, "LOAD_STATE")) resume_press(resume_control_button("LOAD_STATE"));
++        else if (!strcmp(action, "FAST_FORWARD")) resume_press(resume_control_button("FAST_FORWARD"));
++        else if (!strcmp(action, "SWAP_SCREENS")) swap_toggle();
++        else if (!strcmp(action, "QUIT")) raise(SIGUSR1);
++        else dsflip_toast("Shortcut unavailable", "Use the SuperDrastic menu", 0x7ec8ee, 1800);
++    }
++}

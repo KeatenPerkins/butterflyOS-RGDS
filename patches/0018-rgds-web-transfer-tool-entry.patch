@@ -1,0 +1,18 @@
+--- a/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
++++ b/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
+@@ -1,5 +1,15 @@
+ <?xml version="1.0"?>
+ <gameList>
++    <game>
++        <path>./Web File Transfer.sh</path>
++        <name>Web File Transfer</name>
++        <desc>Turn browser file transfer on or off, view the web address, and set or change your device password.</desc>
++        <developer>ButterflyOS</developer>
++        <publisher>ButterflyOS</publisher>
++        <genre>Tool</genre>
++        <players>1</players>
++        <image>./images/web-transfer.png</image>
++    </game>
+     <game>
+         <path>./commander.sh</path>
+         <name>File Manager</name>

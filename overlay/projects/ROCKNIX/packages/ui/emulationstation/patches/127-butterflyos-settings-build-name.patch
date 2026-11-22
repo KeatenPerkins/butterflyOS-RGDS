@@ -1,0 +1,13 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -805,7 +805,9 @@
+ 
+ 	if (!ApiSystem::getInstance()->getVersion().empty())
+ 	{
+-		if (ApiSystem::getInstance()->getApplicationName() == "ROCKNIX")
++		if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++			label = "ButterflyOS " + ApiSystem::getInstance()->getVersion();
++		else if (ApiSystem::getInstance()->getApplicationName() == "ROCKNIX")
+ 			label = "ROCKNIX " + ApiSystem::getInstance()->getVersion() + " (" + ApiSystem::getInstance()->getVersion(true) + ")";
+ 		else
+ 		{

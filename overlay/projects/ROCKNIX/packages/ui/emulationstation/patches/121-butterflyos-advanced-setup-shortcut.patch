@@ -1,0 +1,22 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -534,7 +534,8 @@
+ 
+ GuiMenu::GuiMenu(Window *window, bool animate, bool embedded) : GuiComponent(window), mEmbedded(embedded), mMenu(window, _(embedded ? "SETTINGS" : "MAIN MENU").c_str())
+ {
+-	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") &&
++		SystemConf::getInstance()->get("ButterflyAdvancedMode") == "1")
+ 		addEntry(_("WELCOME & SETUP"), true, [this] { openWelcome(); }, "iconSystem");
+ 
+ 	// MAIN MENU
+@@ -2039,7 +2040,8 @@
+ 	s->addGroup(_("SYSTEM"));
+ 	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
+ 		s->addSwitch(_("ADVANCED MODE"), _("Show standalone emulator launchers in Tools. PortMaster and ScummVM are always available."),
+-			"ButterflyAdvancedMode", false, [] {
++			"ButterflyAdvancedMode", false, [s] {
++				s->setVariable("reloadGuiMenu", true);
+ 				if (auto tools = SystemData::getSystem("tools"))
+ 					ViewController::get()->reloadGameListView(tools);
+ 			});

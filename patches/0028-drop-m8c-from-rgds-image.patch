@@ -1,0 +1,42 @@
+--- a/projects/ROCKNIX/packages/virtual/image/package.mk
++++ b/projects/ROCKNIX/packages/virtual/image/package.mk
+@@ -23,7 +23,7 @@
+ 
+ PKG_FONTS="corefonts noto-sans-cjk"
+ 
+-PKG_MULTIMEDIA="ffmpeg vlc mpv m8c"
++PKG_MULTIMEDIA="ffmpeg vlc mpv"
+ 
+ PKG_SOUND="espeak libao"
+ 
+--- a/projects/ROCKNIX/packages/misc/modules/package.mk
++++ b/projects/ROCKNIX/packages/misc/modules/package.mk
+@@ -22,6 +22,7 @@
+ }
+ 
+ post_makeinstall_target() {
++  rm -f "${INSTALL}/usr/config/modules/images/m8c.svg"
+   case ${DEVICE} in
+     SM8650|SM8750) rm -f ${INSTALL}/usr/config/modules/*32bit* ;;
+   esac
+--- a/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
++++ b/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
+@@ -23,18 +23,6 @@
+         <image>./images/files.png</image>
+     </game>
+     <game>
+-        <path>./Start M8C.sh</path>
+-        <name>M8C</name>
+-        <desc>Cross-platform M8 tracker headless client.</desc>
+-        <developer>ROCKNIX</developer>
+-        <publisher>ROCKNIX</publisher>
+-        <rating>5.0</rating>
+-        <releasedate>2022</releasedate>
+-        <genre>Tool</genre>
+-        <players>1</players>
+-        <image>./images/m8c.svg</image>
+-    </game>
+-    <game>
+         <path>./Start FEXConfig.sh</path>
+         <name>FEXConfig</name>
+         <desc>FEX: Emulate x86 Programs on ARM64.</desc>

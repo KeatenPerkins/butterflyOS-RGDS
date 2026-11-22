@@ -26,6 +26,7 @@ def configure(systems_path, settings_path=None):
                         core.set("default", "true" if selected else "false")
         if system.findtext("name") == "mplayer":
             system.find("fullname").text = "Media"
+            system.find("path").text = "/storage/media"
             system.find("theme").text = "media"
     for name, title in (("games", "Games"), ("settings", "Settings")):
         if any(system.findtext("name") == name for system in root.findall("system")):

@@ -1,0 +1,68 @@
+--- a/keyboard.h
++++ b/keyboard.h
+@@ -24,6 +24,7 @@
+ 	NextLayer, // Layout switch to the next layout in the layers sequence
+ 	Compose,   // Compose modifier key, switches to a specific associated layout
+ 	           // upon next keypress
++	CloseTerminal, // Close the owning QTerminal session without sending a key
+ 	EndRow,    // Incidates the end of a key row
+ 	Last,      // Indicated the end of a layout
+ };
+--- a/keyboard.c
++++ b/keyboard.c
+@@ -369,6 +369,9 @@
+ void
+ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+ {
++    if (k->type == CloseTerminal)
++        exit(42);
++
+     if ((kb->compose == 1) && (k->type != Compose) && (k->type != Mod)) {
+         if ((k->type == NextLayer) || (k->type == BackLayer) ||
+             ((k->type == Code) && (k->code == KEY_SPACE))) {
+--- a/main.c
++++ b/main.c
+@@ -923,6 +923,7 @@
+ main(int argc, char **argv)
+ {
+     /* parse command line arguments */
++    bool terminal_close = false;
+     char *layer_names_list = NULL, *landscape_layer_names_list = NULL;
+     char *fc_font_pattern = NULL;
+     height = landscape_height = KBD_PIXEL_LANDSCAPE_HEIGHT;
+@@ -1081,6 +1082,8 @@
+                    (!strcmp(argv[i], "--list-layers"))) {
+             list_layers();
+             exit(0);
++        } else if (!strcmp(argv[i], "--terminal-close")) {
++            terminal_close = true;
+         } else if ((!strcmp(argv[i], "-output"))
+                    || (!strcmp(argv[i], "--output"))) {
+             if (i >= argc - 1) {
+@@ -1173,6 +1176,26 @@
+         zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(vkbd_mgr, seat);
+     if (keyboard.vkbd == NULL) {
+         die("failed to init virtual keyboard_manager\n");
++    }
++
++    if (terminal_close) {
++        const struct key close_row[] = {
++            {"Close QTerminal", "Close QTerminal", 1.0, CloseTerminal, .scheme = 1},
++            {"", "", 0.0, EndRow},
++        };
++        for (size_t i = 0; i < countof(layouts); ++i) {
++            if (!layouts[i].keys)
++                continue;
++            size_t count = 1;
++            while (layouts[i].keys[count - 1].type != Last)
++                ++count;
++            struct key *keys = malloc(sizeof(close_row) + count * sizeof(*keys));
++            if (!keys)
++                die("failed to allocate terminal keyboard layout\n");
++            memcpy(keys, close_row, sizeof(close_row));
++            memcpy(keys + countof(close_row), layouts[i].keys, count * sizeof(*keys));
++            layouts[i].keys = keys;
++        }
+     }
+ 
+     kbd_init(&keyboard, (struct layout *)&layouts, layer_names_list,

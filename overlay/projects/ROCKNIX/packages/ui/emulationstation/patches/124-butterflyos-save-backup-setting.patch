@@ -1,0 +1,28 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -2376,6 +2376,25 @@
+ 	s->addGroup(_("HARDWARE"));
+ #endif
+ 
++	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++	{
++		const std::string backupScript = Utils::FileSystem::exists("/usr/bin/butterflyos-save-backup.py") ?
++			"/usr/bin/butterflyos-save-backup.py" : "/storage/bin/butterflyos-save-backup.py";
++		if (Utils::FileSystem::exists(backupScript))
++		{
++			const bool wasEnabled = Utils::FileSystem::exists("/storage/.config/butterflyos/save-backup/enabled", false);
++			auto backup = std::make_shared<SwitchComponent>(window);
++			backup->setState(wasEnabled);
++			s->addWithDescription(_("AUTOMATIC SAVE BACKUP"), _("Copy ordinary saves to the other SD card. Keeps five versions and leaves 10% free. Save states excluded."), backup);
++			s->addSaveFunc([backup, wasEnabled, backupScript, window] {
++				if (backup->getState() != wasEnabled &&
++					!welcomeCommand(backupScript, {backup->getState() ? "enable" : "disable"}))
++					window->pushGui(new GuiMsgBox(window, _("COULD NOT CHANGE SAVE BACKUPS. PLEASE TRY AGAIN.")));
++			});
++		}
++	}
++
++
+ 	// brightness
+ 	std::vector<BrightnessDevice> brightnesses;
+ 	if (ApiSystem::getInstance()->getBrightness(brightnesses))

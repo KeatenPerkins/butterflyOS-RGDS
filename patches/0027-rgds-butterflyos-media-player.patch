@@ -1,0 +1,190 @@
+--- a/projects/ROCKNIX/packages/virtual/image/package.mk
++++ b/projects/ROCKNIX/packages/virtual/image/package.mk
+@@ -23,7 +23,7 @@
+ 
+ PKG_FONTS="corefonts noto-sans-cjk"
+ 
+-PKG_MULTIMEDIA="ffmpeg vlc mpv gmu m8c"
++PKG_MULTIMEDIA="ffmpeg vlc mpv m8c"
+ 
+ PKG_SOUND="espeak libao"
+ 
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -1671,10 +1671,6 @@
+   add_emu_core mplayer retroarch ffmpeg false
+   add_es_system mplayer
+ 
+-  ### Music Player
+-  add_emu_core music gmu gmu true
+-  add_es_system music
+-
+   ### Moonlight
+   add_emu_core moonlight moonlight moonlight true
+   add_es_system moonlight
+--- a/projects/ROCKNIX/packages/multimedia/mpv/scripts/mpv_sense
++++ b/projects/ROCKNIX/packages/multimedia/mpv/scripts/mpv_sense
+@@ -23,8 +23,8 @@
+ esac
+ 
+ ### Set up match variables
+-PAUSE_EVENT='*(BTN_SOUTH), value 1'
+-CHANGE_AUDIO_EVENT='*(BTN_EAST), value 1'
++PAUSE_EVENT='*(BTN_EAST), value 1'
++QUIT_BACK_EVENT='*(BTN_SOUTH), value 1'
+ CHANGE_SUB_EVENT='*(BTN_WEST), value 1'
+ SHOW_OSD_EVENT='*(BTN_NORTH), value 1'
+ BACK_5S_DPAD_EVENT='*DPAD_LEFT), value 1'
+@@ -35,8 +35,9 @@
+ BACK_60S_HAT_EVENT='*(ABS_HAT0Y), value 1*'
+ SKIP_60S_DPAD_EVENT='*DPAD_UP), value 1'
+ SKIP_60S_HAT_EVENT='*(ABS_HAT0Y), value -1*'
+-QUIT_HOTKEY_EVENT='*(BTN_SELECT), value 1'
+-QUIT_SELECT_EVENT='*(BTN_START), value 1'
++QUIT_MENU_EVENT='*(BTN_MODE), value 1'
++PREVIOUS_TRACK_EVENT='*(BTN_TL), value 1'
++NEXT_TRACK_EVENT='*(BTN_TR), value 1'
+ 
+ ### Search the system for useful devices to monitor for inputs.
+ get_devices() {
+@@ -89,6 +90,11 @@
+   echo '{"command":["keypress", "'${1}'"]}' | socat - "/tmp/mpvsocket"
+ }
+ 
++function send_command() {
++  ${DEBUG} && log $0 "Send command ${1}."
++  echo '{"command":["'${1}'", "force"]}' | socat - "/tmp/mpvsocket"
++}
++
+ get_devices
+ 
+ (
+@@ -110,8 +116,14 @@
+         (${PAUSE_EVENT})
+             send_key "p"
+         ;;
+-        (${CHANGE_AUDIO_EVENT})
+-            send_key "#"
++        (${QUIT_BACK_EVENT}|${QUIT_MENU_EVENT})
++            send_key "Q"
++        ;;
++        (${PREVIOUS_TRACK_EVENT})
++            send_command "playlist-prev"
++        ;;
++        (${NEXT_TRACK_EVENT})
++            send_command "playlist-next"
+         ;;
+         (${CHANGE_SUB_EVENT})
+             send_key "j"
+@@ -131,22 +143,5 @@
+         (${SKIP_60S_DPAD_EVENT}|${SKIP_60S_HAT_EVENT})
+             send_key "UP"
+         ;;
+-        (${QUIT_HOTKEY_EVENT})
+-           if [[ "${line}" =~ ${PRESS} ]]
+-           then
+-              ${DEBUG} && log $0 "HOTKEY: Pressed"
+-              HOTKEY_PRESSED=true
+-           elif [[ "${line}" =~ ${RELEASE} ]]
+-           then
+-              ${DEBUG} && log $0 "HOTKEY: Released"
+-              HOTKEY_PRESSED=false
+-           fi
+-        ;;
+-        (${QUIT_SELECT_EVENT})
+-            if [ "${HOTKEY_PRESSED}" = true ]
+-            then
+-                send_key "Q"
+-            fi
+-        ;;
+     esac
+ done
+--- a/projects/ROCKNIX/packages/multimedia/mpv/config/input.conf
++++ b/projects/ROCKNIX/packages/multimedia/mpv/config/input.conf
+@@ -1,2 +1,2 @@
+-GAMEPAD_LEFT_SHOULDER add volume -2     #L1/LB = Volume -2
+-GAMEPAD_RIGHT_SHOULDER add volume +2    #R1/RB = Volume +2
++# ButterflyOS handles the Flip's controls in mpv_sense using their raw button
++# codes. Keep this file free of overlapping SDL face-button bindings.
+--- a/projects/ROCKNIX/packages/multimedia/mpv/scripts/start_mplayer.sh
++++ b/projects/ROCKNIX/packages/multimedia/mpv/scripts/start_mplayer.sh
+@@ -6,36 +6,35 @@
+ . /etc/profile
+ set_kill set "mpv"
+ systemctl start mpv
++trap 'systemctl stop mpv' EXIT
+ 
+-GAME=$(echo "${1}"| sed "s#^/.*/##")
+-PLATFORM=$(echo "${2}"| sed "s#^/.*/##")
+-HWDEC=$(get_setting hardware_decoding "${PLATFORM}" "${GAME}")
+-RESUME=$(get_setting resume_playback "${PLATFORM}" "${GAME}")
+-
+-# Window position / size
+-FBWIDTH="$(fbwidth)"
+-FBHEIGHT="$(fbheight)"
+-
+-if [[ ${FBWIDTH} -ge ${FBHEIGHT} ]]; then
+-  RES="${FBWIDTH}x${FBHEIGHT}"
+-else
+-  RES="${FBHEIGHT}x${FBWIDTH}"
++file=$1
++name=${file##*/}
++platform=${2##*/}
++options=(--fullscreen --input-gamepad=no --input-ipc-server=/tmp/mpvsocket)
++if [[ "${DEVICE_BUTTERFLY_DUAL_MENU}" == true ]]; then
++  primary=/storage/.config/sway/butterflyos-touch/primary
++  if [[ -s "$primary" ]]; then
++    options+=(--fs-screen-name="$(<"$primary")")
++  fi
+ fi
+ 
+-# Hardware decode (enabled by default)
+-[[ "${HWDEC}" == "0" ]] && HWDEC_OPTION="--hwdec=no"
++if [[ "$(get_setting resume_playback "$platform" "$name")" == 0 ]]; then
++  options+=(--resume-playback=no)
++fi
+ 
+-# Auto-resume playback (enabled by default)
+-[[ "${RESUME}" == "0" ]] && RESUME_OPTION="--resume-playback=no"
++case "${file,,}" in
++  *.aac|*.ac3|*.dts|*.eac3|*.flac|*.m4a|*.mka|*.mp3|*.ogg|*.opus|*.wav|*.wma|*.wv)
++    options+=(--vo=wlshm --force-window=yes --audio-display=embedded-first
++      --cover-art-file=/usr/share/themes/es-theme-butterflyos/assets/butterflyos-logo.png
++      --osc=no --osd-level=1 --autocreate-playlist=same --loop-playlist=no
++      --script=/usr/bin/butterfly_now_playing.lua)
++    ;;
++  *)
++    if [[ "$(get_setting hardware_decoding "$platform" "$name")" == 0 ]]; then
++      options+=(--hwdec=no)
++    fi
++    ;;
++esac
+ 
+-/usr/bin/mpv \
+-  --fullscreen \
+-  --geometry=${RES} \
+-  --input-gamepad=yes \
+-  --input-ipc-server=/tmp/mpvsocket \
+-  "${HWDEC_OPTION}" \
+-  "${RESUME_OPTION}" \
+-  "${1}"
+-
+-systemctl stop mpv
+-exit 0
++/usr/bin/mpv "${options[@]}" -- "$file"
+--- a/projects/ROCKNIX/packages/ui/emulationstation/sources/start_es.sh
++++ b/projects/ROCKNIX/packages/ui/emulationstation/sources/start_es.sh
+@@ -27,4 +27,13 @@
+   unset SWAY_READY attempt
+ fi
+ 
++if [[ "${DEVICE_BUTTERFLY_DUAL_MENU}" == true ]]; then
++  mkdir -p /storage/media/{Music,Videos}
++  if [[ -d /storage/roms/mplayer ]] && [[ ! -e "/storage/media/Existing Media" ]]; then
++    if [[ -n "$(find /storage/roms/mplayer -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
++      ln -s /storage/roms/mplayer "/storage/media/Existing Media"
++    fi
++  fi
++fi
++
+ emulationstation --log-path /var/log --no-splash

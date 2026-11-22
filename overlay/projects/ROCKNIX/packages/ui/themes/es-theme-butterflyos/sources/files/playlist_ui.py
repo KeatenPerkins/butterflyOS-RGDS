@@ -39,11 +39,13 @@ class PlaylistBrowser(Browser):
     def show_tracks(self, path, selected=0):
         self.path = path
         self.mode = 'playlist'
-        self.history = self.library.read(path)
+        self.history, removed = self.library.remove_missing(path)
         self.rows = [(p.name if p.is_file() else f'Missing: {p.name}', p) for p in self.history]
         self.selected = min(selected, max(0, len(self.rows) - 1))
         self.offset = max(0, self.selected - 5)
         self.files.message = f'{len(self.rows)} tracks'
+        if removed:
+            self.files.message += f' · Removed {removed} missing'
 
     def show_picker(self):
         tracks = self.library.available_tracks((MEDIA / 'Music', LEGACY_MEDIA), self.history)
@@ -116,7 +118,7 @@ class PlaylistBrowser(Browser):
         else:
             self.show_tracks(path)
             if play_existing:
-                self.play(0)
+                self.play()
 
     def play_playlist(self):
         if self.path is None and self.rows and not self.track:
@@ -124,17 +126,23 @@ class PlaylistBrowser(Browser):
             if path:
                 self.show_tracks(path)
         if self.path is not None:
-            self.play(0)
+            self.play()
 
-    def play(self, index):
+    def play(self, index=None):
+        selected = self.history[index] if index is not None else None
+        self.show_tracks(self.path, index or 0)
         if not self.history:
             self.files.message = 'This playlist is empty. Choose Add Tracks.'
             return
+        if selected is None:
+            index = 0
+        elif selected not in self.history:
+            self.files.message = 'That track was removed. Choose another track.'
+            return
+        elif self.history[index:index + 1] != [selected]:
+            index = self.history.index(selected)
         for track in self.history:
             self.library.track(track)
-        if not any(p.is_file() for p in self.history[index:]):
-            self.files.message = 'There are no available tracks from this point.'
-            return
         self.start_command = ['/usr/bin/start_mplayer.sh', str(self.path), 'mplayer', str(index)]
         self.mode = 'starting'
         self.files.message = 'Starting playback…'
@@ -187,7 +195,7 @@ class PlaylistBrowser(Browser):
     def action(self, action):
         self.mode = 'playlist'
         if action == 'play':
-            self.play(0)
+            self.play()
         elif action == 'add':
             self.show_picker()
         elif action in ('up', 'down', 'remove'):

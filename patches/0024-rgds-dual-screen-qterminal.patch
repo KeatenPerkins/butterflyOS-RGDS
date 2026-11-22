@@ -1,0 +1,43 @@
+--- a/projects/ROCKNIX/packages/apps/qterminal/package.mk
++++ b/projects/ROCKNIX/packages/apps/qterminal/package.mk
+@@ -8,7 +8,7 @@
+ PKG_SITE="https://github.com/lxqt/qterminal"
+ PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
+ PKG_LONGDESC="QTerminal is a lightweight Qt terminal emulator based on QTermWidget."
+-PKG_DEPENDS_TARGET="toolchain qt6 qtermwidget lxqt-build-tools layer-shell-qt"
++PKG_DEPENDS_TARGET="toolchain qt6 qtermwidget lxqt-build-tools layer-shell-qt rocknix-touchscreen-keyboard"
+ PKG_TOOLCHAIN="cmake"
+ 
+ makeinstall_target() {
+--- a/projects/ROCKNIX/packages/apps/qterminal/scripts/qterminal.sh
++++ b/projects/ROCKNIX/packages/apps/qterminal/scripts/qterminal.sh
+@@ -8,6 +8,10 @@
+ 
+ if [ ! -d "/storage/.config/qterminal.org" ]; then
+      cp -r "/usr/config/qterminal.org" "/storage/.config/"
++fi
++
++if [[ "${DEVICE_BUTTERFLY_DUAL_MENU}" == true ]]; then
++  exec /usr/bin/butterflyos-qterminal
+ fi
+ 
+ # wvkbd default layout (`simple`) lacks Ctrl/Alt and arrows, useless in a
+--- a/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
++++ b/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
+@@ -109,14 +109,14 @@
+     <game>
+         <path>./qterminal.sh</path>
+         <name>QTerminal</name>
+-        <desc>QTerminal is a lightweight Qt terminal emulator. USB keyboard required.</desc>
++        <desc>Linux terminal with a lower-screen touch keyboard on the RG DS Plus.</desc>
+         <developer>LXQT</developer>
+         <publisher>LXQTX</publisher>
+         <rating>5.0</rating>
+         <releasedate>2025</releasedate>
+         <genre>Tool</genre>
+         <players>1</players>
+-        <image>./images/qterminal.svg</image>
++        <image>./images/qterminal.png</image>
+     </game>
+     <game>
+         <path>./Install Steam.sh</path>

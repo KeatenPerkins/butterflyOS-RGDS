@@ -1,0 +1,188 @@
+--- /dev/null
++++ b/es-app/src/ButterflyAppearance.h
+@@ -0,0 +1,18 @@
++#pragma once
++
++#include "Settings.h"
++#include "SystemConf.h"
++
++namespace ButterflyAppearance
++{
++	inline bool restricted()
++	{
++		return Settings::getInstance()->getBool("ButterflyDualScreen") &&
++			SystemConf::getInstance()->get("ButterflyAdvancedMode") != "1";
++	}
++
++	inline bool preset(const std::string& theme)
++	{
++		return theme == "es-theme-butterflyos" || theme == "ButterflyOS White" || theme == "ButterflyOS Clean";
++	}
++}
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -1,6 +1,7 @@
+ #include "SystemData.h"
+ 
+ #include "SystemConf.h"
++#include "ButterflyAppearance.h"
+ #include "utils/FileSystemUtil.h"
+ #include "utils/ThreadPool.h"
+ #include "CollectionSystemManager.h"
+@@ -875,6 +876,15 @@
+ //creates systems from information located in a config file
+ bool SystemData::loadConfig(Window* window)
+ {
++	if (ButterflyAppearance::restricted())
++	{
++		auto settings = Settings::getInstance();
++		if (!ButterflyAppearance::preset(settings->getString("ThemeSet")))
++		{
++			settings->setString("ThemeSet", "es-theme-butterflyos");
++			settings->saveFile();
++		}
++	}
+ 	deleteSystems();
+ 	ThemeData::setDefaultTheme(nullptr);
+ 	UIModeController::getInstance(); // Init UIModeController before loading systems
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -43,6 +43,7 @@
+ #include "utils/FileSystemUtil.h"
+ 
+ #include "SystemConf.h"
++#include "ButterflyAppearance.h"
+ #include "ApiSystem.h"
+ #include "InputManager.h"
+ #include "AudioManager.h"
+@@ -1779,7 +1780,7 @@
+ 	}
+ 
+ 	// Themes installer/browser
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::THEMESDOWNLOADER))
++	if (!ButterflyAppearance::restricted() && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::THEMESDOWNLOADER))
+ 	{
+ 		updateGui->addEntry(_("THEMES"), true, [this]
+ 		{
+@@ -1791,7 +1792,8 @@
+ 	}
+ 
+ 	// integration with theBezelProject
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::DECORATIONS) && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::THEBEZELPROJECT))
++	if (!ButterflyAppearance::restricted() && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::DECORATIONS) &&
++		ApiSystem::getInstance()->isScriptingSupported(ApiSystem::THEBEZELPROJECT))
+ 	{
+ 		updateGui->addEntry(_("THE BEZEL PROJECT"), true, [this]
+ 		{
+@@ -2040,9 +2042,10 @@
+ 
+ 	s->addGroup(_("SYSTEM"));
+ 	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
+-		s->addSwitch(_("ADVANCED MODE"), _("Show standalone emulator launchers in Tools. PortMaster and ScummVM are always available."),
++		s->addSwitch(_("ADVANCED MODE"), _("Show additional themes, layout controls, and standalone emulator launchers."),
+ 			"ButterflyAdvancedMode", false, [s] {
+ 				s->setVariable("reloadGuiMenu", true);
++				s->setVariable("reloadAll", true);
+ 				if (auto tools = SystemData::getSystem("tools"))
+ 					ViewController::get()->reloadGameListView(tools);
+ 			});
+@@ -5648,6 +5651,15 @@
+ 	// theme set
+ 	auto theme = ThemeData::getMenuTheme();
+ 	auto themeSets = ThemeData::getThemeSets();
++	const bool presetOnly = ButterflyAppearance::restricted();
++	if (presetOnly)
++	{
++		for (auto it = themeSets.begin(); it != themeSets.end();)
++			if (!ButterflyAppearance::preset(it->first))
++				it = themeSets.erase(it);
++			else
++				++it;
++	}
+ 	auto system = ViewController::get()->getState().getSystem();
+ 
+ 	s->addGroup(_("APPEARANCE"));
+@@ -5673,7 +5685,7 @@
+ 		//	theme_set->add(it->first, it->first, it == selectedSet);
+ 
+ 		s->addWithLabel(_("THEME SET"), theme_set);
+-		s->addSaveFunc([s, theme_set, pthis, window, system]
++		s->addSaveFunc([s, theme_set, pthis, window, system, presetOnly]
+ 		{
+ 			std::string oldTheme = Settings::getInstance()->getString("ThemeSet");
+ 			if (oldTheme != theme_set->getSelected())
+@@ -5699,7 +5711,8 @@
+ 				for (auto sysIt = SystemData::sSystemVector.cbegin(); sysIt != SystemData::sSystemVector.cend(); sysIt++)
+ 					(*sysIt)->setSystemViewMode("automatic", Vector2f(0,0));
+ 
+-				loadSubsetSettings(theme_set->getSelected());
++				if (!presetOnly)
++					loadSubsetSettings(theme_set->getSelected());
+ 
+ 				s->setVariable("reloadCollections", true);
+ 				s->setVariable("reloadAll", true);
+@@ -5710,11 +5723,11 @@
+ 		});
+ 
+ 		bool showThemeConfiguration = system->getTheme()->hasSubsets() || system->getTheme()->hasView("grid");
+-		if (showThemeConfiguration)
++		if (!presetOnly && showThemeConfiguration)
+ 		{
+ 			s->addSubMenu(_("THEME CONFIGURATION"), [this, s, theme_set]() { openThemeConfiguration(mWindow, s, theme_set); });
+ 		}
+-		else // GameList view style only, acts like Retropie for simple themes
++		else if (!presetOnly) // GameList view style only, acts like Retropie for simple themes
+ 		{
+ 			auto gamelist_style = std::make_shared< OptionListComponent<std::string> >(mWindow, _("GAMELIST VIEW STYLE"), false);
+ 			std::vector<std::pair<std::string, std::string>> styles;
+--- a/es-app/src/guis/GuiGamelistOptions.cpp
++++ b/es-app/src/guis/GuiGamelistOptions.cpp
+@@ -1,4 +1,5 @@
+ #include "GuiGamelistOptions.h"
++#include "ButterflyAppearance.h"
+ #include "guis/GuiGamelistFilter.h"
+ #include "scrapers/Scraper.h"
+ #include "views/gamelist/IGameListView.h"
+@@ -224,7 +225,7 @@
+ 
+ 	if (UIModeController::getInstance()->isUIModeFull())
+ 	{
+-		if (!isInRelevancyMode)
++		if (!isInRelevancyMode && !ButterflyAppearance::restricted())
+ 		{
+ 			mMenu.addGroup(_("VIEW OPTIONS"));
+ 
+@@ -403,7 +404,8 @@
+ 				Settings::getInstance()->setString(sm.first, "");
+ 	}
+ 
+-	bool viewModeChanged = mSystem->setSystemViewMode(viewMode, gridSizeOverride);
++	bool viewModeChanged = !ButterflyAppearance::restricted() &&
++		mSystem->setSystemViewMode(viewMode, gridSizeOverride);
+ 
+ 	Settings::getInstance()->saveFile();
+ 
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -20,6 +20,7 @@
+ #include "Window.h"
+ #include "guis/GuiDetectDevice.h"
+ #include "SystemConf.h"
++#include "ButterflyAppearance.h"
+ #include "AudioManager.h"
+ #include "FileSorts.h"
+ #include "CollectionSystemManager.h"
+@@ -716,6 +717,13 @@
+ 	if (!system->getSystemViewMode().empty() && system->getTheme()->hasView(system->getSystemViewMode()))
+ 	{
+ 		viewPreference = system->getSystemViewMode();
++		forceView = true;
++	}
++
++	if (ButterflyAppearance::restricted() && system->getTheme()->hasView("grid"))
++	{
++		viewPreference = "grid";
++		gridSizeOverride = Vector2f(0, 0);
+ 		forceView = true;
+ 	}
+ 

@@ -1,0 +1,33 @@
+--- a/projects/ROCKNIX/packages/multimedia/mpv/scripts/start_mplayer.sh
++++ b/projects/ROCKNIX/packages/multimedia/mpv/scripts/start_mplayer.sh
+@@ -6,7 +6,17 @@
+ . /etc/profile
+ set_kill set "mpv"
+ systemctl start mpv
+-trap 'systemctl stop mpv' EXIT
++panel_pid=
++cleanup() {
++  if [[ -n "$panel_pid" ]]; then
++    kill "$panel_pid" 2>/dev/null || true
++    wait "$panel_pid" 2>/dev/null || true
++  fi
++  systemctl stop mpv
++}
++trap cleanup EXIT
++trap 'exit 130' INT
++trap 'exit 143' TERM
+ 
+ file=$1
+ name=${file##*/}
+@@ -38,6 +48,11 @@
+       --osc=no --osd-level=1 --loop-playlist=no
+       --script=/usr/bin/butterfly_now_playing.lua)
+     [[ "${#source_args[@]}" -eq 2 ]] && options+=(--autocreate-playlist=same)
++    panel=/usr/share/butterflyos/files/walkman_panel.py
++    if [[ "${DEVICE_BUTTERFLY_DUAL_MENU}" == true && -f "$panel" ]]; then
++      /usr/bin/python3 "$panel" /tmp/mpvsocket &
++      panel_pid=$!
++    fi
+     ;;
+   *)
+     if [[ "$(get_setting hardware_decoding "$platform" "$name")" == 0 ]]; then

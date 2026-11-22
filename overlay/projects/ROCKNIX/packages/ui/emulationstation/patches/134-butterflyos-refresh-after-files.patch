@@ -1,0 +1,23 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -466,8 +466,19 @@
+ 	TextToSpeech::getInstance()->say(" ");
+ 
+ 	if (game->launchGame(mWindow, options))
+-		if (game->getSourceFileData()->getSystemName() == "windows_installers")
++	{
++		auto source = game->getSourceFileData();
++		if (source->getSystemName() == "windows_installers")
+ 			return true;
++
++		if (Settings::getInstance()->getBool("ButterflyDualScreen") &&
++			source->getSystemName() == "tools" &&
++			Utils::FileSystem::getFileName(source->getPath()) == "commander.sh")
++		{
++			Window* window = mWindow;
++			window->postToUiThread([window] { GuiMenu::updateGameLists(window, false); });
++		}
++	}
+ 
+ 	return false;
+ }

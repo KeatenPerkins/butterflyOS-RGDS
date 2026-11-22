@@ -43,6 +43,19 @@ class Playlists:
                 for line in path.read_text(encoding='utf-8-sig').splitlines()
                 if line and not line.startswith('#')]
 
+    def remove_missing(self, path):
+        tracks = self.read(path)
+        remaining = []
+        for track in tracks:
+            try:
+                track.stat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            remaining.append(track)
+        if remaining != tracks:
+            self.save(path, remaining)
+        return remaining, len(tracks) - len(remaining)
+
     def save(self, path, tracks, create=False):
         if path.is_symlink() or path.parent != self.root:
             raise ValueError('Invalid playlist path.')

@@ -1,0 +1,35 @@
+--- a/es-app/src/scrapers/ScreenScraper.h
++++ b/es-app/src/scrapers/ScreenScraper.h
+@@ -5,6 +5,7 @@
+ 
+ #include "scrapers/Scraper.h"
+ #include "EmulationStation.h"
++#include "ButterflyScreenScraperCredentials.h"
+ 
+ #if defined(SCREENSCRAPER_DEV_LOGIN)
+ 
+--- a/es-app/src/scrapers/Scraper.cpp
++++ b/es-app/src/scrapers/Scraper.cpp
+@@ -523,7 +523,7 @@
+ 
+ std::unique_ptr<ImageDownloadHandle> MDResolveHandle::downloadImageAsync(const std::string& url, const std::string& saveAs, bool resize)
+ {
+-	LOG(LogDebug) << "downloadImageAsync : " << url << " -> " << saveAs;
++	LOG(LogDebug) << "downloadImageAsync -> " << saveAs;
+ 
+ 	return std::unique_ptr<ImageDownloadHandle>(new ImageDownloadHandle(url, saveAs, 
+ 		resize ? Settings::getInstance()->getInt("ScraperResizeWidth") : 0,
+--- a/es-app/src/scrapers/ScreenScraper.cpp
++++ b/es-app/src/scrapers/ScreenScraper.cpp
+@@ -946,6 +946,11 @@
+ 
+ int ScreenScraperScraper::getThreadCount(std::string &result)
+ {
++	result.clear();
++	if (Settings::getInstance()->getString("ScreenScraperUser").empty() ||
++		Settings::getInstance()->getString("ScreenScraperPass").empty())
++		return 1;
++
+ 	ScreenScraperRequest::ScreenScraperConfig ssConfig;
+ 	std::string url = ssConfig.getUserInfoUrl();
+ 

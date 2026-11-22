@@ -1,0 +1,54 @@
+--- a/config/emulators/mplayer.conf
++++ b/config/emulators/mplayer.conf
+@@ -4,7 +4,7 @@
+ SYSTEM_RELEASE="System"
+ SYSTEM_HARDWARE="System"
+ SYSTEM_PATH="/storage/roms/mplayer"
+-SYSTEM_EXTENSION=".3g2 .3gp .aac .ac3 .asf .avi .divx .dts .eac33 .f4f .f4v .flac .flv .m2p .m2ts .m3u .m4a .m4v .mka .mkv .mov .mp3 .mp4 .mpeg .mpg .mxf .ogg .ogm .opus .ps .sh .thd .ts .twi .vob .wav .webm .wma .wmv .wv .ytb"
++SYSTEM_EXTENSION=".3g2 .3gp .aac .ac3 .asf .avi .divx .dts .eac33 .f4f .f4v .flac .flv .m2p .m2ts .m3u .m3u8 .m4a .m4v .mka .mkv .mov .mp3 .mp4 .mpeg .mpg .mxf .ogg .ogm .opus .ps .sh .thd .ts .twi .vob .wav .webm .wma .wmv .wv .ytb"
+ SYSTEM_PLATFORM="mplayer"
+ SYSTEM_THEME="mplayer"
+ SYSTEM_WIKI_PATH="mplayer"
+--- a/projects/ROCKNIX/packages/multimedia/mpv/scripts/start_mplayer.sh
++++ b/projects/ROCKNIX/packages/multimedia/mpv/scripts/start_mplayer.sh
+@@ -23,12 +23,21 @@
+   options+=(--resume-playback=no)
+ fi
+ 
++source_args=(-- "$file")
+ case "${file,,}" in
+-  *.aac|*.ac3|*.dts|*.eac3|*.flac|*.m4a|*.mka|*.mp3|*.ogg|*.opus|*.wav|*.wma|*.wv)
++  /storage/media/playlists/*.m3u8)
++    source_args=(--playlist="$file")
++    [[ "${3:-}" =~ ^[0-9]+$ ]] && options+=(--playlist-start="$3")
++    ;;
++esac
++
++case "${file,,}" in
++  /storage/media/playlists/*.m3u8|*.aac|*.ac3|*.dts|*.eac3|*.flac|*.m4a|*.mka|*.mp3|*.ogg|*.opus|*.wav|*.wma|*.wv)
+     options+=(--vo=wlshm --force-window=yes --audio-display=embedded-first
+       --cover-art-file=/usr/share/themes/es-theme-butterflyos/assets/butterflyos-logo.png
+-      --osc=no --osd-level=1 --autocreate-playlist=same --loop-playlist=no
++      --osc=no --osd-level=1 --loop-playlist=no
+       --script=/usr/bin/butterfly_now_playing.lua)
++    [[ "${#source_args[@]}" -eq 2 ]] && options+=(--autocreate-playlist=same)
+     ;;
+   *)
+     if [[ "$(get_setting hardware_decoding "$platform" "$name")" == 0 ]]; then
+@@ -37,4 +46,4 @@
+     ;;
+ esac
+ 
+-/usr/bin/mpv "${options[@]}" -- "$file"
++/usr/bin/mpv "${options[@]}" "${source_args[@]}"
+--- a/projects/ROCKNIX/packages/ui/emulationstation/sources/start_es.sh
++++ b/projects/ROCKNIX/packages/ui/emulationstation/sources/start_es.sh
+@@ -28,7 +28,7 @@
+ fi
+ 
+ if [[ "${DEVICE_BUTTERFLY_DUAL_MENU}" == true ]]; then
+-  mkdir -p /storage/media/{Music,Videos}
++  mkdir -p /storage/media/{Music,Videos,Playlists}
+   if [[ -d /storage/roms/mplayer ]] && [[ ! -e "/storage/media/Existing Media" ]]; then
+     if [[ -n "$(find /storage/roms/mplayer -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+       ln -s /storage/roms/mplayer "/storage/media/Existing Media"

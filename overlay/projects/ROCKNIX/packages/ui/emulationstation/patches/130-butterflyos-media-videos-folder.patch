@@ -1,0 +1,22 @@
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -380,7 +380,7 @@
+ 				}
+ 
+ 				// List files in folder, just to get OS build filesystem cache 
+-				if (fn == "manuals" || fn == "images" || fn == "videos" || Utils::String::startsWith(fn, "downloaded_"))
++				if (fn == "manuals" || fn == "images" || (fn == "videos" && mMetadata.name != "mplayer") || Utils::String::startsWith(fn, "downloaded_"))
+ 				{
+ 					Utils::FileSystem::getDirectoryFiles(filePath);
+ 					continue;
+@@ -390,7 +390,9 @@
+ 			static std::set<std::string> excludedFolders = { "media", "medias", "images", "manuals", "videos", "assets", "html_arrm", "bezels", "fonts", "logs", "screenshots" };
+ 
+ 			// Don't loose time looking in downloaded_images, downloaded_videos & media folders
+-			if (fn[0] == '.' || excludedFolders.find(fn) != excludedFolders.cend() || Utils::String::startsWith(fn, "downloaded_"))
++			const bool excluded = excludedFolders.find(fn) != excludedFolders.cend() &&
++				!(mMetadata.name == "mplayer" && fn == "videos");
++			if (fn[0] == '.' || excluded || Utils::String::startsWith(fn, "downloaded_"))
+ 				continue;
+ 			
+ 			// Hardcoded optimisation : WiiU has so many files in content & meta directories

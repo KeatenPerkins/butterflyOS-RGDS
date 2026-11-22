@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+. /etc/profile.d/001-functions
+if ! grep -Eq '^(gb[.-]|global[.-])renderer[.]colorization=' /storage/.config/system/configs/system.cfg; then
+    set_setting gb.renderer.colorization "Special 3"
+fi

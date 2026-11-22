@@ -1,5 +1,8 @@
 # RG DS Plus controller integration
 
+Current parity/status audit: [Flip parity checklist](FLIP_PARITY_CHECKLIST.md) (2026-11-19). Older planning sections below retain historical context.
+
+
 Requested: retain built-in controls, assign external controllers consistently,
 and expose a configurable external-controller menu button using the Flip UX.
 

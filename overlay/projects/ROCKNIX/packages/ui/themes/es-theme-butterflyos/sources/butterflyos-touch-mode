@@ -32,12 +32,21 @@ def main():
                 lines.append(line)
         base = "\n".join(lines) + "\n"
         base += f"seat seat0 attach {TOUCH}\n"
+        base += ('for_window [app_id="com.libretro.RetroArch"] '
+                 f'move container to output {top}, fullscreen enable\n')
+        base += (f'for_window [title="^ButterflyOS Files$"] floating enable, '
+                 f'move container to output {top}, fullscreen enable\n')
+        base += (f'for_window [title="^ButterflyOS Files Bottom$"] floating enable, '
+                 f'move container to output {bottom}, fullscreen enable\n')
+        base += (f'for_window [title="^(ButterflyOS Pokemon|Blink|Bdex|Bslap)$"] '
+                 f'floating enable, move container to output {bottom}, fullscreen enable\n')
         for name, matrix, output in (("menu", "1 0 0 0 1 0", bottom),
                                      ("game", "0.5 0 0.5 0 1 0", top)):
             write(state / (name + ".conf"), base +
                   f'input "{TOUCH}" calibration_matrix {matrix}\n'
                   f'input "{TOUCH}" map_to_output {output}\n')
         write(state / "primary", top)
+        write(state / "secondary", bottom)
         write(config, (state / "menu.conf").read_text())
         return
     if mode not in ("menu", "game"):

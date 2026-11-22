@@ -41,3 +41,36 @@ The first hardware launch initialized DRM successfully but DraStic reported miss
 ### Returned-menu touch
 
 The user confirmed successful SuperDrastic launch and in-game touch after the asset repair. Returned-menu touch initially failed: tracing showed SDL lost its touch registration after recreating the frontend windows. The single-seat compositor test resolved the failure, with a user-reported short input-registration delay. The production configuration generator now uses seat0 consistently. No SDL library patch is retained. Check ordinary DraStic, repeated exits, and the next fresh image as regressions.
+
+## ButterflyOS controller shortcuts (live test)
+
+The opt-in `DSFLIP_BUTTERFLY_CONTROLS=1` session uses the existing controller
+helper and saved external M-button assignment. A local, owner-only Unix datagram
+socket sends commands to SuperDrastic's SDL thread. The helper reads the same
+InputPlumber virtual gamepad and external controllers used by RetroArch; it does
+not open InputPlumber's physical source devices. RetroArch routing is unchanged.
+
+| Shortcut | SuperDrastic action |
+| --- | --- |
+| M, released alone | Open/close the SuperDrastic menu |
+| M + R1 | Save state using DraStic's quick-state control |
+| M + L1 | Load state using DraStic's quick-state control |
+| M + R2 | Toggle fast-forward |
+| M + Start twice | Exit through SuperDrastic's existing exit handler |
+| M + Select | Swap DS screens |
+
+The companion normalizes recognized SDL game controllers to the existing DS
+button profile and shares the first gamepad identity between built-in and
+external controls. It checks for newly connected controllers once per second.
+Native unmodified shortcuts are reserved for injected commands to avoid bare
+shoulder buttons saving/loading. Touch input is unchanged. Rewind, the FPS
+shortcut, and slot-selection shortcuts have no mapping in this first test;
+use the SuperDrastic menu for state selection. Ordinary DraStic is unchanged.
+
+The library cross-built successfully and four hotkey tests passed. Live files
+and rollback copies are under
+`/storage/.config/butterflyos-tests/superdrastic-controls/`. Hardware checks still
+needed: built-in and Bluetooth gameplay, assigned M, save/load, FF toggle, exit,
+controller disconnect/reconnect, touch and return-to-menu touch. A reboot clears
+the library/launcher bind mounts; restore `drastic.cfg.before` when reverting the
+test, since the private SuperDrastic profile is updated on launch.

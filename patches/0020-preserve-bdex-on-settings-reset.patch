@@ -1,0 +1,11 @@
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/factoryreset
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/factoryreset
+@@ -100,7 +100,7 @@
+     umount /storage/roms 2>/dev/null ||:
+     umount /storage/games-external 2>/dev/null ||:
+     cd /
+-    find /storage -mindepth 1 \( ! -regex '^/storage/.update.*' -a ! -regex '^/storage/roms.*' -a ! -regex '^/storage/games-.*' \) -delete 2>/dev/null
++    find /storage -mindepth 1 \( ! -regex '^/storage/.update.*' -a ! -regex '^/storage/roms.*' -a ! -regex '^/storage/games-.*' -a ! -path '/storage/bdex' -a ! -path '/storage/bdex/*' \) -delete 2>/dev/null
+     mkdir /storage/.config/
+     sync 2>/dev/null
+     systemctl reboot

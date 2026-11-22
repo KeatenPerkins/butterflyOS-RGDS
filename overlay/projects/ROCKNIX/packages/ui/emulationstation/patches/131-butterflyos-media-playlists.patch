@@ -1,0 +1,55 @@
+--- a/es-app/src/views/gamelist/ISimpleGameListView.cpp
++++ b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+@@ -17,6 +17,7 @@
+ #include "ApiSystem.h"
+ #include "animations/LambdaAnimation.h"
+ #include "guis/GuiGameOptions.h"
++#include "utils/Platform.h"
+ #include "guis/GuiTextEditPopup.h"
+ #include "guis/GuiTextEditPopupKeyboard.h"
+ #include "SaveStateRepository.h"
+@@ -342,6 +343,12 @@
+ 
+ void ISimpleGameListView::showGamelistOptions()
+ {
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mRoot->getSystem()->getName() == "mplayer")
++	{
++		showSelectedGameOptions();
++		return;
++	}
++
+ 	FileData* cursor = getCursor();
+ 	if (cursor == nullptr)
+ 		return;
+@@ -358,6 +365,31 @@
+ void ISimpleGameListView::showSelectedGameOptions()
+ {
+ 	FileData* cursor = getCursor();
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mRoot->getSystem()->getName() == "mplayer")
++	{
++		auto menu = new GuiSettings(mWindow, _("MEDIA OPTIONS"));
++		auto& options = menu->getMenu();
++		const auto font = options.getEntryFont();
++		options.setEntryFont(Font::get(font->getSize() * 1.6f, font->getPath()));
++		options.setButtonSizeMultiplier(1.5f);
++		if (cursor != nullptr && cursor->getType() == GAME)
++		{
++			const auto path = cursor->getFullPath();
++			const auto extension = Utils::String::toLower(Utils::FileSystem::getExtension(path));
++			const std::string audio = " .aac .ac3 .dts .eac3 .flac .m4a .mka .mp3 .ogg .opus .wav .wma .wv ";
++			if (!extension.empty() && audio.find(" " + extension + " ") != std::string::npos)
++				menu->addEntry(_("ADD TO PLAYLIST"), true, [path] {
++					Utils::Platform::runSystemCommand("/usr/bin/butterflyos-playlists " +
++						Utils::String::shellQuote(path), "", nullptr);
++				});
++		}
++		menu->addEntry(_("MUSIC PLAYLISTS"), true, [] {
++			Utils::Platform::runSystemCommand("/usr/bin/butterflyos-playlists", "", nullptr);
++		});
++		mWindow->pushGui(menu);
++		return;
++	}
++
+ 	if (cursor == nullptr)
+ 		return;
+ 

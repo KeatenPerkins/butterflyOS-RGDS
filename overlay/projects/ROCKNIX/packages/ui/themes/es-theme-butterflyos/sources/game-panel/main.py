@@ -88,6 +88,8 @@ class Status:
                         enabled = self.query(sock, 'fast_forward') == 'true'
                         action = 'SET_OPTION fast_forward ' + ('off' if enabled else 'on')
                     sock.sendto((action + '\n').encode(), ('127.0.0.1', 55355))
+                    if action == 'QUIT' and not self.stop.wait(.15) and alive(self.pid):
+                        sock.sendto(b'QUIT\n', ('127.0.0.1', 55355))
                 keys = ['frame_count', 'state_slot', 'fast_forward', 'fps']
                 keys += [key for key in ('content', 'savestate_directory') if key not in self.values]
                 update = dict(self.values)
@@ -130,6 +132,7 @@ class Panel:
         sdl.SetHint(b'SDL_MOUSE_TOUCH_EVENTS', b'0')
         if sdl.Init(sdl.INIT_VIDEO | sdl.INIT_EVENTS) != 0:
             raise RuntimeError(sdl.error())
+        sdl._sdl.SDL_ShowCursor(0)
         sdl.TTF_Init()
         sdl.IMG_Init(sdl.IMG_INIT_PNG)
         self.window = sdl.CreateWindow(b'ButterflyOS Game Controls', sdl.WINDOWPOS_UNDEFINED,
@@ -296,6 +299,9 @@ class Panel:
                          self.pressed, self.message, self.thumbnail_key)
                 if state != last:
                     self.draw()
+                    if last is None:
+                        subprocess.run(['swaymsg', '[pid=' + str(self.pid) + ']', 'focus'],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     last = state
                 time.sleep(.02)
         finally:

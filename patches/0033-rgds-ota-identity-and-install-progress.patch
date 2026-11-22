@@ -1,0 +1,276 @@
+--- a/projects/ROCKNIX/packages/sysutils/busybox/scripts/init
++++ b/projects/ROCKNIX/packages/sysutils/busybox/scripts/init
+@@ -390,52 +390,83 @@
+   return 0
+ }
+ 
++update_failed() {
++  echo "Update FAILED: $1. Keep power connected. Update files have been retained." >&2
++  echo "Update FAILED: $1" >>"${UPDATE_ROOT}/install-error.log"
++  sync
++  # Returning would let init continue into a potentially partial installation.
++  # Exiting the diagnostic shell must not resume normal startup or cleanup.
++  while :; do
++    error "update_write" "$1; update retained in ${UPDATE_ROOT}"
++    sleep 1
++  done
++}
++
++# File size can reach its final value while dd is still flushing buffered
++# writes. Use an animated stage instead of claiming the installation is 100%.
++update_stage_done() {
++  if [ "$1" -eq 0 ]; then
++    StopProgress "done"
++  else
++    StopProgress "FAILED"
++  fi
++}
++
+ update_file() {
+-  if [ -f "${UPDATE_DIR}/$2" -a -f "$3" ]; then
+-    mount -o remount,rw /flash
+-
+-    StartProgress percent "Updating $1... " "$3" $(stat -Lt "${UPDATE_DIR}/$2" | awk '{print $2}')
+-      # use dd here with conv=fsync so that all writes are non-buffered
+-      # ensuring accurate progress - take the sync hit during the
+-      # transfer, rather than when flushing file buffers after the progress
+-      # meter declares the transfer already complete
+-      dd if=${UPDATE_DIR}/$2 of=$3 bs=1M conv=fsync 2>/dev/null
+-
+-      StopProgress
+-
+-    # loopback file needs writable /flash all the time
+-    if [ "${disk%%=*}" != "FILE" ]; then
+-      mount -o remount,ro /flash
+-    fi
+-    sync
+-  fi
++  local source="${UPDATE_DIR}/$2" destination="$3" result=0
++  [ -f "$source" ] && [ -f "$destination" ] || return 1
++  mount -o remount,rw /flash >>"${UPDATE_ROOT}/install-error.log" 2>&1 || return 1
++  StartProgress spinner "Writing $1 / flushing SD card... "
++  dd if="$source" of="$destination" bs=1M conv=fsync >>"${UPDATE_ROOT}/install-error.log" 2>&1 || result=1
++  update_stage_done "$result"
++  # Read back the destination before accepting an installation or deleting inputs.
++  if [ "$result" -eq 0 ]; then
++    StartProgress spinner "Verifying $1... "
++    cmp -s "$source" "$destination" || result=1
++    update_stage_done "$result"
++  fi
++  StartProgress spinner "Finalizing $1... "
++  if [ "${disk%%=*}" != "FILE" ]; then
++    mount -o remount,ro /flash >>"${UPDATE_ROOT}/install-error.log" 2>&1 || result=1
++  fi
++  sync
++  update_stage_done "$result"
++  return "$result"
+ }
+ 
+ update_partition() {
+-  local result
+-
+-  if [ -f "${UPDATE_DIR}/$2" -a -b "$3" ]; then
+-    StartProgress spinner "Updating $1... "
+-      result="$(dd if="${UPDATE_DIR}/$2" of="$3" 2>&1)"
+-      StopProgress "done"
+-      sync
+-    echo "${result}"
+-  fi
++  local source="${UPDATE_DIR}/$2" destination="$3" result=0 size expected actual
++  [ -f "$source" ] && [ -b "$destination" ] || return 1
++  StartProgress spinner "Writing $1 / flushing SD card... "
++  dd if="$source" of="$destination" bs=1M conv=fsync >>"${UPDATE_ROOT}/install-error.log" 2>&1 || result=1
++  update_stage_done "$result"
++  if [ "$result" -eq 0 ]; then
++    StartProgress spinner "Verifying $1... "
++    size=$(stat -Lt "$source" | awk '{print $2}')
++    expected=$(sha256sum "$source" | awk '{print $1}')
++    # The partition can be larger than the kernel; compare only bytes written.
++    actual=$(head -c "$size" "$destination" | sha256sum | awk '{print $1}')
++    [ -n "$expected" ] && [ "$actual" = "$expected" ] || result=1
++    update_stage_done "$result"
++  fi
++  StartProgress spinner "Finalizing $1... "
++  sync
++  update_stage_done "$result"
++  return "$result"
+ }
+ 
+ update_bootloader() {
+-  local result
++  local result=0
+ 
+   export BOOT_ROOT="/flash"
+   export SYSTEM_ROOT="/update"
+   if [ -f ${SYSTEM_ROOT}/usr/share/bootloader/update.sh ]; then
+-    echo ""
+-    echo "Updating Boot Files... "
+-    sh ${SYSTEM_ROOT}/usr/share/bootloader/update.sh
++    StartProgress spinner "Updating boot files / flushing SD card... "
++    sh -e ${SYSTEM_ROOT}/usr/share/bootloader/update.sh >>"${UPDATE_ROOT}/install-error.log" 2>&1 || result=1
+     sync
+-    echo "Boot Files Updated."
+-    echo ""
+-  fi
++    update_stage_done "$result"
++  fi
++  return "$result"
+ }
+ 
+ load_modules() {
+@@ -868,6 +899,13 @@
+ 
+ check_update() {
+   progress "Checking for updates"
++  local rgds_ota=
++  if [ "$(cat /sysroot/usr/share/butterflyos/update-device 2>/dev/null)" = "Anbernic_RG_DS_Plus" ]; then
++    rgds_ota=yes
++    if [ -f "${UPDATE_ROOT}/.butterflyos-installing" ]; then
++      update_failed "Previous update did not finish"
++    fi
++  fi
+   UPDATE_TAR=$(ls -1 "${UPDATE_DIR}"/*.tar 2>/dev/null | head -n 1)
+   UPDATE_IMG_GZ=$(ls -1 "${UPDATE_DIR}"/*.img.gz 2>/dev/null | head -n 1)
+   UPDATE_IMG=$(ls -1 "${UPDATE_DIR}"/*.img 2>/dev/null | head -n 1)
+@@ -879,10 +917,20 @@
+ 
+   hdmi_con
+ 
+-  echo "${UPDATE_TAR} ${UPDATE_IMG} ${UPDATE_IMG_GZ}" 2>&1 | grep @DISTRONAME@ 2>&1 >/dev/null
++  if [ "${rgds_ota}" = yes ]; then
++    case "${UPDATE_TAR##*/}" in
++      ButterflyOS-RGDS-Plus-20[0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.tar) ;;
++      *) UPDATE_TAR="";;
++    esac
++    UPDATE_IMG=""
++    UPDATE_IMG_GZ=""
++    [ -f "${UPDATE_TAR}" ]
++  else
++    echo "${UPDATE_TAR} ${UPDATE_IMG} ${UPDATE_IMG_GZ}" | grep -q @DISTRONAME@
++  fi
+   if [ "$?" -ne "0" ]
+   then
+-    echo "Unsupported operating system update.  Please only use @DISTRONAME@ update packages with this distribution."
++    echo "Unsupported update package for this device."
+     do_cleanup
+     StartProgress countdown "Reboot in 5s... " 5 "now"
+     reboot
+@@ -913,7 +961,7 @@
+   clear >/dev/console
+   echo "UPDATE IN PROGRESS"
+   echo ""
+-  echo "Please do not reboot or turn off your device!"
++  echo "Please do not reboot or turn off your ButterflyOS device!"
+   echo ""
+ 
+   if [ -f "${UPDATE_TAR}" ]; then
+@@ -1067,7 +1115,15 @@
+     fi
+   fi
+ 
++  StartProgress spinner "Checking update compatibility... "
+   mount_part "${UPDATE_DIR}/${UPDATE_SYSTEM}" "/update" "ro,loop"
++  if mountpoint -q /update; then
++    StopProgress "done"
++  else
++    StopProgress "FAILED"
++    do_cleanup
++    do_reboot
++  fi
+ 
+   # Verify that the new update is compatible with the current system - this should avoid creating
+   # non-booting systems after (for example) an RPi tar is incorrectly applied to an RPi2 system.
+@@ -1076,6 +1132,22 @@
+       do_cleanup
+       StartProgress countdown "Normal startup in 60s... " 60 "NOW"
+       return 0
++    fi
++  fi
++
++  if [ "${rgds_ota}" = yes ]; then
++    candidate_version=${UPDATE_TAR##*/ButterflyOS-RGDS-Plus-}
++    candidate_version=${candidate_version%.tar}
++    installed_version=$(cat /sysroot/usr/share/butterflyos/update-version 2>/dev/null)
++    if [ "$(cat /update/usr/share/butterflyos/update-device 2>/dev/null)" != "Anbernic_RG_DS_Plus" ] ||
++       [ "$(cat /update/usr/share/butterflyos/update-version 2>/dev/null)" != "${candidate_version}" ] ||
++       [ "$(tr -d '\000' </sys/firmware/devicetree/base/model)" != "Anbernic RG DS Plus" ] ||
++       ! grep -qx 'HW_ARCH="aarch64"' /update/etc/os-release ||
++       [ -z "${installed_version}" ] || ! [ "${installed_version}" \< "${candidate_version}" ]; then
++      echo "Update cancelled: device or build identity does not match."
++      do_cleanup
++      StartProgress countdown "Reboot in 10s... " 10 "NOW"
++      do_reboot
+     fi
+   fi
+ 
+@@ -1118,20 +1190,36 @@
+   fi
+ 
+   # all ok, update
++  echo "Keep power connected. Writing, flushing and verification may take several minutes."
+   display_versions
++  if [ "${rgds_ota}" = yes ]; then
++    StartProgress spinner "Preparing SD card for installation... "
++    if ! touch "${UPDATE_ROOT}/.butterflyos-installing" || ! sync; then
++      StopProgress "FAILED"
++      update_failed "Could not record installation state"
++    fi
++    StopProgress "done"
++  fi
+   if [ -b "/${IMAGE_KERNEL}" ]; then
+-    update_partition "Kernel" "${UPDATE_KERNEL}" "/${IMAGE_KERNEL}"
+-  else
+-    update_file "Kernel" "${UPDATE_KERNEL}" "/flash/${IMAGE_KERNEL}"
++    update_partition "Kernel" "${UPDATE_KERNEL}" "/${IMAGE_KERNEL}" || update_failed "Kernel write or verification failed"
++  else
++    update_file "Kernel" "${UPDATE_KERNEL}" "/flash/${IMAGE_KERNEL}" || update_failed "Kernel write or verification failed"
+   fi
+   umount /sysroot &>/dev/null
+-  update_file "System" "${UPDATE_SYSTEM}" "/flash/${IMAGE_SYSTEM}"
+-  update_bootloader
++  update_file "System" "${UPDATE_SYSTEM}" "/flash/${IMAGE_SYSTEM}" || update_failed "System write or verification failed"
++  update_bootloader || update_failed "Boot-file update failed"
++  StartProgress spinner "Finalizing installation... "
+   echo "UPDATE" >/storage/.boot.hint
+   sync
++  if [ "${rgds_ota}" = yes ]; then
++    # Clear the staged archive before clearing the interruption marker.
++    rm -f "${UPDATE_TAR}" || update_failed "Could not clear staged archive"
++    rm -f "${UPDATE_ROOT}/.butterflyos-installing" || update_failed "Could not clear installation state"
++    sync
++  fi
++  StopProgress "done"
++  do_cleanup
+   StartProgress countdown "Update complete. Reboot in 5s... " 5 "NOW"
+-  do_cleanup
+-  sync
+   do_reboot
+ }
+ 
+--- a/projects/ROCKNIX/packages/sysutils/busybox/config/busybox-init.conf
++++ b/projects/ROCKNIX/packages/sysutils/busybox/config/busybox-init.conf
+@@ -425,7 +425,7 @@
+ CONFIG_AWK=y
+ # CONFIG_FEATURE_AWK_LIBM is not set
+ CONFIG_FEATURE_AWK_GNU_EXTENSIONS=y
+-# CONFIG_CMP is not set
++CONFIG_CMP=y
+ # CONFIG_DIFF is not set
+ # CONFIG_FEATURE_DIFF_LONG_OPTIONS is not set
+ # CONFIG_FEATURE_DIFF_DIR is not set
+--- a/scripts/image
++++ b/scripts/image
+@@ -174,6 +174,13 @@
+ [ -n "${BUILDER_NAME}" ] && echo "BUILDER_NAME=\"${BUILDER_NAME}\"" >>${INSTALL}/etc/os-release
+ [ -n "${BUILDER_VERSION}" ] && echo "BUILDER_VERSION=\"${BUILDER_VERSION}\"" >>${INSTALL}/etc/os-release
+ 
++# Stamp the device-specific OTA identity before packaging SYSTEM.
++if [[ "${CUSTOM_IMAGE_NAME}" =~ ^ButterflyOS-RGDS-Plus-bringup-(20[0-9]{6}T[0-9]{6}Z)$ ]]; then
++  mkdir -p "${INSTALL}/usr/share/butterflyos"
++  printf '%s\n' "Anbernic_RG_DS_Plus" > "${INSTALL}/usr/share/butterflyos/update-device"
++  printf '%s\n' "${BASH_REMATCH[1]}" > "${INSTALL}/usr/share/butterflyos/update-version"
++fi
++
+ # Copy PROJECT related files to filesystem
+ if [ -d "${PROJECT_DIR}/${PROJECT}/filesystem" ]; then
+   cp -PR --remove-destination ${PROJECT_DIR}/${PROJECT}/filesystem/* ${INSTALL}

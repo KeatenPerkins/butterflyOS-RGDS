@@ -1,0 +1,10 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+. /etc/profile
+# The frontend already uses menu touch routing. Reload Sway only when switching
+# back from a different routing configuration.
+config=${BUTTERFLYOS_SWAY_CONFIG:-/storage/.config/sway/config}
+if ! cmp -s "$config" "${config%/*}/butterflyos-touch/menu.conf"; then
+  /usr/bin/butterflyos-touch-mode menu || exit 1
+fi
+exec /usr/bin/python3 /usr/share/butterflyos/files/playlist_ui.py "$@"

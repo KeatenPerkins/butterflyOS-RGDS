@@ -124,6 +124,25 @@ def retroarch_session():
         return None, False
 
 
+def superdrastic_session():
+    try:
+        for pid in subprocess.check_output(['pidof', 'drastic'], text=True).split():
+            environment = Path('/proc', pid, 'environ').read_bytes().split(b'\0')
+            if b'DSFLIP_BUTTERFLY_CONTROLS=1' in environment:
+                return pid, '/run/butterflyos-superdrastic-' + pid + '.sock'
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return None, None
+
+
+def send_superdrastic(endpoint, action):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as command:
+            command.sendto(action.encode(), endpoint)
+    except OSError:
+        pass
+
+
 def builtin_device():
     for entry in Path('/sys/class/input').glob('event*'):
         device = entry / 'device'
@@ -138,8 +157,9 @@ def builtin_device():
 
 
 class Hotkeys:
-    def __init__(self, menu, legacy=False, chords=True, thresholds=None):
+    def __init__(self, menu, legacy=False, chords=True, thresholds=None, ds=False):
         self.menu, self.legacy, self.chords = menu, legacy, chords
+        self.ds = ds
         self.armed = self.used = False
         self.exit_press = None
         self.triggers = {}
@@ -163,6 +183,8 @@ class Hotkeys:
             mapping = {307: 'FPS_TOGGLE', 547: 'STATE_SLOT_PLUS', 546: 'STATE_SLOT_MINUS'}
             mapping.update({309: 'SAVE_STATE', 308: 'LOAD_STATE', 310: 'REWIND'} if self.legacy else
                            {311: 'SAVE_STATE', 310: 'LOAD_STATE', 313: 'FAST_FORWARD', 312: 'REWIND'})
+            if self.ds:
+                mapping[310 if self.legacy else 314] = 'SWAP_SCREENS'
             start = 311 if self.legacy else 315
             if code == start:
                 self.used = True
@@ -207,11 +229,16 @@ def daemon():
     readers = {}
     session = None
     refresh = 0
+    ds_endpoint = None
+    modifier = False
     try:
         while True:
             now = time.monotonic()
             if now >= refresh:
                 current, full_hotkeys = retroarch_session()
+                ds_pid, ds_endpoint = superdrastic_session() if not current else (None, None)
+                if ds_pid:
+                    current, full_hotkeys = 'ds:' + ds_pid, True
                 wanted = {}
                 if current:
                     for node, (key, name) in external_devices().items():
@@ -232,9 +259,12 @@ def daemon():
                     if node not in readers:
                         try:
                             fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
-                            readers[node] = (fd, mapping, Hotkeys(*mapping, thresholds=trigger_thresholds(fd)))
+                            readers[node] = (fd, mapping, Hotkeys(*mapping, thresholds=trigger_thresholds(fd), ds=bool(ds_endpoint)))
                         except OSError:
                             continue
+                if ds_endpoint:
+                    modifier = any(item[2].armed for item in readers.values())
+                    send_superdrastic(ds_endpoint, 'MODIFIER ' + str(int(modifier)))
                 session = current
                 refresh = now + 2
             if not readers:
@@ -247,7 +277,14 @@ def daemon():
                 try:
                     for event in read_events(fd):
                         action = readers[node][2].event(*event)
-                        if action:
+                        if ds_endpoint:
+                            armed = any(item[2].armed for item in readers.values())
+                            if armed != modifier:
+                                modifier = armed
+                                send_superdrastic(ds_endpoint, 'MODIFIER ' + str(int(modifier)))
+                            if action:
+                                send_superdrastic(ds_endpoint, action)
+                        elif action:
                             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as command:
                                 command.sendto((action + '\n').encode(), ('127.0.0.1', 55355))
                 except OSError:

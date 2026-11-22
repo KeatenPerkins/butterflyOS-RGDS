@@ -4,15 +4,50 @@ import datetime
 import hashlib
 import json
 import os
+import shutil
+import tempfile
 from pathlib import Path
 import subprocess
 import sys
 from stage_theme import stage
+from check_optional_tools import check as check_optional_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "source/rocknix"
 BASE = "4fc79d7c6fec6629f1d49a844aaba63f57a7c797"
 IMAGE = "5d0f5f3cb6026c55919e2906e0dedde4410d8b30ac041ee0e12e5a2a2a571ca6"
+
+
+
+def validate_patch_stack(patches):
+    paths = set()
+    for patch in patches:
+        for line in patch.read_text().splitlines():
+            if line.startswith(('+++ b/', '--- a/')):
+                relative = Path(line[6:].split('\t')[0])
+                if relative.is_absolute() or '..' in relative.parts:
+                    raise SystemExit('Invalid patch path')
+                paths.add(relative)
+    with tempfile.TemporaryDirectory(prefix='rgds-patch-check-') as directory:
+        directory = Path(directory)
+        for relative in paths:
+            source = SOURCE / relative
+            if source.is_file():
+                target = directory / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+        for patch in reversed(patches):
+            subprocess.run(['patch', '--batch', '-R', '-p1', '-d', str(directory),
+                            '-i', str(patch)], check=True, stdout=subprocess.DEVNULL)
+        for relative in paths:
+            original = subprocess.run(['git', 'show', 'HEAD:' + str(relative)],
+                                      cwd=SOURCE, capture_output=True)
+            target = directory / relative
+            if original.returncode == 0:
+                if not target.is_file() or target.read_bytes() != original.stdout:
+                    raise SystemExit('Unrecorded source edits: ' + str(relative))
+            elif target.exists():
+                raise SystemExit('Unrecorded source file: ' + str(relative))
 
 
 def main():
@@ -21,8 +56,7 @@ def main():
         raise SystemExit("Unexpected ROCKNIX source revision")
     subprocess.run(["git", "diff", "--check"], cwd=SOURCE, check=True)
     patches = sorted((ROOT / "patches").glob("*.patch"))
-    for patch in patches:
-        subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=SOURCE, check=True)
+    validate_patch_stack(patches)
     stage()
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     output = ROOT.parent / "builds" / stamp
@@ -46,6 +80,9 @@ def main():
     try:
         with (output / "build.log").open("w") as log:
             result = subprocess.run(command, cwd=SOURCE, env=env, stdout=log, stderr=subprocess.STDOUT)
+        if result.returncode == 0:
+            check_optional_tools(SOURCE / "build.ROCKNIX-RK3566.aarch64/image/system")
+            state["optional_tools_check"] = "passed"
         state.update(status="built" if result.returncode == 0 else "failed", exit_code=result.returncode)
     except BaseException as error:
         state.update(status="interrupted", error=str(error))

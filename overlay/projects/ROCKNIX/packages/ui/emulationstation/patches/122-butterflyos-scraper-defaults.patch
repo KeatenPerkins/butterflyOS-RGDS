@@ -1,0 +1,55 @@
+--- a/es-app/CMakeLists.txt
++++ b/es-app/CMakeLists.txt
+@@ -114,6 +114,7 @@
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/ArcadeDBJSONScraper.h
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/HfsDBScraper.h
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/IGDBScraper.h
++    ${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/LibretroThumbnailScraper.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/ScreenScraper.h    
+ 
+     # Views
+@@ -221,6 +222,7 @@
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/ArcadeDBJSONScraper.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/HfsDBScraper.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/IGDBScraper.cpp
++    ${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/LibretroThumbnailScraper.cpp
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/scrapers/ScreenScraper.cpp	
+ 
+     # Views
+--- a/es-app/src/scrapers/Scraper.cpp
++++ b/es-app/src/scrapers/Scraper.cpp
+@@ -4,6 +4,7 @@
+ #include "ArcadeDBJSONScraper.h"
+ #include "GamesDBJSONScraper.h"
+ #include "ScreenScraper.h"
++#include "LibretroThumbnailScraper.h"
+ #include "Log.h"
+ #include "Settings.h"
+ #include "SystemData.h"
+@@ -22,6 +23,7 @@
+ 
+ std::vector<std::pair<std::string, Scraper*>> Scraper::scrapers
+ {
++	{ "RetroArch Thumbnails", new LibretroThumbnailScraper() },
+ #ifdef SCREENSCRAPER_DEV_LOGIN
+ 	{ "ScreenScraper", new ScreenScraperScraper() },
+ #endif
+--- a/es-core/src/Settings.cpp
++++ b/es-core/src/Settings.cpp
+@@ -251,11 +251,11 @@
+ 	mStringMap["ScreenSaverBehavior"] = "black";
+ 	mStringMap["GamelistViewStyle"] = "automatic";
+ 
+-	mStringMap["Scraper"] = "ScreenScraper";
+-	mStringMap["ScrapperImageSrc"] = "ss";
+-	mStringMap["ScrapperThumbSrc"] = "box-2D";
+-	mStringMap["ScrapperLogoSrc"] = "wheel";
+-	mBoolMap["ScrapeVideos"] = true;
++	mStringMap["Scraper"] = "RetroArch Thumbnails";
++	mStringMap["ScrapperImageSrc"] = "box-2D";
++	mStringMap["ScrapperThumbSrc"] = "";
++	mStringMap["ScrapperLogoSrc"] = "";
++	mBoolMap["ScrapeVideos"] = false;
+ 	mBoolMap["ScrapeShortTitle"] = false;
+ 
+ 	mBoolMap["ScreenSaverDateTime"] = false;

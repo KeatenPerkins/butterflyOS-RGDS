@@ -5,11 +5,12 @@ PKG_SHA256="ce83a9b2f6b563055e9dc969d027abbc2bed8cb8d7324b61374b4b5f2448d3ac"
 PKG_LICENSE="MIT"
 PKG_SITE="https://github.com/JorreFog/SuperDrastic"
 PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
-PKG_DEPENDS_TARGET="toolchain libdrm drastic-sa Python3:host"
+PKG_DEPENDS_TARGET="toolchain libdrm SDL2 drastic-sa Python3:host"
 PKG_LONGDESC="Optional dual-screen menu and display backend for Linux DraStic"
 PKG_TOOLCHAIN="manual"
 
 make_target() {
+  cp ${PKG_DIR}/sources/butterfly-controls.c src/
   local flags="${CFLAGS}"
   flags="${flags//-D_LARGEFILE_SOURCE/}"
   flags="${flags//-D_LARGEFILE64_SOURCE/}"
@@ -20,7 +21,7 @@ make_target() {
     -DDSFLIP_VERSION=\"$(cat VERSION)\" -DRC_DISABLE_LUA -DRC_CLIENT_SUPPORTS_HASH \
     -I${SYSROOT_PREFIX}/usr/include/libdrm -I${rc}/include -I${rc}/src -Isrc/third_party/stb \
     -o libsuperdrastic.so \
-    src/dsflip.c src/shader.c src/audio.c src/ra.c src/ui.c src/volume.c \
+    src/butterfly-controls.c src/dsflip.c src/shader.c src/audio.c src/ra.c src/ui.c src/volume.c \
     src/cpugov.c src/resume.c src/menu.c src/lang.c src/lid.c \
     ${rc}/src/rc_client.c ${rc}/src/rc_compat.c ${rc}/src/rc_util.c ${rc}/src/rc_version.c \
     ${rc}/src/rcheevos/*.c ${rc}/src/rapi/*.c ${rc}/src/rhash/*.c \

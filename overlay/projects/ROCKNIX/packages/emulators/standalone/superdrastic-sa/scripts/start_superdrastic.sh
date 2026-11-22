@@ -36,6 +36,21 @@ for bios in nds_bios_arm9.bin nds_bios_arm7.bin; do
     ln -sfn "/storage/roms/bios/${bios}" "${WORKDIR}/system/${bios}"
   fi
 done
+python3 - "${WORKDIR}/config/drastic.cfg" <<'PYCFG'
+from pathlib import Path
+import re
+import sys
+path = Path(sys.argv[1])
+text = path.read_text()
+for control, button in (('FAST_FORWARD', 12), ('SAVE_STATE', 7), ('LOAD_STATE', 6), ('MENU', 10)):
+    for group in ('a', 'b'):
+        key = f'controls_{group}[CONTROL_INDEX_{control}]'
+        line = key + ' = ' + str(1024 + button)
+        pattern = r'^' + re.escape(key) + r'\s*=.*$'
+        text = re.sub(pattern, lambda _: line, text, flags=re.M) if re.search(pattern, text, re.M) else text + '\n' + line + '\n'
+path.write_text(text)
+PYCFG
+export DSFLIP_BUTTERFLY_CONTROLS=1 DSFLIP_EXIT_COMBO=0
 export DSFLIP_DRASTIC_DIR="$WORKDIR"
 export DSFLIP_STATE="${APP_ROOT}/state"
 export DSFLIP_DATA="${APP_ROOT}/data" DSFLIP_LOGDIR="${APP_ROOT}/logs"

@@ -4,7 +4,7 @@
      tocon "Installing themes..."
      mkdir -p /storage/.config/emulationstation/themes  >/dev/null
      ln -s /usr/share/themes/es-theme-art-book-next /storage/.config/emulationstation/themes/system-theme  >/dev/null 2>&1
-+    for theme in "es-theme-butterflyos" "ButterflyOS White"; do
++    for theme in "es-theme-butterflyos" "ButterflyOS White" "ButterflyOS Clean"; do
 +      if [ -d "/usr/share/themes/${theme}" ]; then
 +        ln -s "/usr/share/themes/${theme}" "/storage/.config/emulationstation/themes/${theme}" >/dev/null 2>&1
 +      fi

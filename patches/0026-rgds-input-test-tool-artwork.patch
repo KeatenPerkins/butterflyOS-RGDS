@@ -1,0 +1,20 @@
+--- a/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
++++ b/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
+@@ -453,7 +453,7 @@
+         <releasedate>2024</releasedate>
+         <genre>tool</genre>
+         <players>1</players>
+-        <image>./images/test-gamepad.svg</image>
++        <image>./images/rgds.png</image>
+     </game>
+     <game>
+         <path>./Test Touchscreen.sh</path>
+@@ -465,7 +465,7 @@
+         <releasedate>2024</releasedate>
+         <genre>tool</genre>
+         <players>1</players>
+-        <image>./images/test-touchscreen.svg</image>
++        <image>./images/rgds.png</image>
+     </game>
+     <game>
+         <path>./GPcal.sh</path>

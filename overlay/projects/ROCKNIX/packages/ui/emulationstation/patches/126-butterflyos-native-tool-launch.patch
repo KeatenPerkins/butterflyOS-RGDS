@@ -1,0 +1,7 @@
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -549,1 +549,4 @@
+ 	std::string command = system->getLaunchCommand(emulator, core);
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && systemName == "tools" &&
++		command == "/usr/bin/foot %ROM%" && Utils::FileSystem::exists("/usr/bin/butterflyos-run-tool"))
++		command = "/usr/bin/butterflyos-run-tool %ROM%";

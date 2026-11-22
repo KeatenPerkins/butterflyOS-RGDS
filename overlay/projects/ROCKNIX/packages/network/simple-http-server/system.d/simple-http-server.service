@@ -1,0 +1,13 @@
+[Unit]
+Description=simple-http-server
+Wants=network-pre.target
+After=network-pre.target
+
+[Service]
+ExecStart=/usr/bin/butterflyos-web-server
+KillMode=control-group
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

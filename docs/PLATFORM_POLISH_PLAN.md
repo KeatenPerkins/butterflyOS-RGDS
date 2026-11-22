@@ -1,5 +1,8 @@
 # Platform polish and next-build plan
 
+Current parity/status audit: [Flip parity checklist](FLIP_PARITY_CHECKLIST.md) (2026-11-19). Older planning sections below retain historical context.
+
+
 Audit: 2026-11-16. This applies to the RG DS Plus repository only.
 
 ## Decisions and current status
@@ -49,50 +52,49 @@ screens, support links, splash, and password-setting UI. Keep upstream license
 and copyright attributions. The inherited OS_NAME/installer archive naming is
 still ROCKNIX internally; qualify updater/boot compatibility before changing it.
 
-## Stable and Testing updates
+## Stable and Development updates
 
-The current updater still POSTs to https://update.rocknix.org. It has not yet been
-converted for this device. Do not use that path to distribute ButterflyOS builds.
+RG DS Plus builds made with `tools/build_rgds.py` now stamp a device ID and
+a UTC build timestamp in SYSTEM. On a build with those markers, open
+**System Settings → Update Channel** and **Update ButterflyOS**. Stable is the
+default. Development is opt-in and uses either the pinned local test feed below
+or RG DS GitHub prereleases tagged `development-…`. Stable ignores prereleases
+and development tags. A private GitHub repository requires authentication, so
+the anonymous Stable feed is unavailable until a public release feed exists.
 
-Proposed menu: System Settings > Update ButterflyOS > Update channel:
+For a private test, build and flash a baseline with the updater, then build a
+newer candidate. Prepare its OTA files from the complete build archive:
 
-- Stable (default): only published, non-prerelease RG DS Plus builds.
-- Testing (opt in): newer candidate prereleases, plus stable builds so a tester
-  can continue after a candidate is promoted.
+```sh
+python3 tools/butterflyos-update-package.py   --build-tar source/rocknix/target/ButterflyOS-RGDS-Plus-bringup-<stamp>.tar   --tag development-<stamp> --output /path/to/feed/candidate
+sha256sum /path/to/feed/candidate/butterflyos-update.json
+```
 
-Use the RGDS repository only: KeatenPerkins/butterflyOS-RGDS. Never use the Flip's
-release feed even though both builds are aarch64 and share an RK3566 build family.
-Check the installed device marker and the actual DT model, the manifest's device
-and architecture, archive identity, size and SHA-256 before staging anything.
-Reuse the Flip updater's validated staging/locking/archive checks where applicable,
-but audit the RGDS boot installer and package layout separately.
+Serve only the candidate feed directory from the workstation on the LAN, for
+example with `python3 -m http.server --bind <workstation-LAN-IP> 8000 --directory /path/to/feed`.
+Via trusted SSH, place the following in
+`/storage/.config/butterflyos/update-development.json` on the test device:
 
-Each image needs a unique monotonically ordered build identifier, including
-multiple candidates built the same day. Display release version and build ID.
-An eight-digit date alone is insufficient for candidate retesting. Explicit
-reinstall/downgrade should be separate from normal update checks.
+```json
+{
+  "manifest": "http://192.168.1.21:8000/candidate/butterflyos-update.json",
+  "sha256": "<SHA-256 of the exact manifest bytes>"
+}
+```
 
-Workflow:
+Replace the example address with the workstation's private IPv4 address and
+refresh the pinned hash for each candidate through SSH. The device checks the
+pin before trusting the manifest and checks the archive's SHA-256 before staging.
+Keep charger power connected and battery at or above 50%. After verification,
+choose **Restart to Apply Update**. The boot installer shows phases for writing,
+flushing, readback verification, boot-file updates, and finalization.
 
-1. Build the candidate once and generate matching metadata/checksums.
-2. Publish it as a prerelease for opt-in Testing, without changing Stable.
-3. Test downloading, checksum verification, reboot installation, settings/saves,
-   both displays and recovery on the local test device.
-4. Promote that same tested artifact to Stable; do not rebuild during promotion.
-5. Verify a Stable device sees the promoted build and Testing remains opt in.
-
-GitHub CLI confirmed the repository is PRIVATE on 2026-11-16; the GitHub app
-connector cannot access it. Anonymous devices cannot fetch private release assets.
-Use a controlled LAN staging feed during private development, or decide on a
-public release-asset endpoint before enabling internet updates. Do not embed a
-personal GitHub token in the image. A public prerelease is opt-in, not secret.
-No repository visibility or publication changes are authorized by this plan.
-
-Tests for implementation: channel isolation, wrong-device rejection, corrupt or
-interrupted download, out-of-space staging, same-day build ordering, promotion
-without re-download where practical, update progress, and post-reboot identity.
-A download reaching 100% must move to explicit verification/install preparation
-status instead of leaving a silent 100% screen.
+Run `python3 tests/rgds-ota-test.py` for the local package and staging smoke
+tests. On the physical test card, verify that Development sees the candidate,
+Stable ignores the LAN feed, and the reboot preserves saves, settings and
+downloaded tools. Verify the new build timestamp and that the staged archive
+is removed after success. RG DS uses the inherited in-place SD installer, so
+keep a known-good image available for recovery during initial testing.
 
 ## Media playback
 
@@ -133,9 +135,9 @@ should be ported independently from its device-specific controller logic.
 
 1. Qualify the SSH banner/hostname and finish visible branding.
 2. Test and document existing M shortcuts without changing them.
-3. Implement Stable/Testing selection, RGDS identity and update validation.
+3. Qualify the RG DS Stable and Development updater on the test card.
 4. Add media samples, test the existing backend, then change settings from data.
-5. Build one integrated local image and qualify OTA through Testing before Stable.
+5. Build one integrated local image and qualify OTA through Development before Stable.
 
 ## Bundled PICO-8 launcher
 
@@ -195,3 +197,51 @@ Our Sway-based stack should reuse the command-channel concept, but needs its own
 lower-screen UI/input ownership and launcher lifecycle. Do not transplant the
 DRM lease path into Sway without a separate design/test. Keep physical gamepad
 input assigned to the emulator and touch assigned to the control panel.
+
+## Optional Tools downloads
+
+Keep the existing Tools page as the installed-app grid. Baseline tools remain
+available there immediately. Add a separate tab for optional downloadable tools;
+once installed, those tools appear in the normal Tools section. Do not replace
+Tools with an app store or require online access to use baseline tools.
+
+The friendly Files app is the current priority. Its first live version replaces
+the terminal interface behind Tools → File Manager on the RG DS Plus, with
+browsing/touch controls below and details/progress above. See FILES.md.
+
+### Independently versioned Pokémon apps
+
+Blink, Bdex and Bslap will be installed/updated through the optional Tools download
+tab on both devices, with hardware-specific builds and explicit shared protocol/
+backend compatibility. Keep local binary integrity checks separate from peer
+compatibility. Structure the RG DS port as dedicated packages now; the catalog UI
+can follow. See POKEMON_APP_PACKAGING.md.
+
+## Performance follow-up after OTA baseline reflash
+
+The November 22 sample used the November 21 RG DS Plus image. The flash image
+was about 1.3 GiB compressed, with 4,318 MiB in the unpacked /usr tree. The
+largest size candidates were RetroArch cores (1,211 MiB, including 358 MiB for
+current MAME and 172 MiB for MAME 2010/2015), Wine libraries (525 MiB), ScummVM
+standalone and Libretro (238 and 131 MiB), Libretro databases and shaders
+(about 400 MiB combined), and themes (131 MiB before deduplication).
+
+The live menu had about 490 MiB available RAM and about 80% aggregate CPU idle
+in two short samples. Shares of one core were 21–22% for EmulationStation,
+7–8% for InputPlumber, 7% for Sway, and about 6% for PipeWire and its PulseAudio
+server combined. EmulationStation and Sway resident memory was about 180 and
+50 MiB respectively. This was a menu sample with no emulator running.
+
+After the reflash, time both the first boot and a normal reboot to the first
+usable menu. On the sampled boot, userconfig took 20.5 s and autostart 9.7 s
+on the critical path. Separate first-boot configuration copying, library cache
+setup and locale setup, and trace inherited hooks for missing Weston files and
+32-bit graphics libraries. For menu CPU, compare static screens with audio and
+video previews controlled. Verify both displays, touch, transitions, and audio
+before keeping redraw or service changes.
+
+For image size, audit Wine and Box64 against PortMaster dependencies, keep
+standalone ScummVM while assessing the duplicate core, then audit arcade
+ROM-set compatibility, databases and shaders. Measure the compressed image and
+OTA package for each candidate. Keep this work separate from the initial OTA
+qualification build.

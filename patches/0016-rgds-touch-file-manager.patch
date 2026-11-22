@@ -1,0 +1,31 @@
+--- a/projects/ROCKNIX/packages/misc/modules/sources/commander.sh
++++ b/projects/ROCKNIX/packages/misc/modules/sources/commander.sh
+@@ -4,6 +4,9 @@
+ # Copyright (C) 2025 ROCKNIX (https://github.com/ROCKNIX)
+ 
+ . /etc/profile
++if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" = true ] && [ -x /usr/bin/butterflyos-files ]; then
++  exec /usr/bin/butterflyos-files
++fi
+ set_kill set "commander"
+ 
+ sway_fullscreen "commander" &
+--- a/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
++++ b/projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml
+@@ -3,14 +3,14 @@
+     <game>
+         <path>./commander.sh</path>
+         <name>File Manager</name>
+-        <desc>Enables you to browse the ROCKNIX filesystem and manage files directly on your device. You can also use this tool to copy files from external drives to your ROCKNIX filesystem.</desc>
++        <desc>Browse your SD cards with touch or controller controls. Copy, move, rename and restore files from Trash.</desc>
+         <developer>Tardigrade and ROCKNIX</developer>
+         <publisher>ROCKNIX</publisher>
+         <rating>5.0</rating>
+         <releasedate>2022</releasedate>
+         <genre>Tool</genre>
+         <players>1</players>
+-        <image>./images/file-manager.svg</image>
++        <image>./images/files.png</image>
+     </game>
+     <game>
+         <path>./Start M8C.sh</path>

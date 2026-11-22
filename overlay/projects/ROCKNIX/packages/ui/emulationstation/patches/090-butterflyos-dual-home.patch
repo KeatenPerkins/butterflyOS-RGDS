@@ -57,7 +57,7 @@
 +		if (secondaryWindow == nullptr)
 +		{
 +			secondaryWindow = SDL_CreateWindow("ButterflyOS Bottom", SDL_WINDOWPOS_UNDEFINED,
-+				SDL_WINDOWPOS_UNDEFINED, screenWidth, screenHeight, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
++				SDL_WINDOWPOS_UNDEFINED, screenWidth, screenHeight, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS);
 +			if (secondaryWindow == nullptr)
 +			{
 +				LOG(LogError) << "Bottom window: " << SDL_GetError();

@@ -17,3 +17,7 @@
 .env.*
 __pycache__/
 *.pyc
+
+/.config/screenscraper.json
+
+/.config/btools-signing/

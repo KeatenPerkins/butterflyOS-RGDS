@@ -27,3 +27,10 @@ bordered control hints, Save State Manager and a tested live touchscreen handoff
 The next test image enables this UI by default, including first-boot theme links.
 See [local image validation](docs/LOCAL_TEST_BUILD.md) and the
 [platform plan](docs/PLATFORM_POLISH_PLAN.md). This remains a development port.
+
+The [downloadable Btools design and local testing status](docs/POKEMON_APP_PACKAGING.md)
+cover independent app updates and future-device compatibility.
+
+Optional application downloads and their source are published separately in
+[ButterflyOS-Tools](https://github.com/KeatenPerkins/ButterflyOS-Tools).
+This does not publish an RG DS OS image.

@@ -1,0 +1,122 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -1806,7 +1806,8 @@
+ 		});
+ 	}
+ 
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADE))
++	if (!Utils::FileSystem::exists("/usr/share/butterflyos/update-device") &&
++		ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADE))
+ 	{
+ 		updateGui->addGroup(_("SOFTWARE UPDATES"));
+ 
+@@ -2055,6 +2056,30 @@
+ 
+ 	// System informations
+ 	s->addEntry(_("INFORMATION"), true, [this] { openSystemInformations(); });
++
++	if (Utils::FileSystem::exists("/usr/share/butterflyos/update-device") &&
++        ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADE))
++    {
++        auto channel = std::make_shared<OptionListComponent<std::string>>(window, _("UPDATE CHANNEL"), false);
++        const bool development = SystemConf::getInstance()->get("butterflyos.update.channel") == "development";
++        channel->add(_("STABLE"), "stable", !development);
++        channel->add(_("DEVELOPMENT"), "development", development);
++        s->addWithDescription(_("UPDATE CHANNEL"), _("Stable is recommended. Development receives test builds."), channel);
++        channel->setSelectedChangedCallback([](std::string selection) {
++            SystemConf::getInstance()->set("butterflyos.update.channel", selection);
++            SystemConf::getInstance()->saveSystemConf();
++        });
++
++        s->addEntry(GuiUpdate::state == GuiUpdateState::State::UPDATE_READY
++            ? _("RESTART TO APPLY UPDATE") : _("UPDATE BUTTERFLYOS"), true, [this] {
++            if (GuiUpdate::state == GuiUpdateState::State::UPDATE_READY)
++                Utils::Platform::quitES(Utils::Platform::QuitMode::REBOOT);
++            else if (GuiUpdate::state == GuiUpdateState::State::UPDATER_RUNNING)
++                mWindow->pushGui(new GuiMsgBox(mWindow, _("UPDATER IS ALREADY RUNNING")));
++            else
++                mWindow->pushGui(new GuiUpdate(mWindow));
++        });
++    }
+ 
+ 	// language choice
+ 	auto language_choice = std::make_shared<OptionListComponent<std::string> >(window, _("LANGUAGE"), false);
+--- a/es-app/src/ApiSystem.cpp
++++ b/es-app/src/ApiSystem.cpp
+@@ -462,7 +462,8 @@
+ 	}
+ 
+ 	int res = WEXITSTATUS(pclose(pipe));
+-	bool ForceUpdateEnabled = SystemConf::getInstance()->getBool("updates.force");
++	bool ForceUpdateEnabled = !Utils::FileSystem::exists("/usr/share/butterflyos/update-device") &&
++		SystemConf::getInstance()->getBool("updates.force");
+ 	if (res == 0 || ForceUpdateEnabled == true)
+ 	{
+ 		LOG(LogInfo) << "Can update ";
+diff --git a/es-app/src/guis/GuiUpdate.cpp b/es-app/src/guis/GuiUpdate.cpp
+--- a/es-app/src/guis/GuiUpdate.cpp
++++ b/es-app/src/guis/GuiUpdate.cpp
+@@ -6,6 +6,7 @@
+ #include "Settings.h"
+ #include "ApiSystem.h"
+ #include "utils/Platform.h"
++#include "utils/FileSystemUtil.h"
+ #include "LocaleES.h"
+ 
+ GuiUpdateState::State GuiUpdate::state = GuiUpdateState::State::NO_UPDATE;
+@@ -33,4 +34,5 @@
+-	if (ApiSystem::getInstance()->ping())
++	if (Utils::FileSystem::exists("/usr/share/butterflyos/update-device") ||
++		ApiSystem::getInstance()->ping())
+ 	{
+ 		std::vector<std::string> msgtbl;
+ 		if (ApiSystem::getInstance()->canUpdate(msgtbl))
+@@ -44,7 +46,11 @@
+ 			onUpdateAvailable();
+ 		}
+ 		else
++		{
++			if (Utils::FileSystem::exists("/usr/share/butterflyos/update-device") && !msgtbl.empty())
++				mUpdateVersion = msgtbl.front();
+ 			onNoUpdateAvailable();
++		}
+ 	}
+ 	else
+ 		onPingError();
+@@ -124,5 +135,6 @@
+ 			mState = 0;
+-			window->pushGui(new GuiMsgBox(window, _("NO UPDATE AVAILABLE"), _("OK"), [this] 
++			window->pushGui(new GuiMsgBox(window,
++				mUpdateVersion.empty() ? _("NO UPDATE AVAILABLE") : mUpdateVersion, _("OK"), [this]
+ 			{
+ 				mState = -1;
+ 			}));
+diff --git a/es-app/src/guis/GuiUpdate.cpp b/es-app/src/guis/GuiUpdate.cpp
+--- a/es-app/src/guis/GuiUpdate.cpp
++++ b/es-app/src/guis/GuiUpdate.cpp
+@@ -168,7 +168,9 @@ ThreadedUpdater::ThreadedUpdater(Window* window, const std::string source) : mWindow(window) {
+ 
+   mWndNotification = mWindow->createAsyncNotificationComponent();
+ 
+-  auto label = Utils::String::format(_("UPDATING %s").c_str(), ApiSystem::getInstance()->getApplicationName().c_str());
++  const auto applicationName = Utils::FileSystem::exists("/usr/share/butterflyos/update-device")
++    ? std::string("ButterflyOS") : ApiSystem::getInstance()->getApplicationName();
++  auto label = Utils::String::format(_("UPDATING %s").c_str(), applicationName.c_str());
+   mWndNotification->updateTitle(_U("\uF019 ") + label);
+ 
+   if(source == "LOCAL") {
+diff --git a/es-app/src/guis/GuiUpdate.cpp b/es-app/src/guis/GuiUpdate.cpp
+--- a/es-app/src/guis/GuiUpdate.cpp
++++ b/es-app/src/guis/GuiUpdate.cpp
+@@ -95,7 +95,10 @@ void GuiUpdate::update(int deltaTime)
+ 			if (!mUpdateVersion.empty()) 
+ 			{
+ 				std::string versionExtra = ApiSystem::getInstance()->getVersion(true);
+-				if (versionExtra == "official" || versionExtra == "nightly")
++				// ROCKNIX's build category is not a modification check. ButterflyOS
++				// community builds use their own device-specific, verified updater.
++				const bool butterflyOS = Utils::FileSystem::exists("/usr/share/butterflyos/update-device");
++				if (butterflyOS || versionExtra == "official" || versionExtra == "nightly")
+ 					message = Utils::String::format(_("YOU ARE CURRENTLY USING VERSION %s\nDO YOU WANT TO UPDATE TO VERSION %s?").c_str(), ApiSystem::getInstance()->getVersion().c_str(), mUpdateVersion.c_str());
+ 				else
+ 					message = Utils::String::format(_("UNOFFICIAL SYSTEM MODIFICATIONS DETECTED.\nUPGRADING COULD BREAK YOUR SYSTEM.\nDO YOU WANT TO UPDATE TO VERSION %s?").c_str(), mUpdateVersion.c_str());

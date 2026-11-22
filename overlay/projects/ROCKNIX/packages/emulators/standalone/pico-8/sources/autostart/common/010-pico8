@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
+
+. /etc/os-release
+
+PICO_DIR="${BUTTERFLYOS_PICO8_DIR:-/storage/roms/pico-8}"
+if [ "${QUIRK_DEVICE}" = "Anbernic RG DS Plus" ]; then
+  placeholder="${PICO_DIR}/Splore.png"
+  if [ -f "${placeholder}" ] && [ ! -s "${placeholder}" ] && [ ! -L "${placeholder}" ]; then
+    rm -f "${placeholder}"
+  fi
+  exit
+fi
+
+if [ -d "${PICO_DIR}" ] && [ ! -f "${PICO_DIR}/.disable_splore" ]
+then
+  touch "${PICO_DIR}/Splore.png"
+fi

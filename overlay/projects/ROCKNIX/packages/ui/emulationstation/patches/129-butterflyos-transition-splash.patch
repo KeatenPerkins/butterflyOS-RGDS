@@ -1,0 +1,29 @@
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -951,7 +951,11 @@
+   std::string alternateSplashScreen = Settings::getInstance()->getString("AlternateSplashScreen");
+   if(alternateSplashScreen != "" && Utils::FileSystem::exists(alternateSplashScreen))
+     return alternateSplashScreen;
++#ifdef ROCKNIX
++  return "/usr/config/emulationstation/resources/butterflyos-splash.png";
++#else
+   return DEFAULT_SPLASH_IMAGE;
++#endif
+ }
+ 
+ void Window::setCustomSplashScreen(std::string imagePath, std::string customText, IBindable* bindable)
+--- a/es-core/src/Splash.cpp
++++ b/es-core/src/Splash.cpp
+@@ -48,7 +48,12 @@
+ 	std::string imagePath = image;
+ 
+ 	auto backGroundImageTheme = theme->getElement("splash", "background", "image");
++#ifdef ROCKNIX
++	// Keep the bundled splash for full-screen transitions, including library reload.
++	if (!fullScreenBackGround && backGroundImageTheme && backGroundImageTheme->has("path"))
++#else
+ 	if (backGroundImageTheme && backGroundImageTheme->has("path"))
++#endif
+ 	{
+ 		std::string tmp = backGroundImageTheme->get<std::string>("path");
+ 		if (ResourceManager::getInstance()->fileExists(backGroundImageTheme->get<std::string>("path")) || tmp.find("{game:") != std::string::npos || tmp.find("{system:") != std::string::npos || tmp.find("{binding:") != std::string::npos)
