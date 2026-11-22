@@ -1,0 +1,259 @@
+--- a/es-app/src/guis/GuiBtools.h
++++ b/es-app/src/guis/GuiBtools.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include <future>
++#include <set>
+ #include <thread>
+ #include "guis/GuiSettings.h"
+ #include "guis/GuiMenu.h"
+@@ -19,7 +20,7 @@
+ public:
+     BtoolCard(Window* window, const std::string& name, const std::string& description,
+               const std::string& status, const std::string& icon) : GuiComponent(window),
+-        mIcon(window, true), mName(window), mDescription(window), mStatus(window)
++        mIcon(window), mName(window), mDescription(window), mStatus(window)
+     {
+         auto theme = ThemeData::getMenuTheme();
+         float scale = Renderer::getScreenHeight() / 768.0f;
+@@ -61,7 +62,8 @@
+         mName.setColor(color);
+         mDescription.setColor((color & 0xffffff00) | 0xd8);
+         const bool installed = mStatus.getText().compare(0, 9, "Installed") == 0;
+-        mStatus.setColor(installed ? 0x35b565ff : (color & 0xffffff00) | 0xb8);
++        const bool update = mStatus.getText().compare(0, 16, "Update available") == 0;
++        mStatus.setColor(update ? 0xe65353ff : installed ? 0x35b565ff : (color & 0xffffff00) | 0xb8);
+     }
+ private:
+     ImageComponent mIcon;
+@@ -82,7 +84,11 @@
+             if (*changed) windowPtr->postToUiThread([windowPtr] { GuiMenu::updateGameLists(windowPtr, false); });
+         });
+         addButton("REFRESH", "refresh tools", [this] { if (!mLookup.valid()) loadCatalog(true); });
+-        addEntry("LOADING TOOLS…");
++        const rapidjson::Value empty(rapidjson::kObjectType);
++        for (const auto& tool : knownTools)
++            card(empty, tool.id, tool.name, "Checking local status…", [this] {
++                mWindow->pushGui(new GuiMsgBox(mWindow, "Checking which tools are installed."));
++            });
+         updateSize();
+         loadCatalog(false);
+     }
+@@ -94,7 +100,8 @@
+             return;
+         auto selected = mPendingSelection.empty() ? mMenu.getList()->getSelectedUserData() : mPendingSelection;
+         mPendingSelection.clear();
+-        populate(mLookup.get(), selected);
++        const auto result = mLookup.get();
++        populate(result.list, selected, result.error);
+         if (mRefreshOnOpen)
+         {
+             mRefreshOnOpen = false;
+@@ -108,14 +115,28 @@
+     }
+ private:
+     using CommandResult = std::pair<std::string, int>;
+-    std::future<CommandResult> mLookup;
++    struct KnownTool { const char* id; const char* name; };
++    inline static constexpr KnownTool knownTools[] = {{"blink", "Blink"}, {"bdex", "Bdex"}, {"bslap", "Bslap"}};
++    struct LookupResult { CommandResult list; std::string error; };
++    std::future<LookupResult> mLookup;
+     std::string mPendingSelection;
+     bool mRefreshOnOpen = true;
+     void loadCatalog(bool refresh)
+     {
+-        std::packaged_task<CommandResult()> lookup([refresh] {
+-            if (refresh) command("refresh");
+-            return command("list");
++        std::packaged_task<LookupResult()> lookup([refresh] {
++            std::string error;
++            if (refresh)
++            {
++                const auto result = command("refresh --metadata-only");
++                if (result.second != 0)
++                {
++                    rapidjson::Document data;
++                    data.Parse(result.first.c_str());
++                    error = text(data, "error");
++                    if (error.empty()) error = "Could not check for updates. Check Wi-Fi and try Refresh.";
++                }
++            }
++            return LookupResult{command("list"), error};
+         });
+         mLookup = lookup.get_future();
+         std::thread(std::move(lookup)).detach();
+@@ -148,6 +169,11 @@
+     void operation(const std::string& action, const std::string& id = "")
+     {
+         auto window = mWindow;
++        if (mLookup.valid() && mLookup.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
++        {
++            window->pushGui(new GuiMsgBox(window, "Checking for tool updates. Try again in a moment."));
++            return;
++        }
+         window->pushGui(new GuiLoading<std::pair<std::string, int>>(window,
+             action == "refresh" ? "REFRESHING TOOLS..." : "UPDATING TOOL...",
+             [action, id](IGuiLoadingHandler* gui) { return command(action, id, gui); },
+@@ -204,6 +230,8 @@
+     }
+     static std::string iconPath(const rapidjson::Value& app, const std::string& id)
+     {
++        const auto preview = "/usr/share/butterflyos/apps/icons/" + id + ".png";
++        if (access(preview.c_str(), R_OK) == 0) return preview;
+         auto icon = text(app, "icon_path");
+         if (!icon.empty() && access(icon.c_str(), R_OK) == 0) return icon;
+         std::string installedIcon = "/storage/.config/modules/images/btools-" + id + ".png";
+@@ -228,74 +256,91 @@
+         mMenu.addRow(row, id == mSelectedTool, false, id);
+     }
+     std::string mSelectedTool;
+-    void populate(const CommandResult& result, const std::string& selected)
++    void populate(const CommandResult& result, const std::string& selected, const std::string& refreshError)
+     {
+         mSelectedTool = selected;
+         clear();
+         rapidjson::Document data;
+         data.Parse(result.first.c_str());
+-        if (result.second || !data.IsObject() || !data.HasMember("installed") || !data["installed"].IsObject() ||
+-            !data.HasMember("apps") || !data["apps"].IsArray() ||
+-            !data.HasMember("bundled") || !data["bundled"].IsObject())
+-        {
+-            addEntry("APP MANAGER UNAVAILABLE", true, [this] {
+-                mWindow->pushGui(new GuiMsgBox(mWindow, "The app manager is not installed or configured on this OS."));
+-            });
+-            updateSize();
+-            return;
+-        }
+-        const auto& installed = data["installed"];
+-        const auto& bundled = data["bundled"];
+-        const auto& apps = data["apps"];
+-        auto inCatalog = [&apps](const std::string& id) {
+-            for (const auto& app : apps.GetArray())
+-                if (text(app, "id") == id) return true;
+-            return false;
++        const rapidjson::Value empty(rapidjson::kObjectType);
++        const auto& installed = data.IsObject() && data.HasMember("installed") && data["installed"].IsObject()
++            ? data["installed"] : empty;
++        const auto& bundled = data.IsObject() && data.HasMember("bundled") && data["bundled"].IsObject()
++            ? data["bundled"] : empty;
++        const auto error = refreshError.empty() ? text(data, "error") : refreshError;
++        const bool hasCatalog = data.IsObject() && data.HasMember("apps") && data["apps"].IsArray();
++        std::set<std::string> shown;
++
++        auto render = [&](const std::string& id, const std::string& name, const rapidjson::Value& app) {
++            shown.insert(id);
++            const bool downloaded = installed.HasMember(id.c_str()) && installed[id.c_str()].IsObject();
++            const auto& state = downloaded ? installed[id.c_str()] : empty;
++            const bool exists = downloaded || bundled.HasMember(id.c_str());
++            const bool previous = state.HasMember("previous") && !state["previous"].IsNull();
++            const bool compatible = app.HasMember("compatible") && app["compatible"].IsBool() && app["compatible"].GetBool();
++            const bool canInstall = compatible &&
++                (!app.HasMember("can_install") || (app["can_install"].IsBool() && app["can_install"].GetBool()));
++            const bool updateAvailable = app.HasMember("update_available") &&
++                app["update_available"].IsBool() && app["update_available"].GetBool();
++            const auto installedVersion = state.HasMember("current") ? text(state["current"], "version") : "";
++            const auto offeredVersion = text(app, "version");
++            const auto reason = text(app, "reason");
++            std::string status;
++            if (downloaded && compatible && updateAvailable)
++                status = "Update available  |  v" + installedVersion + " → v" + offeredVersion;
++            else if (exists)
++                status = installedVersion.empty() ? "Installed" : "Installed  |  v" + installedVersion;
++            else if (compatible)
++                status = "Available to install  |  v" + offeredVersion;
++            else if (!offeredVersion.empty())
++                status = "Not available for this device";
++            else if (result.second != 0)
++                status = "Local status unavailable";
++            else if (mRefreshOnOpen)
++                status = "Checking availability…";
++            else
++                status = "Not installed  |  Refresh to check";
++            card(app, id, name, status, [this, id, name, exists, previous, compatible, canInstall, reason] {
++                if (exists) manage(id, name, true, previous, canInstall);
++                else if (!compatible)
++                    mWindow->pushGui(new GuiMsgBox(mWindow, reason.empty() ? "Connect to Wi-Fi and refresh to check availability." : reason));
++                else mWindow->pushGui(new GuiMsgBox(mWindow, "Add " + name + "?",
++                    "ADD TOOL", [this, id] {
++                        mWindow->postToUiThread([this, id] { operation("install", id); });
++                    }, "CANCEL", nullptr));
++            });
+         };
+-        auto error = text(data, "error");
+-        if (!error.empty())
+-            addEntry("CATALOG INFORMATION", true, [this, error] { mWindow->pushGui(new GuiMsgBox(mWindow, error)); });
+-        for (const auto& app : data["apps"].GetArray())
+-        {
+-            auto id = text(app, "id"), name = text(app, "name");
+-            bool compatible = app.HasMember("compatible") && app["compatible"].IsBool() && app["compatible"].GetBool();
+-            bool downloaded = installed.HasMember(id.c_str());
+-            bool exists = downloaded || bundled.HasMember(id.c_str());
+-            bool previous = downloaded && installed[id.c_str()].HasMember("previous") && !installed[id.c_str()]["previous"].IsNull();
+-            auto reason = text(app, "reason");
+-            bool update = downloaded && installed[id.c_str()].HasMember("current") && text(installed[id.c_str()]["current"], "version") != text(app, "version");
+-            std::string status = update && compatible ? "Update available — select to update" : exists ? "Installed — select to manage" : compatible ? "Select to add this tool" : "Not available for this device";
+-            card(app, id, name, status + "  |  v" + text(app, "version"),
+-                [this, id, name, exists, previous, compatible, reason] {
+-                    if (exists) manage(id, name, true, previous, compatible);
+-                    else if (!compatible) mWindow->pushGui(new GuiMsgBox(mWindow, reason));
+-                    else mWindow->pushGui(new GuiMsgBox(mWindow, "Add " + name + "?",
+-                        "ADD TOOL", [this, id] {
+-                            mWindow->postToUiThread([this, id] { operation("install", id); });
+-                        }, "CANCEL", nullptr));
+-                });
+-        }
+-        for (auto it = installed.MemberBegin(); it != installed.MemberEnd(); ++it)
+-        {
+-            std::string id = it->name.GetString();
+-            if (inCatalog(id)) continue;
+-            bool previous = it->value.HasMember("previous") && !it->value["previous"].IsNull();
+-            auto version = it->value.HasMember("current") ? text(it->value["current"], "version") : "";
+-            rapidjson::Value empty(rapidjson::kObjectType);
+-            auto name = id;
+-            card(empty, id, name, "Installed v" + version + " — select to manage",
+-                 [this, id, name, previous] { manage(id, name, true, previous, false); });
+-        }
+-        if (data.HasMember("bundled") && data["bundled"].IsObject())
+-            for (auto it = data["bundled"].MemberBegin(); it != data["bundled"].MemberEnd(); ++it)
+-                if (!installed.HasMember(it->name.GetString()) && !inCatalog(it->name.GetString()))
+-                {
+-                    std::string id = it->name.GetString();
+-                    auto name = text(it->value, "name");
+-                    card(it->value, id, name.empty() ? id : name, "Included with ButterflyOS — select to manage", [this, id, name] {
+-                        manage(id, name.empty() ? id : name, true, false, false);
+-                    });
+-                }
++        for (const auto& tool : knownTools)
++        {
++            const rapidjson::Value* entry = &empty;
++            if (hasCatalog)
++                for (const auto& app : data["apps"].GetArray())
++                    if (text(app, "id") == tool.id)
++                    {
++                        entry = &app;
++                        break;
++                    }
++            render(tool.id, tool.name, *entry);
++        }
++        if (hasCatalog)
++            for (const auto& app : data["apps"].GetArray())
++            {
++                auto id = text(app, "id");
++                auto name = text(app, "name");
++                if (!id.empty() && !name.empty() && !shown.count(id)) render(id, name, app);
++            }
++        for (const auto* entries : {&installed, &bundled})
++            for (auto it = entries->MemberBegin(); it != entries->MemberEnd(); ++it)
++            {
++                auto id = std::string(it->name.GetString());
++                auto name = text(it->value, "name");
++                if (!shown.count(id)) render(id, name.empty() ? id : name, empty);
++            }
++        if (!error.empty() && (!mRefreshOnOpen || result.second != 0))
++            addEntry("CATALOG INFORMATION", true, [this, error] {
++                mWindow->pushGui(new GuiMsgBox(mWindow, error));
++            });
+         updateSize();
+     }
++
+ };

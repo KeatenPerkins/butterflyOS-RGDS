@@ -207,7 +207,7 @@ class Manager:
             require(isinstance(app.get('version'), str) and VERSION.fullmatch(app['version']), 'Invalid app version')
         return catalog
 
-    def refresh(self, url):
+    def refresh(self, url, metadata_only=False):
         with lock(self.root / 'operation.lock'), tempfile.TemporaryDirectory(dir=self.root) as temporary:
             raw, sig = Path(temporary) / 'catalog', Path(temporary) / 'signature'
             require(bool(url), 'Downloads are not published yet. Your installed tools remain available.')
@@ -216,7 +216,7 @@ class Manager:
             catalog = self.authenticate(raw.read_bytes(), sig.read_bytes())
             icons = self.directory('catalog-icons')
             icons.mkdir(exist_ok=True)
-            for app in catalog['apps']:
+            for app in ([] if metadata_only else catalog['apps']):
                 icon = app.get('icon')
                 if not icon:
                     continue
@@ -513,6 +513,7 @@ def main():
     parser.add_argument('app', nargs='?')
     parser.add_argument('--role')
     parser.add_argument('--progress', action='store_true')
+    parser.add_argument('--metadata-only', action='store_true')
     parser.add_argument('--config', default='/usr/share/butterflyos/apps/config.json')
     args = parser.parse_args()
     try:
@@ -524,7 +525,7 @@ def main():
                 for ident in set(manager.state()['apps']) | set(manager.profile.get('bundled', {})) | set(manager.state().get('removed', [])):
                     manager.sync(ident)
         elif args.action == 'refresh':
-            manager.refresh(config['catalog_url'])
+            manager.refresh(config['catalog_url'], metadata_only=args.metadata_only)
         elif args.action == 'install':
             manager.install(args.app)
         elif args.action in ('remove', 'rollback'):
@@ -532,7 +533,11 @@ def main():
         elif args.action == 'run':
             return manager.launch(args.app, args.role)
         if args.action == 'list':
-            result = dict(installed=manager.state()['apps'], bundled={ident: value for ident, value in manager.profile.get('bundled', {}).items() if ident not in manager.state().get('removed', [])}, apps=[], error='')
+            state = manager.state()
+            installed = state['apps']
+            bundled = {ident: value for ident, value in manager.profile.get('bundled', {}).items()
+                       if ident not in state.get('removed', [])}
+            result = dict(installed=installed, bundled=bundled, apps=[], error='')
             try:
                 for app in manager.catalog()['apps']:
                     app = dict(app)
@@ -545,6 +550,12 @@ def main():
                     try:
                         manager.variant(app)
                         app['compatible'] = True
+                        current = installed.get(app['id'], {}).get('current', {})
+                        if VERSION.fullmatch(current.get('version', '')):
+                            installed_version = tuple(map(int, current['version'].split('.')))
+                            offered_version = tuple(map(int, app['version'].split('.')))
+                            app['update_available'] = offered_version > installed_version
+                            app['can_install'] = offered_version >= installed_version
                     except AppError as error:
                         app.update(compatible=False, reason=str(error))
                     result['apps'].append(app)

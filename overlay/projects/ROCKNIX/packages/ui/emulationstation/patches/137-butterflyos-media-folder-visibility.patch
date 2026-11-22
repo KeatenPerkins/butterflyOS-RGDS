@@ -1,0 +1,118 @@
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -123,6 +123,23 @@
+ 			parseGamelist(this, fileMap);
+ 		}
+ 		
++		if (mMetadata.name == "mplayer" && mEnvData->mStartPath == "/storage/media")
++		{
++			for (const char* name : {"Music", "Videos"})
++			{
++				const auto path = Utils::FileSystem::combine(mEnvData->mStartPath, name);
++				if (fileMap.find(path) != fileMap.end())
++					continue;
++
++				if (!Utils::FileSystem::isDirectory(path) && !Utils::FileSystem::createDirectory(path))
++					continue;
++
++				auto folder = new FolderData(path, this);
++				mRootFolder->addChild(folder);
++				fileMap.emplace(path, folder);
++			}
++		}
++
+ 		if (Settings::RemoveMultiDiskContent() || Settings::BuildMultiDiskContentCache())
+ 			removeMultiDiskContent(fileMap);
+ 	}
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -1101,6 +1101,16 @@
+ 			butterflyAdvancedLauncher(Utils::FileSystem::getFileName((*it)->getPath()), (*it)->getMetadata(MetaDataId::Genre)))
+ 			continue;
+ 
++		if (mediaRoot && (*it)->getType() == FOLDER)
++		{
++			const auto folder = Utils::FileSystem::getFileName((*it)->getPath());
++			if (folder == "Music" || folder == "Videos")
++			{
++				ret.push_back(*it);
++				continue;
++			}
++		}
++
+ 		if (!showHiddenFiles && (*it)->getHidden())
+ 			continue;
+ 
+--- a/es-app/src/views/gamelist/GridGameListView.cpp
++++ b/es-app/src/views/gamelist/GridGameListView.cpp
+@@ -125,7 +125,7 @@
+ 	{
+ 		const auto folder = Utils::FileSystem::getFileName(file->getPath());
+ 		if (folder == "Music")
+-			return "/usr/share/themes/ButterflyOS White/assets/menu/media-card.png";
++			return "/usr/share/themes/es-theme-butterflyos/assets/menu/music-folder.png";
+ 		if (folder == "Videos")
+ 			return "/usr/share/themes/es-theme-butterflyos/assets/menu/video-folder.png";
+ 		if (folder == "Playlists")
+@@ -163,9 +163,11 @@
+ 	mGrid.clear(); 
+ 	mGrid.resetLastCursor();
+ 
+-	if (files.size() > 0)
+-	{
+-		bool showParentFolder = mRoot->getSystem()->getShowParentFolder();
++	const bool showParentFolder = mRoot->getSystem()->getShowParentFolder();
++	const bool emptyMediaFolder = mRoot->getSystem()->getName() == "mplayer" &&
++		showParentFolder && !mCursorStack.empty();
++	if (!files.empty() || emptyMediaFolder)
++	{
+ 
+ 		if (mCursorStack.size() && showParentFolder)
+ 		{
+--- a/es-app/src/views/gamelist/ISimpleGameListView.cpp
++++ b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+@@ -17,6 +17,7 @@
+ #include "ApiSystem.h"
+ #include "animations/LambdaAnimation.h"
+ #include "guis/GuiGameOptions.h"
++#include "guis/GuiMenu.h"
+ #include "utils/Platform.h"
+ #include "guis/GuiTextEditPopup.h"
+ #include "guis/GuiTextEditPopupKeyboard.h"
+@@ -372,20 +373,30 @@
+ 		const auto font = options.getEntryFont();
+ 		options.setEntryFont(Font::get(font->getSize() * 1.6f, font->getPath()));
+ 		options.setButtonSizeMultiplier(1.5f);
++		const auto openPlaylists = [window = mWindow](const std::string& argument) {
++			const auto list = [] {
++				std::set<std::string> playlists;
++				for (const auto& file : Utils::FileSystem::getDirectoryFiles("/storage/media/Playlists"))
++					if (!file.directory && Utils::FileSystem::getExtension(file.path) == ".m3u8")
++						playlists.insert(file.path);
++				return playlists;
++			};
++			const auto before = list();
++			Utils::Platform::runSystemCommand("/usr/bin/butterflyos-playlists" + argument, "", nullptr);
++			if (list() != before)
++				window->postToUiThread([window] { GuiMenu::updateGameLists(window, false); });
++		};
+ 		if (cursor != nullptr && cursor->getType() == GAME)
+ 		{
+ 			const auto path = cursor->getFullPath();
+ 			const auto extension = Utils::String::toLower(Utils::FileSystem::getExtension(path));
+ 			const std::string audio = " .aac .ac3 .dts .eac3 .flac .m4a .mka .mp3 .ogg .opus .wav .wma .wv ";
+ 			if (!extension.empty() && audio.find(" " + extension + " ") != std::string::npos)
+-				menu->addEntry(_("ADD TO PLAYLIST"), true, [path] {
+-					Utils::Platform::runSystemCommand("/usr/bin/butterflyos-playlists " +
+-						Utils::String::shellQuote(path), "", nullptr);
++				menu->addEntry(_("ADD TO PLAYLIST"), true, [openPlaylists, path] {
++					openPlaylists(" " + Utils::String::shellQuote(path));
+ 				});
+ 		}
+-		menu->addEntry(_("MUSIC PLAYLISTS"), true, [] {
+-			Utils::Platform::runSystemCommand("/usr/bin/butterflyos-playlists", "", nullptr);
+-		});
++		menu->addEntry(_("MUSIC PLAYLISTS"), true, [openPlaylists] { openPlaylists(""); });
+ 		mWindow->pushGui(menu);
+ 		return;
+ 	}

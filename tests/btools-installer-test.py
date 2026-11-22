@@ -59,11 +59,11 @@ class InstallerTests(unittest.TestCase):
         subprocess.run(['openssl','pkeyutl','-sign','-inkey',str(self.key),'-rawin','-in',str(data),'-out',str(sig)],check=True,capture_output=True)
         return sig.read_bytes()
 
-    def catalog(self, sequence=1, expiry=None):
+    def catalog(self, sequence=1, expiry=None, metadata_only=False):
         raw=json.dumps(dict(schema=1,sequence=sequence,created=int(time.time())-1,expires=expiry or int(time.time())+3600,apps=self.catalog_apps)).encode()
         self.artifacts['https://example.org/catalog.json']=raw
         self.artifacts['https://example.org/catalog.json.sig']=self.sign(raw)
-        self.manager.refresh('https://example.org/catalog.json')
+        self.manager.refresh('https://example.org/catalog.json', metadata_only=metadata_only)
         return raw
 
     def test_install_update_rollback_remove_preserves_collection(self):
@@ -104,6 +104,17 @@ class InstallerTests(unittest.TestCase):
         self.catalog_apps[0]['icon']['sha256']='0'*64
         with self.assertRaises(a.AppError):self.catalog(2)
         self.assertEqual(self.manager.state()['sequence'],1)
+
+    def test_metadata_refresh_checks_signature_without_fetching_icons(self):
+        self.package()
+        self.catalog_apps[0]['icon'] = dict(url='https://example.org/unavailable.png',
+                                           sha256='0' * 64, size=100)
+        raw = self.catalog(metadata_only=True)
+        self.assertEqual(self.manager.catalog()['apps'][0]['id'], 'bdex')
+        self.assertEqual({call.args[0] for call in self.manager.fetch.call_args_list},
+                         {'https://example.org/catalog.json', 'https://example.org/catalog.json.sig'})
+        with self.assertRaises(a.AppError):
+            self.manager.authenticate(raw + b' ', self.sign(raw))
 
     def test_expired_catalog_is_refused(self):
         self.package()

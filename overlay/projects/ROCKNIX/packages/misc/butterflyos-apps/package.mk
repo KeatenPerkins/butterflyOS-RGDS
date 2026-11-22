@@ -10,6 +10,11 @@ makeinstall_target() {
   install -Dm755 ${PKG_DIR}/sources/btools.py ${INSTALL}/usr/bin/btools
   mkdir -p ${INSTALL}/usr/share/butterflyos/apps ${INSTALL}/usr/config/modules
   install -m 0644 ${PKG_DIR}/config/* ${INSTALL}/usr/share/butterflyos/apps/
+  local artwork="${PKG_DIR}/../butterflyos-pokemon/sources/images"
+  local icons="${INSTALL}/usr/share/butterflyos/apps/icons"
+  install -Dm644 "${artwork}/butterfly-link.png" "${icons}/blink.png"
+  install -Dm644 "${artwork}/bdex.png" "${icons}/bdex.png"
+  install -Dm644 "${artwork}/bslap.png" "${icons}/bslap.png"
   mkdir -p ${INSTALL}/usr/lib/systemd/system
   install -m 0644 ${PKG_DIR}/system.d/* ${INSTALL}/usr/lib/systemd/system/
 }

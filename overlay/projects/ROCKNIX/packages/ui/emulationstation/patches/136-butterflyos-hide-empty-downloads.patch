@@ -1,0 +1,32 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -625,10 +625,15 @@
+ 
+ 		addEntry(_("SCRAPER").c_str(), true, [this] { openScraperSettings(); }, "iconScraper");		
+ 
+-		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::BATOCERASTORE) || ApiSystem::getInstance()->isScriptingSupported(ApiSystem::THEMESDOWNLOADER) ||
+-			(ApiSystem::getInstance()->isScriptingSupported(ApiSystem::THEBEZELPROJECT) && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::DECORATIONS)) ||
+-			ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADE))
+-			addEntry(_("UPDATES & DOWNLOADS"), true, [this] { openUpdatesSettings(); }, "iconUpdates");
++		auto api = ApiSystem::getInstance();
++		const bool butterflyUpdater = Utils::FileSystem::exists("/usr/share/butterflyos/update-device");
++		const bool showDownloads = api->isScriptingSupported(ApiSystem::BATOCERASTORE) ||
++			(!ButterflyAppearance::restricted() &&
++				(api->isScriptingSupported(ApiSystem::THEMESDOWNLOADER) ||
++				 (api->isScriptingSupported(ApiSystem::THEBEZELPROJECT) && api->isScriptingSupported(ApiSystem::DECORATIONS))));
++		if (showDownloads || (!butterflyUpdater &&
++			(api->isScriptingSupported(ApiSystem::UPGRADE) || api->isScriptingSupported(ApiSystem::UPGRADEVIATORRENT))))
++			addEntry(butterflyUpdater ? _("DOWNLOADS") : _("UPDATES & DOWNLOADS"), true, [this] { openUpdatesSettings(); }, "iconUpdates");
+ 
+ 		addEntry(_("SYSTEM SETTINGS").c_str(), true, [this] { openSystemSettings(); }, "iconSystem");
+ 	}
+@@ -1881,7 +1886,8 @@
+ 		  }
+ 	}
+ 
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADEVIATORRENT))
++	if (!Utils::FileSystem::exists("/usr/share/butterflyos/update-device") &&
++		ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADEVIATORRENT))
+ 	{
+ 	  updateGui->addGroup(_("SOFTWARE UPDATES VIA TORRENT"));
+ 

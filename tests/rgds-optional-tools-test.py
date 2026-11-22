@@ -20,6 +20,7 @@ class OptionalToolsTests(unittest.TestCase):
             a.check(root)
             self.assertTrue((root/'usr/lib/systemd/system/butterflyos-bdex-web.service').is_file())
             for app in ['Blink','Bdex','Bslap']:
+                self.assertTrue((root/'usr/share/butterflyos/apps/icons'/(app.lower()+'.png')).is_file())
                 path=root/'usr/config/modules'/(app+'.sh')
                 path.touch()
                 with self.assertRaises(ValueError):a.check(root)
