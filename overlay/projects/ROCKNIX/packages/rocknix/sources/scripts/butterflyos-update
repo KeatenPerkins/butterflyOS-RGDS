@@ -215,10 +215,29 @@ def check_identity():
         raise ValueError("This updater is only for ButterflyOS Anbernic RG DS Plus")
 
 
+def clear_empty_installer_scratch():
+    scratch = STAGING / ".tmp"
+    if list(STAGING.iterdir()) != [scratch] or scratch.is_symlink() or not scratch.is_dir():
+        return
+
+    avfs = scratch / "avfs"
+    entries = list(scratch.iterdir())
+    if entries and (entries != [avfs] or avfs.is_symlink() or not avfs.is_dir()):
+        return
+    try:
+        if entries:
+            avfs.rmdir()
+        scratch.rmdir()
+    except OSError:
+        # rmdir will preserve mounted directories and any recoverable files.
+        pass
+
+
 def stage(manifest):
     check_battery()
     print("Checking available storage...", flush=True)
     STAGING.mkdir(parents=True, exist_ok=True)
+    clear_empty_installer_scratch()
     if any(STAGING.iterdir()):
         raise ValueError("An update or recovery flag is already staged; resolve it first")
     DOWNLOADS.mkdir(parents=True, exist_ok=True)

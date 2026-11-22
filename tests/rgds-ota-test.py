@@ -76,9 +76,16 @@ def main(work):
 
     updater.STAGING = work / 'staged'
     updater.DOWNLOADS = work / 'cache'
+    avfs = updater.STAGING / '.tmp/avfs'
+    avfs.mkdir(parents=True)
+    interrupted = avfs / 'retained-package'
+    interrupted.touch()
     disk = updater.shutil.disk_usage('/')
     ample = disk._replace(free=9 * 1024**3)
     with patch.object(updater, 'check_battery'), patch.object(updater.shutil, 'disk_usage', return_value=ample):
+        rejected(lambda: updater.stage(manifest), 'already staged')
+        assert interrupted.is_file()
+        interrupted.unlink()
         with patch.object(updater, 'request', return_value=io.BytesIO(archive_bytes[:-1])):
             rejected(lambda: updater.stage(manifest), 'SHA-256 mismatch')
             assert not list(updater.STAGING.iterdir())
