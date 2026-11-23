@@ -1,0 +1,1130 @@
+--- a/linux/main.c
++++ b/linux/main.c
+@@ -5,6 +5,7 @@
+  * what a frontend owns: input, sound, pacing, the battery save and its backups, save states, fast-forward,
+  * rewind, the LCD mask and the game list. */
+ #include "libretro.h"
++#include "rgds_companion_video.h"
+ #include "../3ds/desktop/pd_png.h"
+ #include "display_filter.h"
+ #include "pd_canvas.h"
+@@ -265,17 +266,38 @@
+       controller_added(i);
+ }
+ /* The pointer (a touch screen, or the mouse): where on the core's frame, for RETRO_DEVICE_POINTER. */
+-static SDL_Rect frameRect;
++static SDL_Rect frameRect, companionRect;
++static SDL_Window *companionWindow;
++static SDL_Renderer *companionRenderer;
++static SDL_Texture *companionTexture;
++static int companionWidth, companionHeight;
++static bool companionVisible;
++
++static void clear_companion(void) {
++  if (!companionVisible)
++    return;
++  companionVisible = false;
++  companionRect = (SDL_Rect){0};
++  SDL_RenderClear(companionRenderer);
++  SDL_RenderPresent(companionRenderer);
++}
++
++
+ static int pointerX, pointerY;
+ static bool pointerDown;
+-static void pointer_at(int x, int y) {
+-  if (frameRect.w <= 0 || frameRect.h <= 0)
++static void pointer_at(SDL_Rect rect, int x, int y) {
++  if (rect.w <= 0 || rect.h <= 0)
+     return;
+-  int px = (int)((long)(x - frameRect.x) * 0xFFFE / frameRect.w) - 0x7FFF;
+-  int py = (int)((long)(y - frameRect.y) * 0xFFFE / frameRect.h) - 0x7FFF;
++  int px = (int)((long)(x - rect.x) * 0xFFFE / rect.w) - 0x7FFF;
++  int py = (int)((long)(y - rect.y) * 0xFFFE / rect.h) - 0x7FFF;
+   pointerX = px < -0x7FFF ? -0x7FFF : px > 0x7FFF ? 0x7FFF : px;
+   pointerY = py < -0x7FFF ? -0x7FFF : py > 0x7FFF ? 0x7FFF : py;
+ }
++static void pointer_for_window(Uint32 windowID, int x, int y) {
++  bool lower = companionWindow && windowID == SDL_GetWindowID(companionWindow);
++  if (lower == companionVisible)
++    pointer_at(lower ? companionRect : frameRect, x, y);
++}
+ static bool audioLost, outputChanged;
+ static int key_named(const char *s);
+ /* POCKET_KEYS="TICK:KEY[:HOLD],...": presses scripted by loop tick (each events() call), held HOLD ticks (2), for
+@@ -354,11 +376,12 @@
+         key(R2, e.jaxis.value > 16000);
+     }
+     if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+-      pointer_at(e.button.x, e.button.y);
+-      pointerDown = e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT;
++      pointer_for_window(e.button.windowID, e.button.x, e.button.y);
++      pointerDown = e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT &&
++          ((companionWindow && e.button.windowID == SDL_GetWindowID(companionWindow)) == companionVisible);
+     }
+     if (e.type == SDL_MOUSEMOTION)
+-      pointer_at(e.motion.x, e.motion.y);
++      pointer_for_window(e.motion.windowID, e.motion.x, e.motion.y);
+     if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+       inputReset = true;
+       held = pressed = 0;
+@@ -765,8 +788,41 @@
+   else
+     fprintf(stderr, "Texture: %s\n", SDL_GetError());
+ }
++static bool companion_video(const struct pd_companion_video *frame) {
++  if (!companionRenderer || frameW <= 0 || !frame || !frame->pixels)
++    return false;
++  if (!companionTexture || companionWidth != (int)frame->width || companionHeight != (int)frame->height) {
++    SDL_DestroyTexture(companionTexture);
++    companionWidth = (int)frame->width;
++    companionHeight = (int)frame->height;
++    companionTexture = SDL_CreateTexture(companionRenderer, SDL_PIXELFORMAT_RGB565,
++                                         SDL_TEXTUREACCESS_STREAMING, companionWidth, companionHeight);
++    if (!companionTexture)
++      return false;
++  }
++  if (SDL_UpdateTexture(companionTexture, NULL, frame->pixels, (int)frame->pitch))
++    return false;
++  int w, h;
++  SDL_GetWindowSize(companionWindow, &w, &h);
++  double scale = fmin((double)w / companionWidth, (double)h / companionHeight);
++  companionRect.w = (int)(companionWidth * scale);
++  companionRect.h = (int)(companionHeight * scale);
++  companionRect.x = (w - companionRect.w) / 2;
++  companionRect.y = (h - companionRect.h) / 2;
++  SDL_RenderClear(companionRenderer);
++  if (SDL_RenderCopy(companionRenderer, companionTexture, NULL, &companionRect))
++    return false;
++  SDL_RenderPresent(companionRenderer);
++  companionVisible = true;
++  return true;
++}
++
+ static bool environment(unsigned cmd, void *data) {
+   switch (cmd) {
++  case PD_ENVIRONMENT_COMPANION_AVAILABLE:
++    return companionRenderer != NULL;
++  case PD_ENVIRONMENT_COMPANION_VIDEO:
++    return companion_video(data);
+   case RETRO_ENVIRONMENT_GET_VARIABLE: {
+     struct retro_variable *v = data;
+     v->value = NULL;
+@@ -1456,7 +1512,9 @@
+   }
+   // DS uses L2 for the Companion and R2 for screen switching. Keep the host's DS bindings separate.
+   const bool dsGame = !strcmp(coreName, "pokedaisy_ds_libretro.so");
+-  int *hotkeys = dsGame ? hostSet.dsHotkey : hostSet.hotkey;
++  const bool rgdsHotkeys = getenv("POCKET_RGDS_DUAL_SCREEN") != NULL && !dsGame;
++  int rgdsKeys[HK_ACTIONS] = {R2, L2, R, L};
++  int *hotkeys = rgdsHotkeys ? rgdsKeys : dsGame ? hostSet.dsHotkey : hostSet.hotkey;
+   // armGBA's states aren't mGBA's: each core its own file.
+   snprintf(ss, sizeof ss, "%s/states/%s%s.ss", root, name, strstr(coreName, "_gba_") ? ".armgba" : "");
+   if (strstr(coreName, "_gba_")) {
+@@ -1497,6 +1555,7 @@
+   core.get_system_av_info(&av);
+   srcRate = av.timing.sample_rate > 0 ? av.timing.sample_rate : 32768;
+   double hz = av.timing.fps > 0 ? av.timing.fps : 59.7275;
++  clear_companion();
+   frameW = frameH = 0;
+   frame_texture();
+   // The battery save: the file's bytes into the core's, and written back whenever they change.
+@@ -1514,7 +1573,8 @@
+   int rewindMB = getenv("POCKET_REWIND_MB") ? atoi(getenv("POCKET_REWIND_MB")) : 32;
+   rewindBudget = (size_t)(rewindMB > 0 ? rewindMB : 32) << 20; // a bad value (negative, 0) is the default
+   rewindTick = 0;
+-  bool menuOpen = false, leave = false;
++  bool menuOpen = false, leave = false, ffLocked = false;
++  Uint32 exitAt = 0;
+   struct pd_menu menu, hkMenu;
+   static char rows[M_COUNT][40], hkRows[HK_ACTIONS + 1][40];
+   static const char *rowPtrs[M_COUNT], *hkPtrs[HK_ACTIONS + 1];
+@@ -1546,7 +1606,9 @@
+     }
+     const unsigned menuChord = (1u << START) | (1u << SELECT);
+     const bool menuChordDown = (held & menuChord) == menuChord;
+-    bool menuKey = down(MENU) || (comboMenu && menuChordDown && (pressed & menuChord));
++    const bool rgdsModifier = rgdsHotkeys && (held & (1u << MENU));
++    const bool rgdsMenu = rgdsModifier && down(X);
++    bool menuKey = rgdsHotkeys ? rgdsMenu : down(MENU) || (comboMenu && menuChordDown && (pressed & menuChord));
+     snprintf(rows[M_RESUME], 40, "RESUME");
+     snprintf(rows[M_SAVE], 40, "SAVE STATE");
+     snprintf(rows[M_LOAD], 40, "LOAD STATE");
+@@ -1566,9 +1628,17 @@
+       hkPtrs[i] = hkRows[i];
+     }
+     snprintf(hkRows[HK_ACTIONS], 40, "MODIFIER  %s",
+-             capturing == HK_ACTIONS ? "..." : hotkey_label(hostSet.modifier));
++             capturing == HK_ACTIONS ? "..." : hotkey_label(rgdsHotkeys ? MENU : hostSet.modifier));
+     hkPtrs[HK_ACTIONS] = hkRows[HK_ACTIONS];
+     menuConsumed &= held;
++    if (rgdsModifier && down(START)) {
++      Uint32 now = SDL_GetTicks();
++      if (exitAt && now - exitAt <= 2000)
++        break;
++      exitAt = now;
++      menuConsumed |= 1u << START;
++      notice("M + START again to quit");
++    }
+     if (inputReset || menuKey || menuChordDown) {
+       modifierPending = modifierUsed = false;
+       pulseLeft = 0;
+@@ -1588,7 +1658,7 @@
+     }
+     unsigned hkFired = 0, hkOn = 0;
+     hotkeyMask = 0;
+-    unsigned modifier = hostSet.modifier < 0 ? 0 : 1u << hostSet.modifier;
++    unsigned modifier = rgdsHotkeys ? 1u << MENU : hostSet.modifier < 0 ? 0 : 1u << hostSet.modifier;
+     latched &= held;
+     unsigned modifierPulse = 0;
+     if (!menuOpen && !menuKey && !menuChordDown) {
+@@ -1607,7 +1677,7 @@
+         modifierPending = modifierUsed = false;
+       } else
+         pulseLeft = 0; // held again: it's the modifier now, not a tap
+-      if (pulseLeft > 0)
++      if (pulseLeft > 0 && !rgdsHotkeys)
+         modifierPulse = modifier;
+       if (!dsStylus)
+         hotkeyMask |= modifier;
+@@ -1734,6 +1804,10 @@
+           break;
+         case M_HOTKEYS:
+           hkPage = true;
++          if (rgdsHotkeys) {
++            notice("M + R1 Save / L1 Load / R2 FF / X Menu / START Exit");
++            break;
++          }
+           pd_menu_init(&hkMenu, "HOTKEYS", hkPtrs, HK_ACTIONS + 1);
+           hkMenu.overlay = true;
+           break;
+@@ -1763,7 +1837,9 @@
+     }
+     muted = false;
+     bool rewinding = (hkOn & (1u << HK_REWIND)) && hostSet.rewind;
+-    bool ff = !rewinding && (hkOn & (1u << HK_FF));
++    if (rgdsHotkeys && rgdsModifier && (hkFired & (1u << HK_FF)))
++      ffLocked = !ffLocked;
++    bool ff = !rewinding && (ffLocked || ((!rgdsHotkeys || !rgdsModifier) && (hkOn & (1u << HK_FF))));
+     int runs = 1;
+     if (ff) {
+       double cost = emuMs > 0 ? emuMs : 4;
+@@ -1819,6 +1895,7 @@
+   free(sramCopy.data);
+   rewind_clear();
+   core.unload_game();
++  clear_companion();
+   core.deinit();
+   dlclose(core.dl);
+   memset(&core, 0, sizeof core);
+@@ -1915,6 +1992,27 @@
+   SDL_RendererInfo rendererInfo;
+   if (!SDL_GetRendererInfo(renderer, &rendererInfo))
+     fprintf(stderr, "Video backend: %s\n", rendererInfo.name);
++  if (getenv("POCKET_RGDS_DUAL_SCREEN") && SDL_GetNumVideoDisplays() == 2) {
++    int upper = SDL_GetWindowDisplayIndex(window);
++    int lower = upper == 0 ? 1 : 0;
++    SDL_Rect bounds;
++    if (upper >= 0 && !SDL_GetDisplayBounds(lower, &bounds)) {
++      int center = SDL_WINDOWPOS_CENTERED_DISPLAY(lower);
++      companionWindow = SDL_CreateWindow("PokeDaisy Companion", center, center,
++                                         bounds.w, bounds.h, SDL_WINDOW_FULLSCREEN_DESKTOP);
++      if (companionWindow)
++        companionRenderer = SDL_CreateRenderer(companionWindow, -1, 0);
++      if (companionRenderer) {
++        SDL_SetRenderDrawColor(companionRenderer, 0, 0, 0, 255);
++        SDL_RenderClear(companionRenderer);
++        SDL_RenderPresent(companionRenderer);
++        fprintf(stderr, "RG DS companion window requested on display %d (%s)\n", lower, SDL_GetDisplayName(lower));
++      } else if (companionWindow) {
++        SDL_DestroyWindow(companionWindow);
++        companionWindow = NULL;
++      }
++    }
++  }
+   SDL_ShowCursor(SDL_DISABLE);
+   // SDL starts text input with the window, and Steam answers it with its on-screen keyboard: the host reads keys,
+   // never text.
+@@ -2000,6 +2098,12 @@
+     SDL_DestroyTexture(overlayTexture);
+   if (lcdTexture)
+     SDL_DestroyTexture(lcdTexture);
++  if (companionTexture)
++    SDL_DestroyTexture(companionTexture);
++  if (companionRenderer)
++    SDL_DestroyRenderer(companionRenderer);
++  if (companionWindow)
++    SDL_DestroyWindow(companionWindow);
+   SDL_DestroyRenderer(renderer);
+   SDL_DestroyWindow(window);
+   SDL_Quit();
+--- a/libretro/pd_libretro.c
++++ b/libretro/pd_libretro.c
+@@ -1,3 +1,4 @@
++#include "rgds_companion_video.h"
+ /* PokeDaisy as a libretro core: mGBA's own libretro core (MPL-2.0, third_party/mgba, included below
+  * unchanged) with the companion layered over it. GPL-3.0, see ../NOTICE.
+  *
+@@ -200,6 +201,8 @@
+ static int CW = 320, CH = 240;       // the canvas now (follows the aspect, see canvas_update)
+ static int CWMAX = 320, CHMAX = 240; // the largest canvas: what the buffers hold and what the frontend is told is the maximum
+ static int menuW, menuH;
++static int companionW, companionH;
++static bool split_companion(void);
+ static int canvasScale = 1; // integer game-pixel multiplier for the output canvas
+ static int panelW, panelH;           // the frontend's screen, 0 = unknown (the canvas option alone then)
+ static int baseGW = 240, baseGH = 160; // the game's frame before the first picture
+@@ -521,7 +524,7 @@
+ /* Convert and hand the finished canvas to the frontend. */
+ // Only a gameplay frame at the current geometry may be repeated.
+ static bool canDupe, haveGameFrame, repeatedFrame;
+-static void present(void) {
++static void present(bool separateCompanion) {
+   if (messageFrames > 0) {
+     pd_fill(&canvas, 4, CH - 50, CW - 8, 24, 0x181818);
+     pd_text_fit(&canvas, 10, CH - 46, CW - 20, message, 0xffffff, PD_NO_SHADOW);
+@@ -530,7 +533,9 @@
+   if (!direct565)
+     for (size_t i = 0; i < (size_t)CW * CH; i++)
+       out565[i] = to565(cvs[i]);
+-  realVideo(out565, (unsigned)CW, (unsigned)CH, (size_t)CW * 2);
++  const struct pd_companion_video frame = {out565, (unsigned)CW, (unsigned)CH, (size_t)CW * 2};
++  if (!separateCompanion || !realEnv || !realEnv(PD_ENVIRONMENT_COMPANION_VIDEO, (void *)&frame))
++    realVideo(out565, frame.width, frame.height, frame.pitch);
+   direct565 = false;
+   repeatedFrame = false;
+ }
+@@ -1019,6 +1024,10 @@
+     panelW = panelH = 0;
+   menuW = CW = CWMAX;
+   menuH = CH = CHMAX;
++  companionW = menuW;
++  companionH = menuH;
++  if (panelW)
++    canvas_for(baseGW, baseGH, CANVAS_ZOOM, &companionW, &companionH);
+   canvasScale = 1;
+   if (PD_BE_IS_GBA()) {
+     CWMAX = CANVAS_MAX_W;
+@@ -1028,7 +1037,7 @@
+ 
+ /* Keep GBA Quick Menu on the selected gameplay canvas. Companion has its own layout. */
+ static int want_canvas(void) {
+-  if (companion || (quickOpen && !PD_BE_IS_GBA()))
++  if ((companion && !split_companion()) || (quickOpen && !PD_BE_IS_GBA()))
+     return CANVAS_MENU;
+   if (settings.aspect == PD_ASPECT_ORIGINAL)
+     return PD_BE_IS_GBA() ? CANVAS_EXPAND : CANVAS_ZOOM;
+@@ -1153,7 +1162,8 @@
+     *pdDir = 0;
+     snprintf(settingsPath, sizeof settingsPath, "pokedaisy-settings.ini");
+   }
+-  pd_settings_load(&settings, settingsPath);
++  if (!pd_settings_load(&settings, settingsPath) && split_companion())
++    settings.aspect = PD_ASPECT_EXPAND;
+   pd_look_apply(&game, &settings); // DARK MODE (pd_game_detect applied the game's windows with no settings)
+   autoRunFlip = 0;
+   // A resident frontend loads the core again in the same process: nothing of the last game may survive.
+@@ -1403,17 +1413,22 @@
+ static int quick_width(void) { int w, h; quick_size(&w, &h); return w; }
+ static int quick_height(void) { int w, h; quick_size(&w, &h); return h; }
+ 
+-static void touch_poll(void) {
++static bool split_companion(void) {
++  return game.cfg && realEnv && realEnv(PD_ENVIRONMENT_COMPANION_AVAILABLE, NULL);
++}
++
++static void touch_poll(bool separate) {
+   touchWas = touchDown;
+   touchDown = realInput && realInput(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED);
+   if (!touchDown)
+     return;
+   int x = realInput(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X);
+   int y = realInput(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y);
+-  touchX = (int)((x + 0x7fff) * (long)CW / 0xfffe);
+-  touchY = (int)((y + 0x7fff) * (long)CH / 0xfffe);
+-  touchX = touchX < 0 ? 0 : touchX >= CW ? CW - 1 : touchX;
+-  touchY = touchY < 0 ? 0 : touchY >= CH ? CH - 1 : touchY;
++  const int w = separate ? companionW : CW, h = separate ? companionH : CH;
++  touchX = (int)((x + 0x7fff) * (long)w / 0xfffe);
++  touchY = (int)((y + 0x7fff) * (long)h / 0xfffe);
++  touchX = touchX < 0 ? 0 : touchX >= w ? w - 1 : touchX;
++  touchY = touchY < 0 ? 0 : touchY >= h ? h - 1 : touchY;
+   if (!touchWas) {
+     touchX0 = touchX;
+     touchY0 = touchY;
+@@ -1443,6 +1458,61 @@
+   hudFieldFrames = field ? hudFieldFrames + 1 : 0;
+ }
+ 
++static void draw_companion(void) {
++  ui.hideMapShortcuts = split_companion();
++  pd_ui_update(&ui, &snap);
++  ui.focusId = focusId;
++  host.ffOn = false;
++  host.hasState = false;
++  host.flightReady = freeFlight && fly_flyer(&snap) >= 0; // MAP's TAKE OFF / LAND
++  host.flying = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
++  memset(cvs, 0, (size_t)CW * CH * sizeof *cvs);
++  // Use the Dex's compact font throughout the GBC Companion. Restore the cart font for the in-game HUD.
++  const bool gen2 = game.cfg && game.cfg->gb && game.cfg->gb->gen == 2;
++  const struct pd_glyph *glyphs = NULL;
++  int glyphCount = 0;
++  if (gen2) {
++    pd_font_get(&glyphs, &glyphCount);
++    pd_font_set(NULL, 0);
++  }
++  pd_ui_draw(&ui, &canvas, &game, &snap, &host);
++  if (gen2)
++    pd_font_set(glyphs, glyphCount);
++  map_cursor_sync(&ui, &game, &snap);
++  if (ui.tab != PD_TAB_GUIDE || (ui.overlay != PD_OVERLAY_NONE && ui.overlay != PD_OVERLAY_GUIDE_NOTICE)) {
++    const int focus = focus_after_draw(&ui, focus_resolve(&ui));
++    const bool touchBagRow = split_companion() && ui.tab == PD_TAB_BAG &&
++        ui.overlay == PD_OVERLAY_NONE && focus >= 0 && focus < ui.hitCount &&
++        ui.hits[focus].id >= HIT_BAG_ROW && ui.hits[focus].id < HIT_BAG_ROW_END;
++    const bool touchDexFilter = split_companion() && ui.tab == PD_TAB_DEX && !ui.dexOpen &&
++        ui.overlay == PD_OVERLAY_NONE && focus >= 0 && focus < ui.hitCount &&
++        ui.hits[focus].id >= HIT_DEX_FILTER && ui.hits[focus].id < HIT_DEX_FILTER + 4;
++    if (!touchBagRow && !touchDexFilter && (ui.overlay != PD_OVERLAY_NONE ||
++        (ui.tab != PD_TAB_SETTINGS && (ui.tab != PD_TAB_PARTY || ui.summarySlot < 0) &&
++         !(ui.tab == PD_TAB_BAG && ui.bagTabs))))
++      focus_draw(&ui, focus);
++  }
++}
++
++/* The split display keeps the menu geometry independent of the game's aspect.
++ * The game frame has already been uploaded when we borrow the canvas. */
++static bool present_split_companion(void) {
++  const int gameCanvasW = CW, gameCanvasH = CH;
++  const struct pd_canvas gameCanvas = canvas;
++  CW = companionW;
++  CH = companionH;
++  pd_canvas_init(&canvas, CW, CH, cvs);
++  draw_companion();
++  for (size_t i = 0; i < (size_t)CW * CH; i++)
++    out565[i] = to565(cvs[i]);
++  const struct pd_companion_video frame = {out565, (unsigned)CW, (unsigned)CH, (size_t)CW * 2};
++  const bool sent = realEnv(PD_ENVIRONMENT_COMPANION_VIDEO, (void *)&frame);
++  canvas = gameCanvas;
++  CW = gameCanvasW;
++  CH = gameCanvasH;
++  return sent;
++}
++
+ RETRO_API void retro_run(void) {
+   if (!haveGame) {
+     mgba_retro_run();
+@@ -1473,14 +1543,15 @@
+   const bool airborne = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
+   if (inputRunning || airborne)
+     pressedKeys = 0;
+-  touch_poll();
++  const bool separate = split_companion();
++  touch_poll(separate);
+   if (inputRunning || airborne)
+     touchDown = touchWas = false;
+   if ((polishedActions || flashCfg) && down(quickBtn) && !quickOpen && !companion)
+     snapshot(); // FLASH dims on who knows it and the lit flag: read as the menu opens, not up to 30 frames old
+   // A tap on the quick menu: a tile (or a FLY / REPEL list row) is picked as A picks it; outside, the list or the menu
+   // closes as B. On the field, a tap that starts and ends on one HUD part presses it; the game picture itself does nothing.
+-  if (touch_tapped() && quickOpen && !companion) {
++  if (!separate && touch_tapped() && quickOpen && !companion) {
+     const int x = touchX * quick_width() / CW, y = touchY * quick_height() / CH;
+     int i = (flyList || repelList) ? quick_list_hit(x, y) : quick_hit(x, y);
+     if (i >= 0) {
+@@ -1493,7 +1564,7 @@
+       pressedKeys |= 1u << A;
+     } else
+       pressedKeys |= 1u << B;
+-  } else if (touch_tapped() && !quickOpen && !companion && hudShown) {
++  } else if (!separate && touch_tapped() && !quickOpen && !companion && hudShown) {
+     int id = hud_hit_at(touchX0, touchY0);
+     if (id >= 0 && id == hud_hit_at(touchX, touchY)) {
+       hudFocus = false;
+@@ -1502,7 +1573,7 @@
+     }
+   }
+   bool wasCompanion = companion;
+-  if (down(companionBtn) && !hudFocus) {
++  if (!separate && down(companionBtn) && !hudFocus) {
+     companion = !companion;
+     quickOpen = flyList = repelList = false;
+     flyAsk = 0;
+@@ -1512,7 +1583,7 @@
+     hudFocus = false;
+     hudState.focus = -1;
+   }
+-  if (hudBtn >= 0 && down(hudBtn) && !companion) {
++  if (!separate && hudBtn >= 0 && down(hudBtn) && !companion) {
+     if (hudFocus || !hudShown || !hudHits.n) {
+       if (!hudFocus)
+         notice("No HUD on screen");
+@@ -1721,14 +1792,24 @@
+     }
+   }
+ 
+-  if (companion) {
+-    if (ui.tab != PD_TAB_BAG || ui.overlay != PD_OVERLAY_NONE)
+-      ui.bagTabs = false; // the pocket tab bar's cursor lives only on the bag
+-    // The finger over the companion, as the 3DS's stylus: down every frame it's held (drags scroll), then up.
++  if (separate && !companion && !quickOpen && !hudFocus) {
+     if (touchDown)
+       pd_ui_touch(&ui, touchX, touchY, true);
+     else if (touchWas)
+       pd_ui_touch(&ui, 0, 0, false);
++    companion = ui.tab == PD_TAB_SETTINGS;
++  }
++
++  if (companion) {
++    if (ui.tab != PD_TAB_BAG || ui.overlay != PD_OVERLAY_NONE)
++      ui.bagTabs = false; // the pocket tab bar's cursor lives only on the bag
++    // The finger over the companion, as the 3DS's stylus: down every frame it's held (drags scroll), then up.
++    if (!separate || wasCompanion) {
++      if (touchDown)
++        pd_ui_touch(&ui, touchX, touchY, true);
++      else if (touchWas)
++        pd_ui_touch(&ui, 0, 0, false);
++    }
+     const bool backing = down(B);
+     const bool shoulder = down(L) || down(R);
+     bool closeMap = false;
+@@ -1844,6 +1925,13 @@
+         }
+       }
+     }
++  }
++  if (separate && companion && ui.tab != PD_TAB_SETTINGS)
++    companion = false;
++  if (separate && !companion && ui.tab == PD_TAB_SETTINGS)
++    pd_ui_next_tab(&ui, 1);
++
++  if (companion || separate) {
+     switch (pd_ui_take_action(&ui)) {
+     case PD_ACTION_ITEM_PICK:
+       if (polishedActions && polished_potion(ui.itemId) && !ui.itemGive) {
+@@ -1911,7 +1999,7 @@
+     companion = false; // The native battle / Bag / party resumes with the selected action.
+   bool paused = companion || hudFocus || (quickOpen && !flyAsk);
+   const bool expanded = wideSupported && settings.aspect != PD_ASPECT_ORIGINAL;
+-  const bool repeat = late && canDupe && haveGameFrame && !paused && !quickOpen &&
++  const bool repeat = !(separate && (touchDown || touchWas || (frames + 1) % 120 == 0)) && late && canDupe && haveGameFrame && !paused && !quickOpen &&
+                       (!ff || (expanded && !repeatedFrame));
+   maskGame = paused;
+   shortcutExclusive = false;
+@@ -2164,33 +2252,12 @@
+     return;
+   }
+   PF_T(td0);
+-  if (companion) {
+-    pd_ui_update(&ui, &snap);
+-    ui.focusId = focusId;
+-    host.ffOn = false;
+-    host.hasState = false;
+-    host.flightReady = freeFlight && fly_flyer(&snap) >= 0; // MAP's TAKE OFF / LAND
+-    host.flying = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
+-    memset(cvs, 0, (size_t)CW * CH * sizeof *cvs);
+-    // Use the Dex's compact font throughout the GBC Companion. Restore the cart font for the in-game HUD.
+-    const bool gen2 = game.cfg && game.cfg->gb && game.cfg->gb->gen == 2;
+-    const struct pd_glyph *glyphs = NULL;
+-    int glyphCount = 0;
+-    if (gen2) {
+-      pd_font_get(&glyphs, &glyphCount);
+-      pd_font_set(NULL, 0);
+-    }
+-    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+-    if (gen2)
+-      pd_font_set(glyphs, glyphCount);
+-    map_cursor_sync(&ui, &game, &snap);
+-    if (ui.tab != PD_TAB_GUIDE || (ui.overlay != PD_OVERLAY_NONE && ui.overlay != PD_OVERLAY_GUIDE_NOTICE)) {
+-      const int focus = focus_after_draw(&ui, focus_resolve(&ui));
+-      if (ui.overlay != PD_OVERLAY_NONE ||
+-          (ui.tab != PD_TAB_SETTINGS && (ui.tab != PD_TAB_PARTY || ui.summarySlot < 0) &&
+-           !(ui.tab == PD_TAB_BAG && ui.bagTabs)))
+-        focus_draw(&ui, focus);
+-    }
++  const bool splitPresented = companion && separate && present_split_companion();
++  if (splitPresented) {
++    if (messageFrames > 0)
++      messageFrames--;
++  } else if (companion) {
++    draw_companion();
+   } else if (quickOpen && ovPixels) {
+     if (polishedActions && wideReady && settings.aspect != PD_ASPECT_ORIGINAL)
+       draw_wide_quick_background();
+@@ -2220,7 +2287,7 @@
+       draw_game();
+     const bool gb = PD_BE_IS_GB();
+     hud_field_tick();
+-    if (settings.hud && game.cfg && host.hasHud && hudFieldFrames >= 20) {
++    if (!separate && settings.hud && game.cfg && host.hasHud && hudFieldFrames >= 20) {
+       int steps = polishedActions ? polished_byte(PD_PC_REPEL_STEPS) : gb ? 0 : repel_steps(core, game.cfg);
+       if (steps <= 0)
+         hudState.repelFull = 0;
+@@ -2236,7 +2303,11 @@
+   }
+   PF_T(td1);
+   pf_add(PF_DRAW, td1 - td0);
+-  present();
++  if (!splitPresented)
++    present(companion && !separate);
++  if (separate && !companion &&
++      (frames == 1 || frames % 120 == 0 || touchDown || touchWas || wasCompanion))
++    present_split_companion();
+   haveGameFrame = !companion && !quickOpen && !hudFocus;
+   PF_T(td2);
+   pf_add(PF_PRESENT, td2 - td1);
+--- /dev/null
++++ b/linux/rgds_companion_video.h
+@@ -0,0 +1,16 @@
++#ifndef PD_RGDS_COMPANION_VIDEO_H
++#define PD_RGDS_COMPANION_VIDEO_H
++
++#include <stddef.h>
++
++#define PD_ENVIRONMENT_COMPANION_VIDEO 0x50444744u
++#define PD_ENVIRONMENT_COMPANION_AVAILABLE 0x50444745u
++
++/* Borrowed RGB565 pixels, valid for the duration of the environment call. */
++struct pd_companion_video {
++  const void *pixels;
++  unsigned width, height;
++  size_t pitch;
++};
++
++#endif
+--- a/3ds/core/pd_ui_party.c
++++ b/3ds/core/pd_ui_party.c
+@@ -1,3 +1,4 @@
++#include <strings.h>
+ // PARTY: the six slots, each with the game's own icon (from the ROM, pd_icon), and a summary on tap. A game with its own
+ // art (pd_party_art) gets the game's slot, drawn like GbaPartySlot; every other one a slot in its PartyPalette.
+ #include <stdio.h>
+@@ -59,6 +60,9 @@
+     "KKWWWWWWKKKKWWWWWWKK", ".KKWWWWWWWWWWWWWWKK.", ".KKWWWWWWWWWWWWWWKK.", "..KKWWWWWWWWWWWWKK..",
+     "...KKWWWWWWWWWWKK...", "....KKKWWWWWWKKK....", ".....KKKKKKKKKK.....", ".......KKKKKK.......",
+ };
++/* Some cart themes leave the fallback ball palette unset. */
++static const uint32_t RED_WHITE_BALL[4] = { 0x383840, 0xE04838, 0xA83028, 0xF8F8F8 };
++
+ // The "HP" label's letters (HpLetters): the top 3 rows in HP_LETTER, the rest in HP_LETTER_SHADE.
+ static const char* const HP_LETTERS[5] = { "1001.1110", "1001.1001", "1111.1110", "1001.1000", "1001.1000" };
+ // PixelIcons.male / female.
+@@ -840,7 +844,13 @@
+     uint32_t text=p?p->text:SLOT_TEXT, shadow=p?p->shadow:SLOT_TEXT_SHADOW;
+ 
+     // The Poke Ball, then the icon over it, resting 4 px up.
+-    if(!p || !p->hideBall)char_bitmap(c, BALL, 20, x + geo.fx - 6 * u, y + geo.fy - 4 * u, u, "KRHW", p ? p->ball : PP->ball);
++    if (!p || !p->hideBall) {
++        const uint32_t* ball = p ? p->ball : PP->ball;
++        if (ball[0] == PD_NO_SHADOW && ball[1] == PD_NO_SHADOW &&
++            ball[2] == PD_NO_SHADOW && ball[3] == PD_NO_SHADOW)
++            ball = RED_WHITE_BALL;
++        char_bitmap(c, BALL, 20, x + geo.fx - 6 * u, y + geo.fy - 4 * u, u, "KRHW", ball);
++    }
+     party_icon(ui, c, g, m, x + geo.fx - 8 * u, y + geo.fy - 4 * u, u, false);
+     if (m->heldItem) held_mark(c, x + geo.fx + 13 * u, y + geo.fy + 15 * u);
+ 
+@@ -1084,11 +1094,16 @@
+     }
+ }
+ 
+-static void summary_chip(struct pd_canvas* c, int x, int y, int width, int type, const char* label) {
+-    static const uint32_t colors[] = {0xa8a878,0xc03028,0xa890f0,0xa040a0,0xe0c068,0xb8a038,
+-        0xa8b820,0x705898,0xb8b8d0,0x68a090,0xf08030,0x6890f0,0x78c850,0xf8d030,0xf85888,0x98d8d8,0x7038f8,0x705848};
++static uint32_t summary_type_color(const char* label) {
++    for (int i = 0; i < pd_type_names_count; i++)
++        if (pd_type_names[i] && !strcasecmp(pd_type_names[i], label))
++            return ui_type_color(i);
++    return PD_MUTED;
++}
++
++static void summary_chip(struct pd_canvas* c, int x, int y, int width, const char* label, const char* typeName) {
+     if (width < 15) return;
+-    uint32_t color = type >= 0 && type < (int)(sizeof colors / sizeof *colors) ? colors[type] : 0x8a8a8a;
++    const uint32_t color = summary_type_color(typeName);
+     const unsigned light = 3 * (color >> 16) + 6 * ((color >> 8) & 255) + (color & 255);
+     pd_round_rect(c, x, y, width, 13, 2, color);
+     pd_text_fit(c, x + 3, y - 1, width - 6, label, light >= 1220 ? 0x141820 : 0xffffff, PD_NO_SHADOW);
+@@ -1214,16 +1229,22 @@
+     pd_text(c, 49, 28, line, PD_VALUE, PD_VALUE_SHADOW);
+     pd_text_right(c, side + 7, 28, v->hp ? pd_status_label(v->status) : "FNT", PD_VALUE, PD_VALUE_SHADOW);
+     const int types[] = {v->type1, v->type2};
+-    int x = 49;
++    const bool compactTypes = c->w < 320;
++    const int typeFont = pd_font_size_small();
++    if (compactTypes) pd_font_size_set(1);
++    int x = compactTypes ? 13 : 49;
++    const int badgeY = compactTypes ? 48 : 45;
+     for (int i = 0; i < 2; i++) {
+         if (types[i] < 0 || (i && types[i] == types[0])) continue;
+         const char* label = pd_type_name(v->game, types[i]);
+         if (!*label) continue;
+-        int width = pd_text_width(label) + 6;
+-        if (width > side + 8 - x) width = side + 8 - x;
+-        summary_chip(c, x, 45, width, types[i], label);
++        const int room = side + 9 - x;
++        const int need = pd_text_width(label) + 6;
++        const int width = need < room ? need : room;
++        summary_chip(c, x, badgeY, width, label, label);
+         x += width + 3;
+     }
++    pd_font_size_set(typeFont);
+     pd_fill(c, side + 11, 12, 1, h - 16, PD_DIVIDER);
+     const int bar = side - 4;
+     pd_text(c, 13, 60, "HP", PD_MUTED, PD_MUTED_SHADOW);
+@@ -1267,7 +1288,7 @@
+             const int chip = pd_text_width(line) + 6;
+             if (x + chip > side + 9) { x = 14; y += 14; }
+             if (y + 13 > h) break;
+-            summary_chip(c, x, y, chip, type, line);
++            summary_chip(c, x, y, chip, line, label);
+             x += chip + 3;
+         }
+         if (x != 13) y += 14;
+@@ -1276,23 +1297,30 @@
+         summary_learn(c, v, rx, rw, h);
+         return;
+     }
+-    pd_text(c, rx, 12, "CURRENT MOVES", PD_MUTED, PD_MUTED_SHADOW);
+-    const int step = (h - 32) / PD_NUM_MOVES;
++    const int first = 29, bottom = h - 3;
++    const int step = (bottom - first) / PD_NUM_MOVES;
++    const bool compact = step < 30 || rw < 140;
++    const int previousFont = pd_font_size_small();
++    if (compact) pd_font_size_set(1);
++    pd_text_fit(c, rx, 12, rw - 3, "CURRENT MOVES", PD_MUTED, PD_NO_SHADOW);
+     for (int i = 0; i < PD_NUM_MOVES; i++) {
+         const struct pd_summary_move* move = &v->moves[i];
+         if (!move->name) continue;
+-        const int top = 30 + i * step;
+-        pd_text_fit(c, rx, top, rw - 3, move->name, PD_LABEL, PD_LABEL_SHADOW);
++        const int top = first + i * step;
++        pd_text_fit(c, rx, top, rw - 3, move->name, PD_LABEL, PD_NO_SHADOW);
+         char power[12] = "-";
+         if (move->power == 1) snprintf(power, sizeof power, "VAR");
+         else if (move->power > 1) snprintf(power, sizeof power, "%d", move->power);
+         snprintf(line, sizeof line, "PWR %s PP %d", power, move->pp);
+-        pd_text_right(c, rx + rw - 3, top + 15, line, PD_VALUE, PD_VALUE_SHADOW);
+         const char* label = pd_type_name(v->game, move->type);
+-        int chip = rw - pd_text_width(line) - 8, need = pd_text_width(label) + 6;
+-        if (*label) summary_chip(c, rx, top + 15, chip < need ? chip : need, move->type, label);
+-        if (i != PD_NUM_MOVES - 1) pd_fill(c, rx, top + step - 4, rw, 1, PD_DIVIDER);
++        const int meta = top + (compact ? 10 : 15);
++        const int room = rw - pd_text_width(line) - 7;
++        pd_text_right(c, rx + rw - 3, meta, line, PD_VALUE, PD_NO_SHADOW);
++        if (*label && room > 0)
++            pd_text_fit(c, rx, meta, room, label, summary_type_color(label), PD_NO_SHADOW);
++        if (i != PD_NUM_MOVES - 1) pd_fill(c, rx, top + step + (compact ? 1 : -2), rw - 3, 1, PD_DIVIDER);
+     }
++    pd_font_size_set(previousFont);
+ }
+ 
+ static void summary_control(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w, const char* label, int hit) {
+@@ -1350,9 +1378,23 @@
+ static bool native_summary_icon(void* ctx, struct pd_canvas* c, int slot, int x, int y, bool small) {
+     const struct native_summary* source = ctx;
+     const struct pd_mon* mon = &source->snapshot->party[slot];
+-    if (!small) return pd_draw_mon_icon_shiny(c, source->game, mon->species, mon->shiny, x, y, 1, false);
+     const uint32_t* icon = pd_mon_icon_pixels(source->game, mon->species, mon->shiny);
+     if (!icon) return false;
++    if (!small) {
++        int left = PD_ICON, top = PD_ICON, right = 0, bottom = 0;
++        for (int row = 0; row < PD_ICON; row++)
++            for (int col = 0; col < PD_ICON; col++) {
++                if (icon[row * PD_ICON + col] == 0xff000000u) continue;
++                if (col < left) left = col;
++                if (row < top) top = row;
++                if (col + 1 > right) right = col + 1;
++                if (row + 1 > bottom) bottom = row + 1;
++            }
++        if (left >= right || top >= bottom) return false;
++        x += (PD_ICON - (right - left)) / 2 - left;
++        y += (PD_ICON - (bottom - top)) / 2 - top;
++        return pd_draw_mon_icon_shiny(c, source->game, mon->species, mon->shiny, x, y, 1, false);
++    }
+     for (int row = 0; row < 16; row++)
+         for (int col = 0; col < 16; col++) {
+             uint32_t px = icon[row * 2 * PD_ICON + col * 2];
+@@ -1760,8 +1802,7 @@
+ // The party's Poke Ball, 20x20 at 1x: what the HUD draws where a game has no item icons (Ruby / Sapphire; the
+ // app's PixelIcons.pokeBall in FieldHud).
+ void pd_draw_party_ball(struct pd_canvas* c, int x, int y) {
+-    static const uint32_t RED_WHITE[4] = { 0x383840, 0xE04838, 0xA83028, 0xF8F8F8 };
+-    char_bitmap(c, BALL, 20, x, y, 1, "KRHW", RED_WHITE);
++    char_bitmap(c, BALL, 20, x, y, 1, "KRHW", RED_WHITE_BALL);
+ }
+ 
+ void pd_ui_party_view(struct pd_ui* ui,struct pd_canvas* c,const struct pd_game* g,
+--- a/app/src/main/cpp/pk_wide_gb.c
++++ b/app/src/main/cpp/pk_wide_gb.c
+@@ -1252,6 +1252,9 @@
+ #ifndef PK_WIDE_GB_GLOW
+ #define PK_WIDE_GB_GLOW 0
+ #endif
++#ifndef PK_WIDE_GB_BLACK_BORDERS
++#define PK_WIDE_GB_BLACK_BORDERS 0
++#endif
+ 
+ // Past the screen's edges, wherever the scene is not drawn (menus, rewind, fast-forward) the window is a glow spread from
+ // the frame's own edge pixels, the same one pk_wide.c gives a Game Boy Advance game: each pixel takes its colour from the
+@@ -1421,13 +1424,13 @@
+     if (!core || core->platform(core) != mPLATFORM_GB || !gbCfg || !out) return 0;
+     uint32_t alpha = frame[0] & 0xFF000000u;
+     if (PK_WIDE_GB_GLOW) gbAmbientPrepare(frame);
+-    else gbBackgroundRows(frame);
++    else if (!PK_WIDE_GB_BLACK_BORDERS) gbBackgroundRows(frame);
+     int reach[4] = { -v.x, v.x + v.w - GBW, -v.y, v.y + v.h - GBH };
+     for (int j = 0; j < v.h; j++)
+         for (int i = 0; i < v.w; i++) {
+             int X = v.x + i, Y = v.y + j;
+             out[j * v.w + i] = gbOnFrame(X, Y) ? frame[Y * GBW + X]
+-                : PK_WIDE_GB_GLOW ? gbGlowAt(frame, X, Y, reach, alpha) : gbFillRow[gbClamp(Y, 0, GBH - 1)] | alpha;
++                : PK_WIDE_GB_GLOW ? gbGlowAt(frame, X, Y, reach, alpha) : (PK_WIDE_GB_BLACK_BORDERS ? 0 : gbFillRow[gbClamp(Y, 0, GBH - 1)]) | alpha;
+         }
+     return 1;
+ }
+@@ -1439,7 +1442,7 @@
+     for (int j = 0; j < v.h; j++) {
+         int Y = v.y + j;
+         uint32_t* row = out + j * v.w;
+-        uint32_t fill = gbFillRow[gbClamp(Y, 0, GBH - 1)] | alpha;   // above / below the frame: its top / bottom band
++        uint32_t fill = (PK_WIDE_GB_BLACK_BORDERS ? 0 : gbFillRow[gbClamp(Y, 0, GBH - 1)]) | alpha;   // above / below the frame: its top / bottom band
+         int ry = Y - gbRawView.y;
+         bool rawRow = ry >= 0 && ry < gbRawView.h;
+         // The scene as it is (the field, fully in): whole runs from gbRaw, the frame's rows over the middle.
+@@ -1691,7 +1694,7 @@
+     }
+     if (!gbRawView.w) gbMix = 0;
+     if (!PK_WIDE_GB_GLOW) {
+-        if (!valid || !gbFillSet) gbBackgroundRows(frame);   // fading in again from a menu: from its bars
++        if (!PK_WIDE_GB_BLACK_BORDERS && (!valid || !gbFillSet)) gbBackgroundRows(frame);   // fading in again from a menu: from its bars
+     } else if (gbMix < 256) gbAmbientPrepare(frame);
+     else gbEdgeAccOk = false;   // the glow starts from the edges as they are when it is next needed
+     gbCompose(frame, out, v, alpha, valid && gbLastScene == PK_WIDE_SCENE_FIELD);
+--- a/libretro/CMakeLists.txt
++++ b/libretro/CMakeLists.txt
+@@ -31,8 +31,8 @@
+   ../linux/polished_field.c
+   pd_flight_area.c ${APP}/pk_call.c ${APP}/pk_flight.c ${APP}/pk_wide.c ${APP}/pk_wide_gb.c ${APP}/pk_gb_field.c)
+ set_source_files_properties(${APP}/pk_wide.c ${APP}/pk_wide_gb.c PROPERTIES COMPILE_OPTIONS -Wno-unused-parameter)
+-# The launcher core draws a Game Boy game's margins off the field as a glow; the app keeps plain bars (pk_wide_gb.c).
+-set_source_files_properties(${APP}/pk_wide_gb.c PROPERTIES COMPILE_DEFINITIONS PK_WIDE_GB_GLOW=1)
++# The RG DS launcher uses solid black margins wherever the map cannot be reconstructed.
++set_source_files_properties(${APP}/pk_wide_gb.c PROPERTIES COMPILE_DEFINITIONS PK_WIDE_GB_BLACK_BORDERS=1)
+ set_target_properties(pokedaisy_gbc_libretro PROPERTIES PREFIX "" COMPILE_DEFINITIONS "${MGBA_DEFS};${MGBA_DIR_DEFS};_GNU_SOURCE")
+ target_include_directories(pokedaisy_gbc_libretro PRIVATE ${MGBA_INC} ${MGBA}/include ${CMAKE_CURRENT_BINARY_DIR}/mgba/include ${MGBA}/src/platform/libretro ${MGBA}/src ../3ds/core ../linux ${APP})
+ target_link_libraries(pokedaisy_gbc_libretro PRIVATE m)
+--- a/3ds/core/pd_ui_bag.c
++++ b/3ds/core/pd_ui_bag.c
+@@ -8,7 +8,9 @@
+ #include <strings.h>
+ 
+ #include "pd_games.h"
++#include "pd_gb_machines.h"
+ #include "pd_icon.h"
++#include "pd_save.h"
+ #include "pd_tables.h"
+ #include "pd_ui_internal.h"
+ 
+@@ -242,6 +244,24 @@
+     ui_list_rail(ui, c, ix + iw, iy, ih, ui->bagScroll, v->count * BAG_ROW);
+ }
+ 
++static struct pd_gb_machine bag_machine(const struct pd_game* g, int id) {
++    if (!g || !g->entry || !g->entry->gameKind) return (struct pd_gb_machine){0};
++    const char* kind = g->entry->gameKind;
++    if (g->kind == PD_GAME_GB && id >= 0 && id < 256) {
++        if (!strcmp(kind, "RED") || !strcmp(kind, "BLUE") || !strcmp(kind, "YELLOW"))
++            return gen1_machines[id];
++        if (!strcmp(kind, "GOLD") || !strcmp(kind, "SILVER") || !strcmp(kind, "CRYSTAL"))
++            return gen2_machines[id];
++    } else if (!strcmp(kind, "FIRERED") || !strcmp(kind, "EMERALD") ||
++               !strcmp(kind, "RUBY") || !strcmp(kind, "SAPPHIRE")) {
++        const int move = pd_save_tmhm_move(id);
++        if (move > 0 && move <= PD_SAVE_LAST_MOVE)
++            return (struct pd_gb_machine){move, pd_move_power(g, move), pd_save_move_pp[move],
++                                          pd_type_name(g, pd_move_type(g, move))};
++    }
++    return (struct pd_gb_machine){0};
++}
++
+ // The picked item's description, a window along the bottom (ItemsScreen's), USE / GIVE at its right where they work.
+ static void description(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_bag_palette* p,
+                         const struct pd_host_info* host, int id, int y) {
+@@ -256,7 +276,20 @@
+         tx += PD_ITEM_ICON + 2;
+         tw -= PD_ITEM_ICON + 2;
+     }
+-    pd_text_wrap(c, tx, y + f + 1, tw, pd_lh(16), (h - 2 * f) / pd_lh(16), text, p->descText, p->descTextShadow);
++    const struct pd_gb_machine machine = ui->bagSource ? (struct pd_gb_machine){0} : bag_machine(g, id);
++    if (machine.move) {
++        char name[40], details[48], power[8];
++        if (machine.power > 1) snprintf(power, sizeof power, "%u", machine.power);
++        else snprintf(power, sizeof power, "%s", machine.power ? "VAR" : "-");
++        snprintf(details, sizeof details, "%s  PWR %s  PP %u", machine.type, power, machine.pp);
++        const int previousFont = pd_font_size_small();
++        if (c->w < 320) pd_font_size_set(1);
++        pd_text_fit(c, tx, y + f + 1, tw, pd_move_name(g, machine.move, name, sizeof name), p->descText, PD_NO_SHADOW);
++        pd_text_fit(c, tx, y + f + 15, tw, details, p->descText, PD_NO_SHADOW);
++        pd_font_size_set(previousFont);
++    } else {
++        pd_text_wrap(c, tx, y + f + 1, tw, pd_lh(16), (h - 2 * f) / pd_lh(16), text, p->descText, p->descTextShadow);
++    }
+     int bh = (h - 2 * f - 2) / 2, by = y + f + 1, bx = x + w - f - bw - 2;
+     if (use) ui_button(ui, c, bx, by, bw, bh, "USE", HIT_BAG_USE);
+     if (give) ui_button(ui, c, bx, use ? by + bh + 2 : by, bw, bh, "GIVE", HIT_BAG_GIVE);
+--- a/3ds/core/pd_ui_map.c
++++ b/3ds/core/pd_ui_map.c
+@@ -291,12 +291,12 @@
+     if (ui->shoulderTabs) {
+         if (art->pages > 1) map_button(ui, c, pd_map_page_name(g, (page + 1) % art->pages), HIT_MAP_REGION);
+         if (host && host->flyReady) map_button(ui, c, "FLY", HIT_MAP_FLY);
+-        map_button(ui, c, "ME", HIT_MAP_ME);
+-        map_button(ui, c, "PLACES", HIT_MAP_PLACES);
++        if (!ui->hideMapShortcuts) map_button(ui, c, "ME", HIT_MAP_ME);
++        if (!ui->hideMapShortcuts) map_button(ui, c, "PLACES", HIT_MAP_PLACES);
+     } else {
+-        map_button(ui, c, "PLACES", HIT_MAP_PLACES);
++        if (!ui->hideMapShortcuts) map_button(ui, c, "PLACES", HIT_MAP_PLACES);
+         if (host && host->flyReady) map_button(ui, c, "FLY", HIT_MAP_FLY);
+-        if (ui->mapSel >= 0 || ui->mapDungeon >= 0 || (ui->mapPage >= 0 && ui->mapPage != playerPage))
++        if (!ui->hideMapShortcuts && (ui->mapSel >= 0 || ui->mapDungeon >= 0 || (ui->mapPage >= 0 && ui->mapPage != playerPage)))
+             map_button(ui, c, "ME", HIT_MAP_ME);
+         if (art->pages > 1) map_button(ui, c, pd_map_page_name(g, (page + 1) % art->pages), HIT_MAP_REGION);
+     }
+--- a/3ds/core/pd_ui.h
++++ b/3ds/core/pd_ui.h
+@@ -439,6 +439,7 @@
+     bool keepBackdrop;
+     bool bagDetails;
+     bool handheldDex, handheldParty;
++    bool hideMapShortcuts;
+     bool shoulderTabs; // handheld tab cycle includes More, without D-pad tab focus
+     bool hudLayoutFixed; // the host draws one HUD layout: the HUD page's LAYOUT row is N/A (the DS core)
+     const struct pd_party_source* partySource;
+--- /dev/null
++++ b/3ds/core/pd_gb_machines.h
+@@ -0,0 +1,130 @@
++/* Retail Game Boy TM and HM data, cross-checked against pret/pokered and
++ * pret/pokecrystal item_constants.asm and data/moves/moves.asm. */
++#ifndef PD_GB_MACHINES_H
++#define PD_GB_MACHINES_H
++
++struct pd_gb_machine {
++    unsigned short move;
++    unsigned char power, pp;
++    const char* type;
++};
++
++static const struct pd_gb_machine gen1_machines[256] = {
++    [0xc4] = {15, 50, 30, "NORMAL"},
++    [0xc5] = {19, 70, 15, "FLYING"},
++    [0xc6] = {57, 95, 15, "WATER"},
++    [0xc7] = {70, 80, 15, "NORMAL"},
++    [0xc8] = {148, 0, 20, "NORMAL"},
++    [0xc9] = {5, 80, 20, "NORMAL"},
++    [0xca] = {13, 80, 10, "NORMAL"},
++    [0xcb] = {14, 0, 30, "NORMAL"},
++    [0xcc] = {18, 0, 20, "NORMAL"},
++    [0xcd] = {25, 120, 5, "NORMAL"},
++    [0xce] = {92, 0, 10, "POISON"},
++    [0xcf] = {32, 1, 5, "NORMAL"},
++    [0xd0] = {34, 85, 15, "NORMAL"},
++    [0xd1] = {36, 90, 20, "NORMAL"},
++    [0xd2] = {38, 100, 15, "NORMAL"},
++    [0xd3] = {61, 65, 20, "WATER"},
++    [0xd4] = {55, 40, 25, "WATER"},
++    [0xd5] = {58, 95, 10, "ICE"},
++    [0xd6] = {59, 120, 5, "ICE"},
++    [0xd7] = {63, 150, 5, "NORMAL"},
++    [0xd8] = {6, 40, 20, "NORMAL"},
++    [0xd9] = {66, 80, 25, "FIGHTING"},
++    [0xda] = {68, 1, 20, "FIGHTING"},
++    [0xdb] = {69, 1, 20, "FIGHTING"},
++    [0xdc] = {99, 20, 20, "NORMAL"},
++    [0xdd] = {72, 40, 10, "GRASS"},
++    [0xde] = {76, 120, 10, "GRASS"},
++    [0xdf] = {82, 1, 10, "DRAGON"},
++    [0xe0] = {85, 95, 15, "ELECTRIC"},
++    [0xe1] = {87, 120, 10, "ELECTRIC"},
++    [0xe2] = {89, 100, 10, "GROUND"},
++    [0xe3] = {90, 1, 5, "GROUND"},
++    [0xe4] = {91, 100, 10, "GROUND"},
++    [0xe5] = {94, 90, 10, "PSYCHIC"},
++    [0xe6] = {100, 0, 20, "PSYCHIC"},
++    [0xe7] = {102, 0, 10, "NORMAL"},
++    [0xe8] = {104, 0, 15, "NORMAL"},
++    [0xe9] = {115, 0, 20, "PSYCHIC"},
++    [0xea] = {117, 0, 10, "NORMAL"},
++    [0xeb] = {118, 0, 10, "NORMAL"},
++    [0xec] = {120, 130, 5, "NORMAL"},
++    [0xed] = {121, 100, 10, "NORMAL"},
++    [0xee] = {126, 120, 5, "FIRE"},
++    [0xef] = {129, 60, 20, "NORMAL"},
++    [0xf0] = {130, 100, 15, "NORMAL"},
++    [0xf1] = {135, 0, 10, "NORMAL"},
++    [0xf2] = {138, 100, 15, "PSYCHIC"},
++    [0xf3] = {143, 140, 5, "FLYING"},
++    [0xf4] = {156, 0, 10, "PSYCHIC"},
++    [0xf5] = {86, 0, 20, "ELECTRIC"},
++    [0xf6] = {149, 1, 15, "PSYCHIC"},
++    [0xf7] = {153, 170, 5, "NORMAL"},
++    [0xf8] = {157, 75, 10, "ROCK"},
++    [0xf9] = {161, 80, 10, "NORMAL"},
++    [0xfa] = {164, 0, 10, "NORMAL"},
++};
++
++static const struct pd_gb_machine gen2_machines[256] = {
++    [0xbf] = {223, 100, 5, "FIGHTING"},
++    [0xc0] = {29, 70, 15, "NORMAL"},
++    [0xc1] = {174, 0, 10, "CURSE"},
++    [0xc2] = {205, 30, 20, "ROCK"},
++    [0xc4] = {46, 0, 20, "NORMAL"},
++    [0xc5] = {92, 0, 10, "POISON"},
++    [0xc6] = {192, 100, 5, "ELECTRIC"},
++    [0xc7] = {249, 20, 15, "FIGHTING"},
++    [0xc8] = {244, 0, 10, "NORMAL"},
++    [0xc9] = {237, 1, 15, "NORMAL"},
++    [0xca] = {241, 0, 5, "FIRE"},
++    [0xcb] = {230, 0, 20, "NORMAL"},
++    [0xcc] = {173, 40, 15, "NORMAL"},
++    [0xcd] = {59, 120, 5, "ICE"},
++    [0xce] = {63, 150, 5, "NORMAL"},
++    [0xcf] = {196, 55, 15, "ICE"},
++    [0xd0] = {182, 0, 10, "NORMAL"},
++    [0xd1] = {240, 0, 5, "WATER"},
++    [0xd2] = {202, 60, 5, "GRASS"},
++    [0xd3] = {203, 0, 10, "NORMAL"},
++    [0xd4] = {218, 1, 20, "NORMAL"},
++    [0xd5] = {76, 120, 10, "GRASS"},
++    [0xd6] = {231, 100, 15, "STEEL"},
++    [0xd7] = {225, 60, 20, "DRAGON"},
++    [0xd8] = {87, 120, 10, "ELECTRIC"},
++    [0xd9] = {89, 100, 10, "GROUND"},
++    [0xda] = {216, 1, 20, "NORMAL"},
++    [0xdb] = {91, 60, 10, "GROUND"},
++    [0xdd] = {94, 90, 10, "PSYCHIC"},
++    [0xde] = {247, 80, 15, "GHOST"},
++    [0xdf] = {189, 20, 10, "GROUND"},
++    [0xe0] = {104, 0, 15, "NORMAL"},
++    [0xe1] = {8, 75, 15, "ICE"},
++    [0xe2] = {207, 0, 15, "NORMAL"},
++    [0xe3] = {214, 0, 10, "NORMAL"},
++    [0xe4] = {188, 90, 10, "POISON"},
++    [0xe5] = {201, 0, 10, "ROCK"},
++    [0xe6] = {126, 120, 5, "FIRE"},
++    [0xe7] = {129, 60, 20, "NORMAL"},
++    [0xe8] = {111, 0, 40, "NORMAL"},
++    [0xe9] = {9, 75, 15, "ELECTRIC"},
++    [0xea] = {138, 100, 15, "PSYCHIC"},
++    [0xeb] = {197, 0, 5, "FIGHTING"},
++    [0xec] = {156, 0, 10, "PSYCHIC"},
++    [0xed] = {213, 0, 15, "NORMAL"},
++    [0xee] = {168, 40, 10, "DARK"},
++    [0xef] = {211, 70, 25, "STEEL"},
++    [0xf0] = {7, 75, 15, "FIRE"},
++    [0xf1] = {210, 10, 20, "BUG"},
++    [0xf2] = {171, 0, 15, "GHOST"},
++    [0xf3] = {15, 50, 30, "NORMAL"},
++    [0xf4] = {19, 70, 15, "FLYING"},
++    [0xf5] = {57, 95, 15, "WATER"},
++    [0xf6] = {70, 80, 15, "NORMAL"},
++    [0xf7] = {148, 0, 20, "NORMAL"},
++    [0xf8] = {250, 15, 15, "WATER"},
++    [0xf9] = {127, 80, 15, "WATER"},
++};
++
++#endif
+--- a/3ds/core/pd_ui_dex.c
++++ b/3ds/core/pd_ui_dex.c
+@@ -103,13 +103,17 @@
+     const int w = (c->w - 3 * MARGIN) * 36 / 100;
+     const int x = MARGIN, y = CONTENT_Y;
+     const bool tall = c->h >= 252;
++    const bool compact = ui && ui->handheldDex && c->h < 200;
++    const int previousFont = pd_font_size_small();
++    if (compact) pd_font_size_set(1);
+     // The 3DS's sidebar (PokedexScreen's left column): TYPE and NAME under the four, rows as dense as the lists'.
+     const bool extra = ui && !ui->handheldDex;
+-    const int rowH = tall ? 23 : extra ? pd_list_row(18) : 18, lineStep = 16;
++    const int rowH = compact ? 14 : tall ? 23 : extra ? pd_list_row(18) : 18;
++    const int lineStep = compact ? 13 : 16;
+     int f = pd_title_box(c, x, y, w, TITLE_H, PD_TITLE_FILL);
+     int lf = 0; // the list window's frame (thicker than the title's)
+     for (int i = 0; i < pd_cur->listCount; i++) lf += pd_cur->list[i].width;
+-    int headingH = extra ? 2 * lf + rowH + 2 : 46; // the 3DS's: SEEN and OWN on one line
++    int headingH = extra ? 2 * lf + rowH + 2 : compact ? (region ? 31 : 35) : 46; // the 3DS's: SEEN and OWN on one line
+     const int gap = extra ? 2 : 3, buttonH = 18;
+     // The 3DS's column: SEEN / OWNED only while everything fits over the tab bar (TEXT SIZE NORMAL's rows don't
+     // leave it room; ALL and CAUGHT still say the counts).
+@@ -173,9 +177,10 @@
+             pd_text_fit(c, innerX + 7, pd_text_y(by, 22), innerW - 14, region, PD_TITLE_TEXT, PD_TITLE_SHADOW);
+         }
+         if (focus == DEX_FILTERS) pd_fill(c, innerX + 5, by + 17, innerW - 10, 2, PD_VALUE);
+-    } else if (!extra) {
++    } else if (!extra && !compact) {
+         pd_text_fit(c, innerX + 3, c->h - 27, innerW - 6, "NATIONAL DEX", PD_MUTED, PD_MUTED_SHADOW);
+     }
++    pd_font_size_set(previousFont);
+     return x + w + MARGIN;
+ }
+ 
+--- a/libretro/armgba/CMakeLists.txt
++++ b/libretro/armgba/CMakeLists.txt
+@@ -68,6 +68,7 @@
+   ${CMAKE_CURRENT_SOURCE_DIR}/shim ${ARMGBA}/libretro ${ARMGBA}/src ${ARMGBA}/libretro/deps/libretro-common/include
+   ${PD} ${PD}/../3ds/core ${PD}/../linux ${APP})
+ find_package(Threads REQUIRED)
++target_compile_definitions(pokedaisy_gba_libretro PRIVATE PK_WIDE_GBA_BLACK_BORDERS=1)
+ target_link_libraries(pokedaisy_gba_libretro PRIVATE armgba retro-archive Threads::Threads ${PD_ZLIB} m)
+ # Only retro_* leaves the object, as in the mGBA core (a second core may be resident beside this one).
+ target_link_options(pokedaisy_gba_libretro PRIVATE -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,--version-script=${PD}/retro.map)
+--- a/app/src/main/cpp/pk_wide.c
++++ b/app/src/main/cpp/pk_wide.c
+@@ -4387,6 +4387,10 @@
+     pk_wide_view(core, frame, NULL, v, NULL);
+ }
+ 
++#ifndef PK_WIDE_GBA_BLACK_BORDERS
++#define PK_WIDE_GBA_BLACK_BORDERS 0
++#endif
++
+ int pk_wide_glow(struct mCore* core, const uint32_t* frame, uint32_t* out, struct PkWideView v) {
+     pk_wide_skip(core, frame);   // the RAM history, as for any frame nobody sees the window of
+     if (gbGame) {
+@@ -4399,7 +4403,7 @@
+     if (v.h > PK_WIDE_MAX_VIEW_H) v.h = PK_WIDE_MAX_VIEW_H;
+     if (v.w < 1 || v.h < 1) return 0;
+     uint32_t alpha = frame[0] & 0xFF000000;
+-    ambientPrepare(frame);
++    if (!PK_WIDE_GBA_BLACK_BORDERS) ambientPrepare(frame);
+     int reach[4] = { -v.x, v.x + v.w - PK_WIDE_W, -v.y, v.y + v.h - PK_WIDE_H };
+     for (int j = 0; j < v.h; j++) {
+         int Y = v.y + j;
+@@ -4411,7 +4415,7 @@
+                 memcpy(row + i, frame + Y * PK_WIDE_W + X, (size_t) n * sizeof(uint32_t));
+                 i += n - 1;
+             } else {
+-                row[i] = glowAt(frame, X, Y, reach, alpha);
++                row[i] = PK_WIDE_GBA_BLACK_BORDERS ? alpha : glowAt(frame, X, Y, reach, alpha);
+             }
+         }
+     }
+@@ -4752,7 +4756,7 @@
+     PW_MARK(pw4);
+     PW_ADD(2, pw3, pw4);
+     if (!rawView.w) mix = 0;   // nothing drawn yet
+-    if (mix < 256) ambientPrepare(frame);
++    if (!PK_WIDE_GBA_BLACK_BORDERS && mix < 256) ambientPrepare(frame);
+     else edgeAccOk = false;    // the glow starts from the edges as they are when it's next needed
+     int reach[4] = { -v.x, v.x + v.w - PK_WIDE_W, -v.y, v.y + v.h - PK_WIDE_H };
+ 
+@@ -4814,7 +4818,7 @@
+                 } else {
+                     m = 0;   // the window moved off what was last drawn: the glow
+                 }
+-                uint32_t o = m >= 256 ? scene : lerp(glowAt(frame, XX, Y, reach, alpha), scene, m);
++                uint32_t o = m >= 256 ? scene : lerp(PK_WIDE_GBA_BLACK_BORDERS ? alpha : glowAt(frame, XX, Y, reach, alpha), scene, m);
+                 row[i + k] = overlayDim ? dimmed(o, overlayDim) : o;
+                 k++;
+             }

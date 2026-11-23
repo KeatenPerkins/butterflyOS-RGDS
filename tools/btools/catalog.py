@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import time
 import urllib.parse
 
@@ -14,6 +15,7 @@ parser.add_argument('--sequence', type=int, required=True)
 parser.add_argument('--key', type=Path, required=True)
 parser.add_argument('--output', type=Path, required=True)
 parser.add_argument('--local-test', action='store_true')
+parser.add_argument('--previous', type=Path, help='Carry forward unchanged apps from a signed catalog')
 args = parser.parse_args()
 url = urllib.parse.urlsplit(args.base_url)
 if url.username or url.password or not (url.scheme == 'https' or (args.local_test and url.scheme == 'http' and url.hostname == '127.0.0.1')):
@@ -32,6 +34,19 @@ for metadata in sorted(args.packages.glob('*.metadata.json')):
         icon['url'] = args.base_url.rstrip('/') + '/' + icon.pop('filename')
         entry['icon'] = icon
     entry['variants'].append(variant)
+if args.previous:
+    if args.local_test:
+        parser.error('Previous production catalogs cannot be merged into a loopback feed')
+    with tempfile.TemporaryDirectory() as scratch:
+        public_key = Path(scratch) / 'public.pem'
+        subprocess.run(['openssl', 'pkey', '-in', str(args.key), '-pubout', '-out', str(public_key)], check=True)
+        subprocess.run(['openssl', 'pkeyutl', '-verify', '-pubin', '-inkey', str(public_key),
+                        '-rawin', '-in', str(args.previous), '-sigfile', str(args.previous) + '.sig'], check=True)
+    previous = json.loads(args.previous.read_text())
+    if previous['schema'] != 1 or args.sequence <= previous['sequence']:
+        parser.error('The new catalog sequence must be higher than the signed previous catalog')
+    for app in previous['apps']:
+        apps.setdefault(app['id'], app)
 if not apps or args.sequence < 1:
     parser.error('A non-empty package directory and positive sequence are required')
 now = int(time.time())

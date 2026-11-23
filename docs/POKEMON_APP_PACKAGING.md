@@ -150,22 +150,25 @@ backend cores, bundled configuration or default menu entries; the RG DS build
 wrapper runs that check before declaring a build successful. The separate native
 app package recipes remain available for creating downloadable artifacts.
 
-## PokéDaisy RG DS Plus preview
+## PokéDaisy RG DS Plus
 
-Run `python3 tools/btools/prepare_pokedaisy.py --output <new-package-directory>`
-to discover the newest stable upstream release that ships the ARM64 PortMaster
-asset and prepare a ButterflyOS Tools ZIP and catalog metadata. The packager
-checks the upstream asset URL, size, SHA-256, archive member paths and ARM64 ELF
-headers. It retains the upstream licenses, source references and release
-checksum. The resulting metadata uses PokéDaisy's own version independently
-of the Btools releases. Pass the ZIP and metadata to the regular tools catalog
-signer only after testing the candidate. The RG DS OS contains the launcher
-route; the optional app is delivered through the tools catalog.
+PokéDaisy is an optional RG DS Plus tool. In **Tools → Manage Tools**, select
+**PokéDaisy** and confirm installation or update. It uses separate saves and
+settings in `/storage/.config/pokedaisy` and searches the normal GB, GBC, GBA,
+and DS ROM folders. The GB, GBC, and GBA companion runs on the lower panel.
+The Miyoo Flip has no compatible package variant.
 
-The initial v1.6.1 device check passed package signature verification,
-installation and native launch via an isolated loopback Tools test catalog.
-InputPlumber was recognized. The Linux menu rendered on the upper display and
-the lower panel stayed blank. Gameplay, stylus, exit and save persistence still
-need a pass on the RG DS development device. The launcher searches the normal
-GB, GBC, GBA and DS ROM paths, and uses /storage/.config/pokedaisy for separate
-saves, states and settings. Use a copy for the first save test.
+The ButterflyOS package version `1.6.101` identifies our build of upstream
+PokéDaisy v1.6.1. [The pinned patch and build instructions](../tools/btools/patches/README.md)
+document the runtime revisions. From a staging directory containing the rebuilt
+ARM64 launcher and GB/GBC and GBA cores, run:
+
+```sh
+python3 tools/btools/prepare_pokedaisy.py --version 1.6.101   --runtime-dir <native-runtime-directory> --output <new-package-directory>
+```
+
+The packager validates the pinned release checksum, source revision, ELF headers
+and archive paths. It retains the upstream DS core and license notices and adds
+the ButterflyOS icon for both Tools and Manage Tools. Use `catalog.py --previous`
+with the current signed production catalog and its adjacent signature to retain
+the existing tools and platform variants in the next feed release.

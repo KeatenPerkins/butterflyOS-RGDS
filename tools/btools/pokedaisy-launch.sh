@@ -14,6 +14,6 @@ for system in gb gbc gba nds; do
   fi
 done
 
-export POCKET_FULLSCREEN=1 POCKET_ROM_DIRS="$rom_dirs"
+export POCKET_FULLSCREEN=1 POCKET_RGDS_DUAL_SCREEN=1 POCKET_ROM_DIRS="$rom_dirs"
 cd "$runtime"
 exec ./pokedaisy-linux --data "$data"

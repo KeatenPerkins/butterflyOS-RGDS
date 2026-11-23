@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare an RG DS PokéDaisy package from an official, stable GitHub release."""
+"""Prepare an RG DS PokéDaisy package from pinned upstream and tested RG DS binaries."""
 import argparse
 import hashlib
 import json
@@ -11,13 +11,17 @@ import urllib.request
 import zipfile
 
 REPOSITORY = 'lidor30/pokedaisy'
-API = f'https://api.github.com/repos/{REPOSITORY}/releases'
-DOWNLOAD = f'https://github.com/{REPOSITORY}/releases/download'
+UPSTREAM_TAG = 'v1.6.1'
+UPSTREAM_REVISION = '386d577967d27dbbd0aedc8760d091af66bebdeb'
+UPSTREAM_SHA256 = '32b74c8f48483c4b06567e60589c9b547259846510f0897d901b96b3e034496d'
 ASSET = 'pokedaisy-portmaster-aarch64.zip'
+DOWNLOAD = f'https://github.com/{REPOSITORY}/releases/download/{UPSTREAM_TAG}/{ASSET}'
 PREFIX = 'pokedaisy-portmaster-aarch64/pokedaisy/'
-RUNTIME = {'pokedaisy-linux', 'pokedaisy_gbc_libretro.so', 'pokedaisy_gba_libretro.so', 'pokedaisy_ds_libretro.so'}
+CUSTOM_RUNTIME = {'pokedaisy-linux', 'pokedaisy_gbc_libretro.so', 'pokedaisy_gba_libretro.so'}
+RUNTIME = CUSTOM_RUNTIME | {'pokedaisy_ds_libretro.so'}
 NOTICES = {'LICENSE', 'NOTICE', 'README.md', 'SOURCE.txt'}
-VERSION = re.compile(r'v([0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})')
+VERSION = re.compile(r'[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}')
+ICON = Path(__file__).with_name('assets') / 'pokedaisy.png'
 LIMIT = 128 * 1024**2
 
 
@@ -33,41 +37,15 @@ def request(url):
     return urllib.request.build_opener(HttpsOnly()).open(req, timeout=30)
 
 
-def candidate(releases):
-    if not isinstance(releases, list):
-        raise ValueError('Expected an upstream release list')
-    for release in releases:
-        matched = VERSION.fullmatch(release.get('tag_name', ''))
-        if not matched or release.get('draft') or release.get('prerelease'):
-            continue
-        asset = next((asset for asset in release.get('assets', []) if asset.get('name') == ASSET), None)
-        if not asset:
-            continue
-        url = f'{DOWNLOAD}/{matched[0]}/{ASSET}'
-        digest = asset.get('digest') or ''
-        size = asset.get('size')
-        if (asset.get('browser_download_url') != url or type(size) is not int or
-                not 0 < size <= LIMIT or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest)):
-            raise ValueError('Official release asset metadata is incomplete or invalid')
-        return matched[1], url, digest[7:], size
-    raise ValueError('No stable upstream release contains the ARM64 PortMaster asset')
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
 
 
-def download(url, digest, size, path):
-    sha = hashlib.sha256()
-    total = 0
-    with request(url) as response, path.open('xb') as output:
-        for chunk in iter(lambda: response.read(1024**2), b''):
-            total += len(chunk)
-            if total > size:
-                raise ValueError('Upstream asset exceeds its published size')
-            output.write(chunk)
-            sha.update(chunk)
-    if total != size or sha.hexdigest() != digest:
-        raise ValueError('Upstream asset checksum or size mismatch')
-
-
-def pack(upstream, version, url, digest, output):
+def pack(upstream, version, runtime, output):
+    if upstream.stat().st_size > LIMIT or digest(upstream.read_bytes()) != UPSTREAM_SHA256:
+        raise ValueError('Expected the pinned upstream v1.6.1 ARM64 archive')
+    if not VERSION.fullmatch(version) or tuple(map(int, version.split('.'))) <= (1, 6, 1):
+        raise ValueError('The RG DS package version must sort above upstream 1.6.1')
     files = {}
     total = 0
     with zipfile.ZipFile(upstream) as archive:
@@ -88,6 +66,13 @@ def pack(upstream, version, url, digest, output):
             files[name] = archive.read(entry)
     if not (RUNTIME | NOTICES) <= files.keys():
         raise ValueError('Upstream release is missing an expected binary or license')
+    if f'Commit: {UPSTREAM_REVISION}'.encode() not in files['SOURCE.txt']:
+        raise ValueError('Upstream source revision does not match the RG DS patch')
+    for name in CUSTOM_RUNTIME:
+        binary = runtime / name
+        if binary.stat().st_size > LIMIT:
+            raise ValueError('Local runtime binary exceeds the size limit')
+        files[name] = binary.read_bytes()
     for name in RUNTIME:
         elf = files[name]
         if elf[:6] != b'\x7fELF\x02\x01' or elf[18:20] != b'\xb7\x00':
@@ -96,9 +81,12 @@ def pack(upstream, version, url, digest, output):
     payload = {'runtime/' + name: (data, 0o755 if name == 'pokedaisy-linux' else 0o644)
                for name, data in files.items()}
     payload['bin/launch.sh'] = (Path(__file__).with_name('pokedaisy-launch.sh').read_bytes(), 0o755)
-    payload['upstream.json'] = (json.dumps(dict(url=url, sha256=digest)).encode(), 0o644)
+    payload['upstream.json'] = (json.dumps(dict(url=DOWNLOAD, sha256=UPSTREAM_SHA256,
+                                               revision=UPSTREAM_REVISION, rgds_binaries=sorted(CUSTOM_RUNTIME))).encode(), 0o644)
+    icon = ICON.read_bytes()
+    payload['assets/icon.png'] = (icon, 0o644)
     manifest = dict(schema=1, id='pokedaisy', name='PokéDaisy', version=version, platform='rgds-plus',
-                    api=1, kind='binary', entry='bin/launch.sh',
+                    api=1, kind='binary', entry='bin/launch.sh', icon='assets/icon.png',
                     files={name: dict(sha256=hashlib.sha256(data).hexdigest(), mode=mode)
                            for name, (data, mode) in payload.items()})
     payload['manifest.json'] = (json.dumps(manifest, sort_keys=True).encode(), 0o644)
@@ -114,8 +102,10 @@ def pack(upstream, version, url, digest, output):
                    requires=['sdl2', 'rocknix-storage-v1'],
                    sha256=hashlib.sha256(bundle.read_bytes()).hexdigest(), size=bundle.stat().st_size,
                    unpacked_size=sum(len(data) for data, _ in payload.values()))
-    metadata = dict(id='pokedaisy', name='PokéDaisy', version=version, filename=bundle.name, variant=variant,
-                    description='Experimental Pokémon companion and emulator for the RG DS Plus.')
+    icon_file = bundle.with_suffix('.icon.png')
+    icon_file.write_bytes(icon)
+    metadata = dict(icon=dict(filename=icon_file.name, sha256=digest(icon), size=len(icon)), id='pokedaisy', name='PokéDaisy', version=version, filename=bundle.name, variant=variant,
+                    description='Pokémon emulator with a touchscreen companion for GB, GBC and GBA on RG DS Plus.')
     bundle.with_suffix('.metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
     return bundle
 
@@ -123,14 +113,21 @@ def pack(upstream, version, url, digest, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--version', required=True)
+    parser.add_argument('--runtime-dir', required=True, type=Path)
+    parser.add_argument('--upstream-archive', type=Path)
     args = parser.parse_args()
-    with request(API + '?per_page=30') as response:
-        releases = json.loads(response.read(8 * 1024**2 + 1))
-    version, url, digest, size = candidate(releases)
+    if args.upstream_archive:
+        print(pack(args.upstream_archive, args.version, args.runtime_dir, args.output))
+        return
     with tempfile.TemporaryDirectory() as folder:
         upstream = Path(folder) / ASSET
-        download(url, digest, size, upstream)
-        print(pack(upstream, version, url, digest, args.output))
+        with request(DOWNLOAD) as response:
+            data = response.read(LIMIT + 1)
+        if len(data) > LIMIT or digest(data) != UPSTREAM_SHA256:
+            raise ValueError('Upstream asset checksum or size mismatch')
+        upstream.write_bytes(data)
+        print(pack(upstream, args.version, args.runtime_dir, args.output))
 
 
 if __name__ == '__main__':
