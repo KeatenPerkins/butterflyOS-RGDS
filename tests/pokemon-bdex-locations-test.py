@@ -68,6 +68,7 @@ class Tests(unittest.TestCase):
         renderer = load('butterflyos-save-trade-sdl')
         front = renderer.SDLFrontEnd.__new__(renderer.SDLFrontEnd)
         front.sdl = Mock()
+        front.art_window_id = 99
         events = []
         exposed = bytearray(64)
         struct.pack_into('<I', exposed, 0, 0x200)

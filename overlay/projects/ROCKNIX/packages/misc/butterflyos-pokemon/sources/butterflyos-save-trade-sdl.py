@@ -17,10 +17,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import select
 import shutil
 import signal
-import socket
 import struct
 import subprocess
 import sys
@@ -35,6 +33,7 @@ WIDTH, HEIGHT = 640, 480
 SDL_INIT_VIDEO = 0x00000020
 SDL_WINDOW_FULLSCREEN_DESKTOP = 0x00001001
 SDL_WINDOW_BORDERLESS = 0x00000010
+SDL_RENDERER_SOFTWARE = 0x00000001
 SDL_RENDERER_ACCELERATED = 0x00000002
 SDL_RENDERER_PRESENTVSYNC = 0x00000004
 SDL_QUIT = 0x100
@@ -166,7 +165,6 @@ PAGES = {
         "Choose an action.  A Select   B Back",
         [
             ("local", "Local transfer"),
-            ("remote", "Another ButterflyOS device"),
             ("refresh-sprites", "Refresh Sprites"),
             ("about", "How Blink works"),
             ("close", "Back to Tools"),
@@ -338,91 +336,6 @@ STADIUM_GIFTS = [
     ("stadium-kabuto", "KABUTO", "Gym Leader Castle gift equivalent"),
 ]
 
-# Blink never opens a router port or contacts an Internet service.
-# Discovery and the short-lived pairing socket are intentionally limited to
-# devices already on the same local network.
-LAN_DISCOVERY_PORT = 42676
-LAN_SESSION_PORT = 42677
-LAN_PROTOCOL_VERSION = 1
-LAN_MAX_MESSAGE = 8192
-# TCP is a byte stream: a recv can contain one message, part of one, or more
-# than one.  Keep any bytes after the first newline for the next protocol
-# read rather than silently dropping a coalesced selection/offer message.
-_WIRE_BUFFERS: dict[int, bytearray] = {}
-REMOTE_MODES = [
-    ("GEN 1", "Red / Blue / Yellow trade or copy", "gen1"),
-    ("GEN 2", "Gold / Silver / Crystal trade or copy", "gen2"),
-    ("GEN 3", "Ruby / Sapphire / Emerald / FRLG trade or copy", "gen3"),
-    ("GEN 1 → 2", "Time Capsule-compatible copy", "gen1-to-gen2"),
-    ("GEN 2 → 3", "One-way converted copy", "gen2-to-gen3"),
-]
-
-
-class LinkNetworkError(RuntimeError):
-    """A local Blink network session could not be established."""
-
-
-def _device_name() -> str:
-    # Blink is a user-facing ButterflyOS feature.  Do not expose an
-    # upstream hostname such as "rocknix" during pairing, even if a base image
-    # has not yet updated /etc/hostname.
-    try:
-        with open("/etc/hostname", encoding="utf-8") as handle:
-            hostname = handle.read().strip()
-        if hostname and hostname.lower() not in ("rocknix", "rk3566", "batocera"):
-            return hostname
-    except OSError:
-        pass
-    return "ButterflyOS"
-
-
-def _local_ip() -> str:
-    """Find the active LAN address without sending application data."""
-    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        probe.connect(("192.0.2.1", 9))
-        return probe.getsockname()[0]
-    except OSError:
-        return "0.0.0.0"
-    finally:
-        probe.close()
-
-
-def _wire_send(connection: socket.socket, document: dict) -> None:
-    payload = json.dumps(document, separators=(",", ":")).encode("utf-8") + b"\n"
-    if len(payload) > LAN_MAX_MESSAGE:
-        raise LinkNetworkError("Blink message was unexpectedly large.")
-    connection.sendall(payload)
-
-
-def _wire_receive(connection: socket.socket, timeout: float) -> dict:
-    deadline = time.monotonic() + timeout
-    data = _WIRE_BUFFERS.pop(connection.fileno(), bytearray())
-    while time.monotonic() < deadline:
-        if b"\n" in data:
-            line, remainder = bytes(data).split(b"\n", 1)
-            if remainder:
-                _WIRE_BUFFERS[connection.fileno()] = bytearray(remainder)
-            try:
-                document = json.loads(line.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as error:
-                raise LinkNetworkError("Blink received an invalid local message.") from error
-            if not isinstance(document, dict):
-                raise LinkNetworkError("Blink received an invalid local message.")
-            return document
-        remaining = max(0.01, deadline - time.monotonic())
-        ready, _write, _error = select.select([connection], [], [], remaining)
-        if not ready:
-            continue
-        chunk = connection.recv(1024)
-        if not chunk:
-            raise LinkNetworkError("The other ButterflyOS device disconnected.")
-        data.extend(chunk)
-        if len(data) > LAN_MAX_MESSAGE:
-            raise LinkNetworkError("Blink rejected an oversized message.")
-    raise LinkNetworkError("The other ButterflyOS device did not respond.")
-
-
 def _file_digest(path: str) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -431,516 +344,11 @@ def _file_digest(path: str) -> str:
     return digest.hexdigest()
 
 
-def _send_save_copy(connection: socket.socket, path: str, label: str) -> None:
-    """Send a working-save copy only after the peer explicitly accepts it."""
-    size = os.path.getsize(path)
-    if size <= 0 or size > 1024 * 1024:
-        raise LinkNetworkError("Blink rejected an unexpected save-file size.")
-    digest = _file_digest(path)
-    _wire_send(connection, {"type": "butterfly-link-save-offer", "label": label,
-                            "size": size, "sha256": digest})
-    response = _wire_receive(connection, 15.0)
-    if response.get("type") != "butterfly-link-save-ready":
-        raise LinkNetworkError("The other ButterflyOS device did not accept the prepared save.")
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(128 * 1024), b""):
-            connection.sendall(chunk)
-    response = _wire_receive(connection, 20.0)
-    if response.get("type") != "butterfly-link-save-verified" or response.get("sha256") != digest:
-        raise LinkNetworkError("The other ButterflyOS device could not verify the prepared save.")
-
-
-def _receive_save_copy(connection: socket.socket, destination: str) -> tuple[str, str]:
-    """Receive and hash-verify a save into a caller-owned session directory."""
-    offer = _wire_receive(connection, 20.0)
-    if offer.get("type") != "butterfly-link-save-offer":
-        raise LinkNetworkError("The other ButterflyOS device sent an unexpected transfer request.")
-    try:
-        size = int(offer["size"])
-        expected = str(offer["sha256"])
-    except (KeyError, TypeError, ValueError) as error:
-        raise LinkNetworkError("The other ButterflyOS device sent invalid save details.") from error
-    if size <= 0 or size > 1024 * 1024 or len(expected) != 64:
-        raise LinkNetworkError("Blink rejected an unexpected save-file size.")
-    _wire_send(connection, {"type": "butterfly-link-save-ready"})
-    temporary = destination + ".receiving"
-    digest, remaining = hashlib.sha256(), size
-    try:
-        with open(temporary, "wb") as handle:
-            while remaining:
-                chunk = connection.recv(min(128 * 1024, remaining))
-                if not chunk:
-                    raise LinkNetworkError("The other ButterflyOS device disconnected during save transfer.")
-                handle.write(chunk)
-                digest.update(chunk)
-                remaining -= len(chunk)
-            handle.flush()
-            os.fsync(handle.fileno())
-        actual = digest.hexdigest()
-        if actual != expected:
-            raise LinkNetworkError("The received save did not pass hash verification.")
-        os.replace(temporary, destination)
-        _wire_send(connection, {"type": "butterfly-link-save-verified", "sha256": actual})
-        return str(offer.get("label", "remote save")), actual
-    except (OSError, LinkNetworkError):
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
-
-
-def _public_record(record: dict) -> dict:
-    """Return only the fields the other local device needs to choose safely."""
-    return {key: record.get(key) for key in ("box", "slot", "species", "name", "level")}
-
-
-def _matching_record(save_path: str, expected: dict) -> Optional[dict]:
-    """Verify that a peer's advertised PC slot still describes its received save."""
-    _generation, _trainer, _save_type, records = save_metadata(save_path)
-    try:
-        box, slot, species = int(expected["box"]), int(expected["slot"]), int(expected["species"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    for record in records:
-        if (record.get("box") == box and record.get("slot") == slot and
-                record.get("species") == species):
-            return record
-    return None
-
-
-def commit_remote_output(session: str, original: str, output: str) -> tuple[bool, str]:
-    """Atomically replace one locally-owned save after preserving its original.
-
-    A remote peer never supplies a destination path: this function is called
-    only with a path selected on the local device.  A disconnect therefore can
-    at worst leave a prepared session and a backup, never an unverified write.
-    """
-    try:
-        backup = os.path.join(session, "original-local-backup")
-        copy_with_sync(original, backup)
-        replace_save_with_verified_output(original, output, backup)
-        write_session_value(session, "state", "COMMITTED")
-        return True, "Local save committed. Its original remains in this Blink session."
-    except OSError as error:
-        return False, "Commit failed safely: %s" % error
-
-
-def _announcement(session_id: str, mode: str) -> dict:
-    return {"type": "butterfly-link-announce", "version": LAN_PROTOCOL_VERSION,
-            "session": session_id, "host": _device_name(), "ip": _local_ip(),
-            "port": LAN_SESSION_PORT, "mode": mode}
-
-
-def _announce(sock: socket.socket, session_id: str, mode: str) -> None:
-    try:
-        sock.sendto(json.dumps(_announcement(session_id, mode)).encode("utf-8"),
-                    ("255.255.255.255", LAN_DISCOVERY_PORT))
-    except OSError:
-        # The listener can still be reached on networks that suppress broadcast;
-        # a future manual-address fallback will use the same TCP handshake.
-        pass
-
-
-def _discover_hosts(frontend: 'SDLFrontEnd') -> list[dict]:
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("", LAN_DISCOVERY_PORT))
-        sock.setblocking(False)
-        hosts, deadline = {}, time.monotonic() + 7.0
-        while time.monotonic() < deadline:
-            frontend.draw_list("FINDING BLINK HOSTS",
-                               "Looking on your current Wi-Fi network. B cancels.",
-                               [("SEARCHING", "Waiting for a host session…")], 0,
-                               "B / MENU Cancel")
-            while True:
-                try:
-                    payload, address = sock.recvfrom(LAN_MAX_MESSAGE)
-                except BlockingIOError:
-                    break
-                try:
-                    item = json.loads(payload.decode("utf-8"))
-                except (UnicodeDecodeError, json.JSONDecodeError):
-                    continue
-                if (not isinstance(item, dict) or item.get("type") != "butterfly-link-announce" or
-                        item.get("version") != LAN_PROTOCOL_VERSION or not item.get("session") or
-                        not item.get("mode")):
-                    continue
-                item["ip"] = address[0]
-                hosts[str(item["session"])] = item
-            key = frontend.next_key()
-            if key in (KEY_ESCAPE, KEY_B, ord("B"), KEY_CANCEL, ord("X")):
-                return []
-            time.sleep(0.02)
-        return list(hosts.values())
-    finally:
-        sock.close()
-
-
-def _remote_generation(mode: str) -> Optional[int]:
-    return {"gen1": 1, "gen2": 2, "gen3": 3,
-            "gen1-to-gen2": 1, "gen2-to-gen3": 2}.get(mode)
-
-
-def _remote_destination_generation(mode: str) -> Optional[int]:
-    return {"gen1": 1, "gen2": 2, "gen3": 3,
-            "gen1-to-gen2": 2, "gen2-to-gen3": 3}.get(mode)
-
-
-def _remote_abort(connection: socket.socket, message: str) -> None:
-    """Best-effort cancellation notice; never let a network error hide locally."""
-    try:
-        _wire_send(connection, {"type": "butterfly-link-abort", "message": message[:240]})
-    except (OSError, LinkNetworkError):
-        pass
-
-
-def remote_host_transfer(frontend: 'SDLFrontEnd', connection: socket.socket,
-                         mode: str, peer: str) -> None:
-    """Run a protected remote trade, copy, or generation conversion.
-
-    Only working copies cross the network.  The native helper prepares both
-    outputs on the host; each device then commits only the output for the save
-    it owns, after both players explicitly approve the review screen.
-    """
-    generation = _remote_generation(mode)
-    destination_generation = _remote_destination_generation(mode)
-    debug("remote host transfer started: mode=%s peer=%s" % (mode, peer))
-    if generation is None:
-        notice(frontend, "REMOTE MODE NOT READY",
-               "This generation conversion is not supported.")
-        _remote_abort(connection, "This remote transfer type is not ready yet.")
-        return
-    source_save = choose_save(frontend, generation, "HOST SOURCE SAVE")
-    if not source_save:
-        _remote_abort(connection, "Host cancelled before choosing a save.")
-        return
-    source_cache = ensure_sprite_cache(frontend, generation, source_save[0])
-    if not source_cache:
-        _remote_abort(connection, "Host could not prepare its local sprite cache.")
-        return
-    source_record = choose_record(frontend, "HOST POKEMON", source_save, source_cache)
-    if not source_record:
-        _remote_abort(connection, "Host cancelled before choosing a Pokémon.")
-        return
-    cross_generation = generation != destination_generation
-    national_species = None
-    if cross_generation:
-        national_species = national_species_for(source_record, generation, source_cache)
-        maximum = 151 if generation == 1 else 251
-        if not isinstance(national_species, int) or not 1 <= national_species <= maximum:
-            _remote_abort(connection, "The source ROM could not identify this Pokémon safely.")
-            notice(frontend, "MIGRATION BLOCKED", "The matching source ROM could not identify this Pokémon safely.")
-            return
-    actions = ([("COPY", "Copy into a Gen %d PC; source stays unchanged" % destination_generation)]
-               if cross_generation else
-               [("TRADE", "Swap with one boxed Pokémon from %s" % peer),
-                ("COPY", "Copy into an empty PC slot on %s" % peer)])
-    action_choice = choose_list(frontend, "REMOTE ACTION",
-                                "Choose what to do with %s." % source_record["name"],
-                                actions)
-    if action_choice is None:
-        _remote_abort(connection, "Host cancelled the transfer.")
-        return
-    action = "copy" if cross_generation else ("trade" if action_choice == 0 else "copy")
-    debug("remote host proposal: generation=%d action=%s" % (generation, action))
-    _wire_send(connection, {"type": "butterfly-link-proposal", "generation": generation,
-                            "destination_generation": destination_generation, "mode": mode,
-                            "action": action, "record": _public_record(source_record),
-                            "source": os.path.basename(source_save[0])})
-    frontend.draw_list("WAITING FOR %s" % peer.upper(),
-                       "The other Flip is choosing its compatible save.",
-                       [("WAITING", "No original save has changed")], 0, "Please wait…")
-    selection = _wire_receive(connection, 120.0)
-    if selection.get("type") == "butterfly-link-abort":
-        notice(frontend, "REMOTE TRANSFER CANCELLED", str(selection.get("message", "The other Flip cancelled.")))
-        return
-    if selection.get("type") != "butterfly-link-selection":
-        raise LinkNetworkError("The other Flip returned an invalid transfer selection.")
-    if selection.get("action") != action:
-        raise LinkNetworkError("The other Flip returned a mismatched transfer action.")
-    session = new_session()
-    try:
-        remote_original = os.path.join(session, "peer-original.srm")
-        _receive_save_copy(connection, remote_original)
-        debug("remote host received verified peer save")
-        received_generation, _trainer, _kind, _records = save_metadata(remote_original)
-        if received_generation != destination_generation:
-            raise LinkNetworkError("The other Flip sent a save from a different generation.")
-        if action == "trade":
-            peer_record = _matching_record(remote_original, selection.get("record", {}))
-            if not peer_record:
-                raise LinkNetworkError("The other Flip's selected Pokémon did not match its verified save.")
-            prepared, message = prepare_swap(generation, (source_save[0], source_record),
-                                              (remote_original, peer_record))
-            if not prepared:
-                raise LinkNetworkError(message)
-            # prepare_swap owns a new session. Keep the received original with
-            # it for a complete recovery record, then discard the outer shell.
-            copy_with_sync(remote_original, os.path.join(prepared, "peer-original.srm"))
-            shutil.rmtree(session, ignore_errors=True)
-            session = prepared
-            local_output, peer_output = session_output(session, "left-"), session_output(session, "right-")
-            review_right = peer_record
-        else:
-            try:
-                destination_box = int(selection["box"])
-                destination_slot = int(selection["slot"])
-            except (KeyError, TypeError, ValueError):
-                raise LinkNetworkError("The other Flip returned an invalid PC destination.")
-            destination = (remote_original, destination_box, destination_slot)
-            if mode == "gen1-to-gen2":
-                prepared, message = prepare_gen1_to_gen2(
-                    (source_save[0], source_record), national_species, destination)
-            elif mode == "gen2-to-gen3":
-                prepared, message = prepare_gen2_to_gen3(
-                    (source_save[0], source_record), national_species, destination)
-            else:
-                prepared, message = prepare_copy(generation, (source_save[0], source_record), destination)
-            if not prepared:
-                raise LinkNetworkError(message)
-            copy_with_sync(remote_original, os.path.join(prepared, "peer-original.srm"))
-            shutil.rmtree(session, ignore_errors=True)
-            session = prepared
-            local_output, peer_output = None, session_output(session, "destination-")
-            review_right = {"name": "Empty PC slot", "box": destination_box, "slot": destination_slot}
-        if not peer_output or (action == "trade" and not local_output):
-            raise LinkNetworkError("Blink could not find its protected working copies.")
-        _wire_send(connection, {"type": "butterfly-link-prepared", "action": action,
-                                "record": _public_record(source_record)})
-        _send_save_copy(connection, peer_output, "prepared-by-%s" % _device_name())
-        debug("remote host sent verified prepared peer copy")
-        _wire_send(connection, {"type": "butterfly-link-review", "action": action})
-        peer_review = _wire_receive(connection, 120.0)
-        if peer_review.get("type") != "butterfly-link-review" or not peer_review.get("approved"):
-            _remote_abort(connection, "The other Flip declined the final review. Original saves are unchanged.")
-            notice(frontend, "REMOTE TRANSFER CANCELLED", "The other Flip declined the final review. Original saves are unchanged.")
-            return
-        host_left = (source_save[0], source_record)
-        host_right = ("%s's save" % peer, review_right)
-        if not confirm_transfer(frontend, "REMOTE COPIES READY - COMMIT?", host_left, host_right, action=action):
-            _remote_abort(connection, "Host declined the final review. Original saves are unchanged.")
-            return
-        if local_output:
-            success, message = commit_remote_output(session, source_save[0], local_output)
-            if not success:
-                _remote_abort(connection, message)
-                notice(frontend, "HOST COMMIT FAILED", message)
-                return
-            debug("remote host committed local output")
-        _wire_send(connection, {"type": "butterfly-link-host-committed", "action": action})
-        final = _wire_receive(connection, 45.0)
-        if final.get("type") != "butterfly-link-peer-committed":
-            notice(frontend, "REMOTE COMMIT INCOMPLETE",
-                   "This Flip's original backup is preserved. The other Flip did not confirm its commit.")
-            return
-        write_session_value(session, "remote-peer-confirmed", "COMMITTED")
-        notice(frontend, "REMOTE %s COMPLETE" % action.upper(),
-               completion_message(action), completion=True)
-    except (OSError, LinkNetworkError, KeyError, ValueError) as error:
-        _remote_abort(connection, str(error))
-        notice(frontend, "REMOTE TRANSFER FAILED", str(error))
-    finally:
-        # Prepared sessions are intentionally retained for recovery/audit.
-        pass
-
-
-def remote_join_transfer(frontend: 'SDLFrontEnd', connection: socket.socket, host: str) -> None:
-    """Choose the joined Flip's save, receive its working copy, and commit it."""
-    proposal = _wire_receive(connection, 180.0)
-    debug("remote join received proposal from %s" % host)
-    if proposal.get("type") == "butterfly-link-abort":
-        notice(frontend, "REMOTE TRANSFER CANCELLED", str(proposal.get("message", "The host cancelled.")))
-        return
-    if proposal.get("type") != "butterfly-link-proposal":
-        raise LinkNetworkError("The host did not send a valid transfer proposal.")
-    try:
-        generation, action = int(proposal["generation"]), str(proposal["action"])
-        destination_generation = int(proposal.get("destination_generation", generation))
-    except (KeyError, TypeError, ValueError) as error:
-        raise LinkNetworkError("The host sent an invalid transfer proposal.") from error
-    if generation not in (1, 2, 3) or action not in ("trade", "copy"):
-        raise LinkNetworkError("This host requested an unsupported transfer.")
-    mode = proposal.get("mode", "gen%d" % generation)
-    if (_remote_generation(mode) != generation or
-            _remote_destination_generation(mode) != destination_generation or
-            (generation != destination_generation and action != "copy")):
-        raise LinkNetworkError("This host requested an unsupported generation conversion.")
-    local_save = choose_save(frontend, destination_generation, "JOINED FLIP SAVE")
-    if not local_save:
-        _remote_abort(connection, "Joined Flip cancelled before choosing a save.")
-        return
-    local_cache = ensure_sprite_cache(frontend, destination_generation, local_save[0])
-    if not local_cache:
-        _remote_abort(connection, "Joined Flip could not prepare its local sprite cache.")
-        return
-    if action == "trade":
-        local_record = choose_record(frontend, "YOUR POKEMON", local_save, local_cache)
-        if not local_record:
-            _remote_abort(connection, "Joined Flip cancelled before choosing a Pokémon.")
-            return
-        selection = {"type": "butterfly-link-selection", "action": action,
-                     "record": _public_record(local_record)}
-        right_record = local_record
-    else:
-        destination = choose_copy_destination(frontend, destination_generation, local_save)
-        if not destination:
-            _remote_abort(connection, "Joined Flip cancelled before choosing a PC destination.")
-            return
-        box, slot = destination
-        selection = {"type": "butterfly-link-selection", "action": action, "box": box, "slot": slot}
-        right_record = {"name": "Empty PC slot", "box": box, "slot": slot}
-    _wire_send(connection, selection)
-    session = new_session()
-    try:
-        local_original = local_save[0]
-        _send_save_copy(connection, local_original, "original-from-%s" % _device_name())
-        debug("remote join sent verified local save")
-        prepared = _wire_receive(connection, 60.0)
-        if prepared.get("type") == "butterfly-link-abort":
-            notice(frontend, "REMOTE TRANSFER CANCELLED", str(prepared.get("message", "The host cancelled.")))
-            return
-        if prepared.get("type") != "butterfly-link-prepared" or prepared.get("action") != action:
-            raise LinkNetworkError("The host did not prepare a compatible working save.")
-        output = os.path.join(session, "prepared-from-host.srm")
-        _receive_save_copy(connection, output)
-        if save_metadata(output)[0] != destination_generation:
-            raise LinkNetworkError("The prepared save failed destination-generation validation.")
-        debug("remote join received verified prepared output")
-        review = _wire_receive(connection, 30.0)
-        if review.get("type") != "butterfly-link-review" or review.get("action") != action:
-            raise LinkNetworkError("The host did not request the expected final review.")
-        host_record = proposal.get("record", {"name": "Host Pokémon"})
-        if not confirm_transfer(frontend, "REMOTE COPIES READY - COMMIT?",
-                                ("%s's save" % host, host_record), (local_original, right_record), action=action):
-            _wire_send(connection, {"type": "butterfly-link-review", "approved": False})
-            return
-        _wire_send(connection, {"type": "butterfly-link-review", "approved": True})
-        decision = _wire_receive(connection, 90.0)
-        if decision.get("type") == "butterfly-link-abort":
-            notice(frontend, "REMOTE TRANSFER CANCELLED", str(decision.get("message", "The host cancelled.")))
-            return
-        if decision.get("type") != "butterfly-link-host-committed":
-            raise LinkNetworkError("The host did not confirm its local commit.")
-        success, message = commit_remote_output(session, local_original, output)
-        if not success:
-            _remote_abort(connection, message)
-            notice(frontend, "JOINED COMMIT FAILED", message)
-            return
-        debug("remote join committed local output")
-        _wire_send(connection, {"type": "butterfly-link-peer-committed"})
-        notice(frontend, "REMOTE %s COMPLETE" % action.upper(),
-               completion_message(action), completion=True)
-    except (OSError, LinkNetworkError, KeyError, ValueError) as error:
-        _remote_abort(connection, str(error))
-        notice(frontend, "REMOTE TRANSFER FAILED", str(error))
-
-
-def remote_session_workflow(frontend: 'SDLFrontEnd') -> None:
-    """Pair two devices and run a protected save transfer."""
-    role = choose_list(frontend, "REMOTE TRANSFER",
-                       "Both Flips must be on the same Wi-Fi network.",
-                       [("HOST", "Create a Blink session"),
-                        ("JOIN", "Join a session created by another Flip")])
-    if role is None:
-        return
-    if role == 0:
-        # Generation conversions reuse the tested local copy-only helpers.
-        remote_options = REMOTE_MODES
-        mode_index = choose_list(frontend, "HOST: CHOOSE TRANSFER TYPE",
-                                 "The joined Flip will be limited to compatible saves.",
-                                 [(tag, detail) for tag, detail, _mode in remote_options])
-        if mode_index is None:
-            return
-        mode = remote_options[mode_index][2]
-        session_id = uuid.uuid4().hex
-        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        announcer = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        connection = None
-        try:
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            listener.bind(("", LAN_SESSION_PORT))
-            listener.listen(1)
-            listener.setblocking(False)
-            announcer.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            last_announce = 0.0
-            while True:
-                if time.monotonic() - last_announce > 0.6:
-                    _announce(announcer, session_id, mode)
-                    last_announce = time.monotonic()
-                frontend.draw_list("HOSTING BLINK",
-                                   "Mode: %s. Waiting for another Flip to join." % remote_options[mode_index][0],
-                                   [("WI-FI", "Session visible to nearby ButterflyOS devices")], 0,
-                                   "B / MENU Cancel host session")
-                key = frontend.next_key()
-                if key in (KEY_ESCAPE, KEY_B, ord("B"), KEY_CANCEL, ord("X")):
-                    return
-                ready, _write, _error = select.select([listener], [], [], 0)
-                if ready:
-                    connection, address = listener.accept()
-                    hello = _wire_receive(connection, 3.0)
-                    if (hello.get("type") != "butterfly-link-join" or
-                            hello.get("version") != LAN_PROTOCOL_VERSION or
-                            hello.get("session") != session_id):
-                        connection.close(); connection = None; continue
-                    choice = choose_list(frontend, "JOIN REQUEST",
-                                         "%s at %s wants to join." % (hello.get("device", "ButterflyOS"), address[0]),
-                                         [("ACCEPT", "Pair for %s" % remote_options[mode_index][0]),
-                                          ("DECLINE", "Keep waiting for another device")])
-                    if choice != 0:
-                        _wire_send(connection, {"type": "butterfly-link-declined"})
-                        connection.close(); connection = None; continue
-                    _wire_send(connection, {"type": "butterfly-link-paired", "mode": mode,
-                                            "host": _device_name()})
-                    remote_host_transfer(frontend, connection, mode,
-                                         str(hello.get("device", "the other Flip")))
-                    return
-                time.sleep(0.02)
-        except (OSError, LinkNetworkError) as error:
-            notice(frontend, "HOST SESSION FAILED", str(error))
-        finally:
-            if connection:
-                connection.close()
-            listener.close(); announcer.close()
-    else:
-        hosts = _discover_hosts(frontend)
-        if not hosts:
-            notice(frontend, "NO HOST FOUND", "Start Host Session on the other Flip, then try Join again.")
-            return
-        items = []
-        for host in hosts:
-            label = "%s  •  %s" % (host.get("host", "ButterflyOS"), host.get("ip", "local network"))
-            items.append((str(host.get("mode", "LINK")).upper()[:12], label[:58]))
-        selected = choose_list(frontend, "JOIN BLINK",
-                               "Choose the Flip hosting the session.", items)
-        if selected is None:
-            return
-        host = hosts[selected]
-        try:
-            connection = socket.create_connection((host["ip"], int(host.get("port", LAN_SESSION_PORT))), 5.0)
-            _wire_send(connection, {"type": "butterfly-link-join", "version": LAN_PROTOCOL_VERSION,
-                                    "session": host["session"], "device": _device_name()})
-            frontend.draw_list("JOINING BLINK", "Waiting for the host to approve this device.",
-                               [("WAITING", "The host must select Accept")], 0, "B / MENU Cancel")
-            answer = _wire_receive(connection, 10.0)
-            if answer.get("type") == "butterfly-link-paired":
-                remote_join_transfer(frontend, connection, str(answer.get("host", "the host")))
-            elif answer.get("type") == "butterfly-link-declined":
-                notice(frontend, "JOIN DECLINED", "The host declined this pairing request.")
-            else:
-                notice(frontend, "JOIN FAILED", "The host returned an invalid pairing response.")
-        except (OSError, KeyError, ValueError, LinkNetworkError) as error:
-            notice(frontend, "JOIN FAILED", str(error))
-        finally:
-            try:
-                connection.close()
-            except UnboundLocalError:
-                pass
-
-
 class SDLFrontEnd:
-    def __init__(self, keyboard_bridge: bool = False) -> None:
+    def __init__(self, keyboard_bridge: bool = False, title: str = "ButterflyOS Pokemon") -> None:
+        self.art_window = self.art_renderer = self.art_texture = None
+        self.art_window_id = None
+        self.art_dirty = True
         lib_name = ctypes.util.find_library("SDL2") or "libSDL2-2.0.so.0"
         ttf_name = ctypes.util.find_library("SDL2_ttf") or "libSDL2_ttf-2.0.so.0"
         self.sdl = ctypes.CDLL(lib_name)
@@ -951,6 +359,8 @@ class SDLFrontEnd:
         self.keyboard_bridge = keyboard_bridge
         self.closed = False
         self.focused = False
+        if TOOL_LAYOUT == "dual":
+            os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
         init_flags = SDL_INIT_VIDEO if keyboard_bridge else (SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)
         if self.sdl.SDL_Init(init_flags) != 0:
             raise RuntimeError(self.sdl.SDL_GetError().decode("utf-8", "replace"))
@@ -961,7 +371,7 @@ class SDLFrontEnd:
             raise RuntimeError(self.sdl.SDL_GetError().decode("utf-8", "replace"))
         flags = SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS
         self.window = self.sdl.SDL_CreateWindow(
-            b"ButterflyOS Pokemon",
+            title.encode("utf-8"),
             int(os.environ.get("BTOOLS_WINDOW_X", "1024" if TOOL_LAYOUT == "dual" else "0")),
             int(os.environ.get("BTOOLS_WINDOW_Y", "0")),
             int(os.environ.get("BTOOLS_WINDOW_WIDTH", "1024" if TOOL_LAYOUT == "dual" else str(WIDTH))),
@@ -970,9 +380,10 @@ class SDLFrontEnd:
         if not self.window:
             self.close()
             raise RuntimeError(self.sdl.SDL_GetError().decode("utf-8", "replace"))
-        self.renderer = self.sdl.SDL_CreateRenderer(
-            self.window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
-        )
+        self.software_rendering = TOOL_LAYOUT == "dual" and title in ("Blink", "Bdex", "Bslap")
+        renderer_flags = (SDL_RENDERER_SOFTWARE if self.software_rendering else
+                          SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC)
+        self.renderer = self.sdl.SDL_CreateRenderer(self.window, -1, renderer_flags)
         if not self.renderer:
             self.close()
             raise RuntimeError(self.sdl.SDL_GetError().decode("utf-8", "replace"))
@@ -996,12 +407,50 @@ class SDLFrontEnd:
         self.fonts = {}
         self.textures = {}
 
+        if title in ("Blink", "Bdex", "Bslap") and TOOL_LAYOUT == "dual" and os.environ.get("BTOOLS_ROOT"):
+            self.open_art(title)
+
+    def open_art(self, title):
+        path = Path(os.environ['BTOOLS_ROOT']) / 'assets/icon.png'
+        sdl = self.sdl
+        image = ctypes.CDLL('libSDL2_image-2.0.so.0')
+        image.IMG_LoadTexture.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        image.IMG_LoadTexture.restype = ctypes.c_void_p
+        self.art_window = sdl.SDL_CreateWindow(
+            (title + ' Artwork').encode('utf-8'), 1024, 0, 1024, 768,
+            SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS)
+        if not self.art_window:
+            return
+        self.art_window_id = sdl.SDL_GetWindowID(self.art_window)
+        self.art_renderer = sdl.SDL_CreateRenderer(self.art_window, -1, SDL_RENDERER_SOFTWARE)
+        if not self.art_renderer:
+            return
+        self.art_texture = image.IMG_LoadTexture(self.art_renderer, os.fsencode(path))
+        if not self.art_texture:
+            return
+        width, height = ctypes.c_int(), ctypes.c_int()
+        if sdl.SDL_QueryTexture(self.art_texture, None, None, ctypes.byref(width),
+                                ctypes.byref(height)) == 0:
+            sdl.SDL_RenderSetLogicalSize(self.art_renderer, width.value, height.value)
+
+    def draw_art(self):
+        if self.art_texture and self.art_dirty:
+            self.art_dirty = False
+            sdl = self.sdl
+            sdl.SDL_SetRenderDrawColor(self.art_renderer, 0, 0, 0, 255)
+            sdl.SDL_RenderClear(self.art_renderer)
+            sdl.SDL_RenderCopy(self.art_renderer, self.art_texture, None, None)
+            sdl.SDL_RenderPresent(self.art_renderer)
+
     def present(self) -> None:
+        self.draw_art()
         self.sdl.SDL_RenderPresent(self.renderer)
         if not self.focused and os.environ.get('SWAYSOCK'):
             result = subprocess.run(['swaymsg', '[title="^(ButterflyOS Pokemon|Blink|Bdex|Bslap)$"]',
                                      'focus'], capture_output=True, check=False)
             self.focused = result.returncode == 0
+        if self.software_rendering:
+            time.sleep(0.016)
 
     def refresh_text_scale(self) -> None:
         # Wayland fullscreen size may arrive after the first frame. Recheck
@@ -1034,6 +483,8 @@ class SDLFrontEnd:
         s.SDL_CreateWindow.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int,
                                        ctypes.c_int, ctypes.c_int, ctypes.c_uint32]
         s.SDL_CreateWindow.restype = ctypes.c_void_p
+        s.SDL_GetWindowID.argtypes = [ctypes.c_void_p]
+        s.SDL_GetWindowID.restype = ctypes.c_uint32
         s.SDL_DestroyWindow.argtypes = [ctypes.c_void_p]
         s.SDL_CreateRenderer.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_uint32]
         s.SDL_CreateRenderer.restype = ctypes.c_void_p
@@ -1253,6 +704,30 @@ class SDLFrontEnd:
         rectangle = SDL_Rect(x, y, w, h)
         self.sdl.SDL_RenderFillRect(self.renderer, ctypes.byref(rectangle))
 
+    def draw_rgba(self, image, x, y, scale=1):
+        width, height, rgba = image
+        pixels = (ctypes.c_ubyte * len(rgba)).from_buffer_copy(rgba)
+        create_surface = self.sdl.SDL_CreateRGBSurfaceFrom
+        create_surface.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint32] * 4
+        create_surface.restype = ctypes.c_void_p
+        surface = create_surface(pixels, width, height, 32, width * 4,
+                                 0xFF, 0xFF00, 0xFF0000, 0xFF000000)
+        if not surface:
+            return
+        texture = self.sdl.SDL_CreateTextureFromSurface(self.renderer, surface)
+        self.sdl.SDL_FreeSurface(surface)
+        if not texture:
+            return
+        try:
+            nearest = getattr(self.sdl, 'SDL_SetTextureScaleMode', None)
+            if nearest is not None:
+                nearest.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                nearest(texture, 0)
+            destination = SDL_Rect(x, y, width * scale, height * scale)
+            self.sdl.SDL_RenderCopy(self.renderer, texture, None, ctypes.byref(destination))
+        finally:
+            self.sdl.SDL_DestroyTexture(texture)
+
     def outline(self, x: int, y: int, w: int, h: int, color: tuple[int, int, int], width: int = 2) -> None:
         self.sdl.SDL_SetRenderDrawColor(self.renderer, *color, 255)
         for offset in range(width):
@@ -1410,6 +885,8 @@ class SDLFrontEnd:
         while self.sdl.SDL_PollEvent(event):
             event_type = int.from_bytes(event.raw[0:4], "little")
             if event_type == 0x200 and event.raw[12] in (1, 3, 5, 6, 9, 18):
+                if int.from_bytes(event.raw[8:12], "little") == self.art_window_id:
+                    self.art_dirty = True
                 return KEY_REDRAW
             if event_type == SDL_QUIT:
                 return KEY_ESCAPE
@@ -1468,6 +945,12 @@ class SDLFrontEnd:
             self.ttf.TTF_CloseFont(opened)
         if getattr(self, "fonts", None) is not None:
             self.fonts.clear()
+        if self.art_texture:
+            self.sdl.SDL_DestroyTexture(self.art_texture)
+        if self.art_renderer:
+            self.sdl.SDL_DestroyRenderer(self.art_renderer)
+        if self.art_window:
+            self.sdl.SDL_DestroyWindow(self.art_window)
         if getattr(self, "renderer", None):
             self.sdl.SDL_DestroyRenderer(self.renderer)
             self.renderer = None
@@ -1742,6 +1225,7 @@ DEBUG_LOG = "/storage/.config/butterflyos/logs/butterfly-link.log"
 def debug(message: str) -> None:
     """Leave a tiny breadcrumb for diagnosing an on-device UI exit."""
     try:
+        os.makedirs(os.path.dirname(DEBUG_LOG), exist_ok=True)
         with open(DEBUG_LOG, "a", encoding="utf-8") as handle:
             handle.write("[%s] %s\n" % (time.strftime("%FT%TZ", time.gmtime()), message))
     except OSError:
@@ -1837,10 +1321,9 @@ Gen 3 Pokemon cannot move backward to earlier generations.
 Only boxed Pokemon can be transferred; party Pokemon are preview-only.
 Supported trade evolutions are optional and apply only to the protected copy.
 Gen 2 to Gen 3 uses a documented conversion, not an official link cable.
-Wi-Fi supports same-generation trades/copies, Gen 1 to 2 copies,
-and Gen 2 to 3 copies. Cross-generation copies keep the source unchanged.
+Cross-generation copies keep the source unchanged.
 Gen 2 to 3 keeps matching held items, using the same local conversion rules.
-Both Flips must approve before applying a remote transfer.
+For live trading between devices, open Bslap from Tools.
 Every operation requires an explicit final Commit confirmation.
 """)
 
@@ -3291,7 +2774,7 @@ def save_event_game_running() -> bool:
             continue
         try:
             with open("/proc/" + name + "/comm", encoding="utf-8") as handle:
-                if handle.read().strip() in ("retroarch", "retroarch32"):
+                if handle.read().strip() in ("retroarch", "retroarch32", "drastic", "superdrastic", "melonds", "desmume"):
                     return True
         except (FileNotFoundError, PermissionError):
             continue
@@ -3554,6 +3037,369 @@ def choose_gen1_local_save(frontend: SDLFrontEnd) -> Optional[tuple[str, str, st
         gen1_gift_workflow(frontend, stadium=choice == len(saves) + 1)
 
 
+def choose_nds_boxed(frontend, records, title):
+    boxes = {}
+    for record in records:
+        if record["kind"] == "box":
+            boxes.setdefault(record["box"], []).append(record)
+    if not boxes:
+        notice(frontend, "NO BOXED POKÉMON", "Deposit a Pokémon into a PC box and save in-game first.")
+        return
+    box_numbers = sorted(boxes)
+    while True:
+        choice = choose_list(frontend, title, "Choose a PC box.",
+                             [(f"BOX {box + 1}", f"{len(boxes[box])} Pokémon") for box in box_numbers])
+        if choice is None:
+            return
+        members = boxes[box_numbers[choice]]
+        choice = choose_list(frontend, "CHOOSE POKÉMON", "B returns to box selection.",
+                             [(record["name"], f"Slot {record['slot'] + 1} | Lv. {record['level']} | OT {record['ot']}")
+                              for record in members])
+        if choice is not None:
+            return members[choice]
+
+
+def nds_local_workflow(frontend: SDLFrontEnd, generation: int) -> None:
+    events = gen4_event_workflow if generation == 4 else gen5_event_workflow
+    while True:
+        choice = choose_list(frontend, f"GEN {generation}", "Choose a local action.",
+                             [("COPY POKÉMON", "Browse a PC box and copy to another save"),
+                              ("TRADE POKÉMON", "Swap two boxed Pokémon between saves"),
+                              ("GIFTS AND EVENTS", "Queue a compatible Wonder Card")])
+        if choice is None:
+            return
+        if choice == 0:
+            nds_copy_workflow(frontend, generation)
+        elif choice == 1:
+            nds_copy_workflow(frontend, generation, trade=True)
+        else:
+            events(frontend)
+
+
+def nds_copy_workflow(frontend: SDLFrontEnd, generation: int, trade=False, migrate=False) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "blink_nds_archive", Path(__file__).with_name("butterflyos-bdex.py"))
+    archive = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(archive)
+    reader = archive.nds_reader()
+    gen4, gen5 = archive.nds_formats()
+
+    target_generation = 5 if migrate else generation
+
+    def select_save(title, candidates, save_generation):
+        choice = choose_list(frontend, title, f"Choose an English Gen {save_generation} battery save.",
+                             [(profile[1].title(), str(path).removeprefix("/storage/"))
+                              for path, profile in candidates])
+        return candidates[choice] if choice is not None else None
+
+    try:
+        if save_event_game_running() or archive.game_running():
+            raise ValueError("Save in-game and exit the emulator before copying Pokémon.")
+        saves = reader.matches(generation)
+        if not saves:
+            notice(frontend, f"NO GEN {generation} SAVES", "Add a matching English .nds ROM and battery save.")
+            return
+        selected = select_save("SOURCE SAVE", saves, generation)
+        if selected is None:
+            return
+        source, source_profile = selected
+        sizes = (reader.SAVE_SIZE, reader.SAVE_SIZE + 122)
+        source, original_source = archive.read_stable(source, sizes)
+        _, _, _, records = reader.records(original_source, source_profile, gen4, gen5)
+        record = choose_nds_boxed(frontend, records, "SOURCE PC BOX")
+        if record is None:
+            return
+        candidates = reader.matches(target_generation) if migrate else saves
+        destinations = [(path, game) for path, game in candidates if not path.samefile(source)]
+        if not destinations:
+            notice(frontend, "NO MATCHING DESTINATION",
+                   f"Add another English Gen {target_generation} ROM and battery save.")
+            return
+        selected = select_save("DESTINATION SAVE", destinations, target_generation)
+        if selected is None:
+            return
+        target, profile = selected
+        target, original_target = archive.read_stable(target, sizes)
+        if trade:
+            _, _, _, records = reader.records(original_target, profile, gen4, gen5)
+            partner = choose_nds_boxed(frontend, records, "DESTINATION PC BOX")
+            if partner is None:
+                return
+            plan = []
+            names = reader.catalog(generation)["names"]
+            for outgoing, incoming in ((record, partner), (partner, record)):
+                evolve = reader.evolution_candidate(outgoing, incoming, generation)
+                if evolve is not None:
+                    title = f"{names[outgoing['species']]} → {names[evolve[0]]}"
+                    item_note = "The held evolution item will be consumed." if evolve[1] else "The current held item is kept."
+                    selection = choose_list(frontend, title, item_note,
+                                            [("KEEP AS IS", "Trade without evolving"),
+                                             ("EVOLVE", "Preserve any player-assigned nickname"),
+                                             ("CANCEL TRADE", "Leave both saves unchanged")])
+                    if selection is None or selection == 2:
+                        return
+                    if selection == 0:
+                        evolve = None
+                plan.append(reader.apply_trade_evolution(outgoing, generation, evolve))
+            reader.check_same_generation_destination(plan[0], profile, source_profile)
+            reader.check_same_generation_destination(plan[1], source_profile, profile)
+            outputs = (reader.replace_box_record(original_source, source_profile, gen4, gen5, record, plan[1]),
+                       reader.replace_box_record(original_target, profile, gen4, gen5, partner, plan[0]))
+            if choose_list(frontend, f"CONFIRM GEN {generation} TRADE",
+                           f"{record['name']} ↔ {partner['name']}. Both saves are backed up.",
+                           [("CANCEL", "Leave both saves unchanged"), ("TRADE", "Swap both Pokémon")]) != 1:
+                return
+            if save_event_game_running() or archive.game_running():
+                raise ValueError("Exit the emulator before changing either save.")
+            session = new_session()
+            for side, path, original, output in (
+                    ("left", source, original_source, outputs[0]),
+                    ("right", target, original_target, outputs[1])):
+                with open(os.path.join(session, side + "-output.dsv"), "xb") as handle:
+                    handle.write(output)
+                write_session_value(session, side + "-original", str(path))
+                write_session_value(session, "original-" + side + "-sha256", hashlib.sha256(original).hexdigest())
+            write_session_value(session, "state", "READY")
+            ok, message = commit_swap(session)
+            notice(frontend, "TRADE COMPLETE" if ok else "TRADE DID NOT COMPLETE", message)
+            return
+        raw = reader.battery(original_target)
+        if target_generation == 4:
+            _, empty = reader.gen4_empty_slots(raw, profile, gen4)
+            prepare = reader.prepare_gen4_copy
+            save_format = gen4
+        else:
+            empty = reader.gen5_empty_slots(raw, profile, gen5)
+            prepare = reader.prepare_gen5_copy
+            save_format = gen5
+        if not empty:
+            notice(frontend, "NO FREE PC SLOT", "Make room in the destination PC and save in-game.")
+            return
+        box_numbers = sorted(empty)
+        choice = choose_list(frontend, "DESTINATION PC BOX", "Blink will use the first free slot in this box.",
+                             [(f"BOX {box + 1}", f"{len(empty[box])} free slots") for box in box_numbers])
+        if choice is None:
+            return
+        box = box_numbers[choice]
+        slot = min(empty[box])
+        item_note = ""
+        if migrate:
+            record, old_item, new_item = reader.convert_gen4_to_gen5(record)
+            if old_item:
+                item = reader.catalog(5)["items"].get(str(new_item), str(new_item))
+                item_note = f" Held item kept: {item}." if new_item else " No equivalent Gen 5 held item."
+        else:
+            reader.check_same_generation_destination(bytes.fromhex(record["raw"]), profile, source_profile)
+        prepared = prepare(original_target, profile, save_format, record, box, slot)
+        title = "CONFIRM GEN 4 → GEN 5 COPY" if migrate else f"CONFIRM GEN {generation} COPY"
+        if choose_list(frontend, title,
+                       f"{record['name']} → {target.name}, Box {box + 1}, Slot {slot + 1}.{item_note}",
+                       [("CANCEL", "Keep both saves as they are"),
+                        ("COPY", "Keep the source Pokémon and back up the destination")]) != 1:
+            return
+        if save_event_game_running() or archive.game_running():
+            raise ValueError("Exit the emulator before changing the save.")
+        session = new_session()
+        with open(os.path.join(session, "destination-output.dsv"), "xb") as handle:
+            handle.write(prepared)
+        for side, path, original in (("source", source, original_source), ("destination", target, original_target)):
+            write_session_value(session, side + "-original", str(path))
+            write_session_value(session, "original-" + side + "-sha256", hashlib.sha256(original).hexdigest())
+        write_session_value(session, "state", "READY")
+        ok, message = commit_copy(session)
+        notice(frontend, "COPY COMPLETE" if ok else "COPY DID NOT COMPLETE",
+               f"Copied into Box {box + 1}, Slot {slot + 1}. Load the in-game save. {message}" if ok else message)
+    except (OSError, ValueError, archive.BdexError) as error:
+        notice(frontend, "COPY STOPPED", str(error))
+
+
+def gen4_event_workflow(frontend: SDLFrontEnd) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "butterflyos_gen4_event", os.path.join(os.path.dirname(__file__), "butterflyos-gen4-event.py"))
+    events = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(events)
+    families = ("dp", "platinum", "hgss")
+    labels = ("DIAMOND / PEARL", "PLATINUM", "HEARTGOLD / SOULSILVER")
+    choice = choose_list(frontend, "GEN 4 EVENTS", "Choose an English game.",
+                         [(label, "Mystery Gift events") for label in labels])
+    if choice is None:
+        return
+    family = families[choice]
+    label = labels[choice]
+    saves = events.find_event_saves(family)
+    if not saves:
+        notice(frontend, "NO COMPATIBLE SAVE", f"Save in-game using English {label}, then exit the emulator.")
+        return
+    choice = choose_list(frontend, label, "Choose a battery save.",
+                         [("SAVE", str(path.relative_to("/storage"))) for path in saves])
+    if choice is None:
+        return
+    path = str(saves[choice])
+    native_events = [(key, title, detail) for key, (title, detail, _, _, game, _) in events.EVENTS.items()
+                     if game == family]
+    gifts = [(key, title, "Claim from the deliveryman")
+             for key, title in events.available_gifts(family)]
+    title = "POKÉMON GIFTS"
+    available = gifts
+    if native_events:
+        categories = [("EVENTS", "Key items and Pokémon that unlock encounters"),
+                      (title, "Standalone distribution Pokémon")]
+        category = choose_list(frontend, "GEN 4 MYSTERY GIFT", "Choose a gift category.", categories)
+        if category is None:
+            return
+        title = categories[category][0]
+        available = native_events if category == 0 else gifts
+    choice = choose_list(frontend, title, "Normal in-game prerequisites apply.",
+                         [(title.upper(), detail) for _, title, detail in available])
+    if choice is None:
+        return
+    event, title, _ = available[choice]
+    card = f"/storage/.config/butterflyos/blink/gen4/{event}.wc4"
+    queue_nds_gift(frontend, path, title, card,
+                   lambda save, payload: events.prepare_event(save, payload, event, family))
+
+
+def gen5_event_workflow(frontend: SDLFrontEnd) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "butterflyos_gen5_event", os.path.join(os.path.dirname(__file__), "butterflyos-gen5-event.py"))
+    events = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(events)
+    saves = events.find_saves()
+    if not saves:
+        notice(frontend, "NO COMPATIBLE SAVE", "Save in English Black, White, Black 2 or White 2, then exit.")
+        return
+    choice = choose_list(frontend, "GEN 5 MYSTERY GIFT", "Choose a battery save.",
+                         [(events.GAME_NAMES[version], str(path.relative_to("/storage")))
+                          for path, version in saves])
+    if choice is None:
+        return
+    path, version = saves[choice]
+    available = [gift for gift in (*events.GIFTS, events.LIBERTY_PASS) if version in gift[3]]
+    choice = choose_list(frontend, "GEN 5 GIFTS", "Choose a Wonder Card.",
+                         [(gift[1], "Victini at Liberty Garden" if gift == events.LIBERTY_PASS
+                           else "Claim from the deliveryman") for gift in available])
+    if choice is None:
+        return
+    gift = available[choice]
+    filename, title, _, _, _ = gift
+    message = "Claim the gift from the deliveryman in a Pokémon Center."
+    if gift == events.LIBERTY_PASS:
+        message = "Claim the Liberty Pass from the deliveryman, then take the boat from Castelia City."
+    queue_nds_gift(frontend, str(path), title,
+                   os.path.join("/storage/.config/butterflyos/blink/gen5", filename),
+                   lambda save, payload: events.prepare_event(save, payload, gift), message)
+
+
+def queue_nds_gift(frontend, path, title, card, prepare,
+                   success_message="Load your in-game save and speak to the deliveryman in a Poké Mart."):
+    try:
+        if save_event_game_running():
+            raise ValueError("Exit the emulator before preparing the event.")
+        with open(path, "rb") as handle:
+            original = handle.read()
+        with open(card, "rb") as handle:
+            prepared = prepare(original, handle.read())
+        if choose_list(frontend, f"QUEUE {title.upper()}?",
+                       "Blink keeps a backup of the original save.",
+                       [("CANCEL", "Keep the current save"), ("COMMIT", f"Queue {title}")]) != 1:
+            return
+        if save_event_game_running():
+            raise ValueError("Exit the emulator before changing the save.")
+        session = new_session()
+        output = os.path.join(session, "destination-" + os.path.basename(path))
+        with open(output, "xb") as handle:
+            handle.write(prepared)
+        write_session_value(session, "destination-original", path)
+        write_session_value(session, "original-destination-sha256", hashlib.sha256(original).hexdigest())
+        write_session_value(session, "state", "READY")
+        ok, message = commit_copy(session)
+        notice(frontend, f"{title.upper()} QUEUED" if ok else "EVENT NOT COMMITTED",
+               success_message if ok else message)
+    except FileNotFoundError as error:
+        notice(frontend, "WONDER CARD NEEDED" if error.filename == card else "EVENT NOT PREPARED",
+               f"Place the archived English {title} card at {card}"
+               if error.filename == card else str(error))
+    except (OSError, ValueError) as error:
+        notice(frontend, "EVENT NOT PREPARED", str(error))
+
+
+def gen3_to_gen4_workflow(frontend: SDLFrontEnd) -> None:
+    converter = "/storage/.config/butterflyos/blink/gen4/gen3-to-gen4"
+    if not os.access(converter, os.X_OK):
+        notice(frontend, "CONVERTER NEEDED", "The test converter has not been installed on this device.")
+        return
+    if save_event_game_running():
+        notice(frontend, "EXIT THE GAME", "Save in-game and exit the emulator before copying Pokémon.")
+        return
+    source = choose_save(frontend, 3, "SOURCE EMERALD SAVE")
+    if source is None:
+        return
+    source_path = source[0]
+    spec = importlib.util.spec_from_file_location(
+        "butterflyos_gen4_event", os.path.join(os.path.dirname(__file__), "butterflyos-gen4-event.py"))
+    events = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(events)
+    destinations = events.find_platinum_saves()
+    if not destinations:
+        notice(frontend, "NO PLATINUM SAVE", "Save in-game using English Platinum, then exit the emulator.")
+        return
+    session = None
+    try:
+        source_hash = _file_digest(source_path)
+        result = subprocess.run([converter, "list", source_path], text=True, capture_output=True, timeout=30)
+        if result.returncode:
+            raise ValueError(result.stderr.strip())
+        pokemon = [json.loads(line) for line in result.stdout.splitlines()]
+        if not pokemon:
+            notice(frontend, "NO BOXED POKEMON", "Deposit a hatched Pokémon in an Emerald PC box and save.")
+            return
+        pick = choose_list(frontend, "EMERALD PC", "Choose a Pokémon to copy.",
+                           [(mon["Nickname"], "Box %d / Slot %d / Level %d" %
+                             (mon["box"], mon["slot"], mon["CurrentLevel"])) for mon in pokemon])
+        if pick is None:
+            return
+        mon = pokemon[pick]
+        pick = choose_list(frontend, "DESTINATION PLATINUM SAVE", "Choose a destination with a free PC slot.",
+                           [("PLATINUM", str(path.relative_to("/storage"))) for path in destinations])
+        if pick is None:
+            return
+        destination = str(destinations[pick])
+        if _file_digest(source_path) != source_hash:
+            raise ValueError("The Emerald save changed. Reopen the copy tool to refresh the PC list.")
+        destination_hash = _file_digest(destination)
+        session = new_session()
+        output = os.path.join(session, "destination-" + os.path.basename(destination))
+        result = subprocess.run([converter, "copy", source_path, str(mon["box"]), str(mon["slot"]),
+                                 destination, output], text=True, capture_output=True, timeout=30)
+        if result.returncode:
+            raise ValueError(result.stderr.strip())
+        copied = json.loads(result.stdout)
+        write_session_value(session, "source-original", source_path)
+        write_session_value(session, "original-source-sha256", source_hash)
+        write_session_value(session, "destination-original", destination)
+        write_session_value(session, "original-destination-sha256", destination_hash)
+        write_session_value(session, "state", "READY")
+        prompt = "%s will go to Box %d, Slot %d. " % (copied["Nickname"], copied["box"], copied["slot"])
+        if copied["item_before"]:
+            prompt += "Held item kept. " if copied["item_after"] else "Held item will be dropped. "
+        if copied["moves_before"] != copied["moves_after"]:
+            prompt += "The move list changes under Pal Park rules. "
+        prompt += "Emerald stays intact. Blink backs up Platinum."
+        approval = choose_list(frontend, "COPY TO PLATINUM?", prompt,
+                               [("CANCEL", "Keep both saves as they are"), ("COMMIT", "Write the Platinum copy")])
+        if approval != 1:
+            shutil.rmtree(session)
+            return
+        if save_event_game_running():
+            raise ValueError("Exit the emulator before changing the save.")
+        ok, message = commit_copy(session)
+        notice(frontend, "COPY COMPLETE" if ok else "COPY FAILED", message)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        if session:
+            shutil.rmtree(session, ignore_errors=True)
+        notice(frontend, "COPY NOT PREPARED", str(error))
+
+
 def local_swap_workflow(frontend: SDLFrontEnd) -> None:
     debug("local transfer entered")
     generation_choice = choose_list(frontend, "LOCAL TRANSFER",
@@ -3562,7 +3408,11 @@ def local_swap_workflow(frontend: SDLFrontEnd) -> None:
                                      ("GEN 2", "Gold / Silver / Crystal"),
                                      ("GEN 3", "Ruby / Sapphire / Emerald / FRLG"),
                                      ("TIME CAPSULE", "Transfer a Gen 1 Pokémon into a Gen 2 save"),
-                                     ("GEN 2 → GEN 3", "Copy a Gen 2 Pokémon into a Gen 3 save")])
+                                     ("GEN 2 → GEN 3", "Copy a Gen 2 Pokémon into a Gen 3 save"),
+                                     ("GEN 4", "Copy or trade Pokémon, gifts and events"),
+                                     ("GEN 3 → GEN 4", "Copy from Emerald to English Platinum"),
+                                     ("GEN 5", "Copy or trade Pokémon, gifts and events"),
+                                     ("GEN 4 → GEN 5", "Copy a Gen 4 Pokémon into a Gen 5 save")])
     if generation_choice is None:
         return
     if generation_choice == 3:
@@ -3570,6 +3420,18 @@ def local_swap_workflow(frontend: SDLFrontEnd) -> None:
         return
     if generation_choice == 4:
         gen2_to_gen3_workflow(frontend)
+        return
+    if generation_choice == 5:
+        nds_local_workflow(frontend, 4)
+        return
+    if generation_choice == 6:
+        gen3_to_gen4_workflow(frontend)
+        return
+    if generation_choice == 7:
+        nds_local_workflow(frontend, 5)
+        return
+    if generation_choice == 8:
+        nds_copy_workflow(frontend, 4, migrate=True)
         return
     generation = generation_choice + 1
     debug("generation selected: %d" % generation)
@@ -3664,7 +3526,7 @@ def main() -> int:
     try:
         # Use the same mapped SDL controller events as Bdex and Bslap.
         # The keyboard bridge reverses the Flip's A/B labels in these menus.
-        frontend = SDLFrontEnd(keyboard_bridge=False)
+        frontend = SDLFrontEnd(keyboard_bridge=False, title="Blink")
         selected = 0
         while True:
             frontend.draw_page("main", selected)
@@ -3694,9 +3556,6 @@ def main() -> int:
                 if action == "local":
                     debug("main selected local transfer")
                     local_swap_workflow(frontend)
-                    continue
-                if action == "remote":
-                    remote_session_workflow(frontend)
                     continue
                 if action == "inspect":
                     notice(frontend, "READ-ONLY INSPECTION",

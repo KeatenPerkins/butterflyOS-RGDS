@@ -12,6 +12,7 @@ import re
 import ctypes
 import threading
 import sqlite3
+import struct
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -21,6 +22,9 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('bdex_web_engine', HERE / 'butterflyos-bdex.py')
 engine = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(engine)
+ds = engine.nds_reader()
+ds_catalog = ds.catalog
+ds_sprites = engine.load_module('bdex_nds_web_sprites', HERE / 'butterflyos-bdex-nds-sprites.py')
 
 
 def settings(path=CONFIG):
@@ -142,7 +146,7 @@ class Collection:
         result = {key: meta[key] for key in allowed if key in meta}
         result.update(id=row['id'], dex=row['dex'], game=row['game'], imported=row['imported'] / 1_000_000_000)
         cache = self.cache(meta.get('cache', ''), generation)
-        info = cache[1] if cache else {}
+        info = ds_catalog(generation) if generation >= 4 else cache[1] if cache else {}
         result['moves'] = [info.get('moves', {}).get(str(move), 'Move #%d' % move)
                            for move in meta.get('moves', []) if move]
         item = meta.get('held_item', 0)
@@ -153,7 +157,7 @@ class Collection:
         return result
 
     def collection(self, generation):
-        limit = {1: 151, 2: 251, 3: 386}[generation]
+        limit = engine.SPECIES_LIMITS[generation]
         names, rows = {}, []
         db = self.connect(generation)
         if db:
@@ -162,7 +166,9 @@ class Collection:
                 names = dict(db.execute('SELECT dex,name FROM catalog'))
                 rows = [self.record(row, generation) for row in db.execute(
                     'SELECT id,dex,game,metadata,imported FROM pokemon WHERE trashed IS NULL ORDER BY id')]
-        fallback = self.fallback_cache(generation)
+        if generation >= 4:
+            names.update(ds_catalog(generation)['names'])
+        fallback = self.fallback_cache(generation) if generation <= 3 else None
         if fallback:
             names.update({int(k): v for k, v in fallback[1]['names'].items()})
         counts = {}
@@ -181,6 +187,17 @@ class Collection:
         if not row:
             return None
         meta = json.loads(row['metadata'])
+        if generation >= 4:
+            roms = ds_sprites.find_roms(ds.ROOTS, ds.GAMES, generation)
+            if not roms:
+                return None
+            rom, code = roms.get(meta.get('game'), next(iter(roms.values())))
+            try:
+                image = ds_sprites.front_sprite(rom, code, row['dex'], meta.get('shiny', False),
+                                                meta.get('gender') == 'Female')
+            except (OSError, ValueError, struct.error):
+                return None
+            return ds_sprites.encode_png(image) if image else None
         cache = self.cache(meta.get('cache', ''), generation)
         if not cache:
             return None
@@ -237,11 +254,11 @@ class Handler(BaseHTTPRequestHandler):
                 name = {'/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/bdex.png': 'bdex.png'}[path]
                 kind = {'/': 'text/html; charset=utf-8', '/app.js': 'text/javascript; charset=utf-8', '/style.css': 'text/css; charset=utf-8', '/bdex.png': 'image/png'}[path]
                 return self.reply(200, (HERE / 'bdex-web' / name).read_bytes(), kind)
-            match = re.fullmatch(r'/api/collection/([123])', path)
+            match = re.fullmatch(r'/api/collection/([12345])', path)
             if match:
                 value = self.server.collection.collection(int(match[1]))
                 return self.reply(200, json.dumps(value).encode(), 'application/json')
-            match = re.fullmatch(r'/sprite/([123])/([1-9][0-9]{0,9})', path)
+            match = re.fullmatch(r'/sprite/([12345])/([1-9][0-9]{0,9})', path)
             if match:
                 data = self.server.collection.sprite(int(match[1]), int(match[2]))
                 return self.reply(200, data, 'image/png') if data else self.reply(404)

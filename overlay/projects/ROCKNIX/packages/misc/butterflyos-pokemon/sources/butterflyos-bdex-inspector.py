@@ -21,7 +21,7 @@ def vector(value, count, maximum):
 
 def inherited(record):
     generation = record.get('generation', 1)
-    if generation == 3:
+    if generation >= 3:
         return vector(record.get('ivs'), 6, 31)
     dvs = vector(record.get('dvs'), 4, 15)
     if dvs is None:
@@ -33,7 +33,7 @@ def inherited(record):
 
 def training(record):
     generation = record.get('generation', 1)
-    if generation == 3:
+    if generation >= 3:
         return vector(record.get('evs'), 6, 255)
     values = vector(record.get('stat_exp'), 5, 65535)
     return values + ([values[-1]] if generation == 2 else []) if values is not None else None
@@ -77,6 +77,8 @@ def effort_bonus(value):
 
 def calculated(record, info):
     generation = record.get('generation', 1)
+    if generation >= 4 and record.get('form'):
+        return None  # The DS catalog stores base-form stats.
     count = 5 if generation == 1 else 6
     base = vector(info.get('base_stats', {}).get(str(record.get('dex'))), count, 255)
     iv, effort, level = inherited(record), training(record), level_of(record, info)
@@ -84,16 +86,16 @@ def calculated(record, info):
         return None
     result = []
     for index, (b, v, e) in enumerate(zip(base, iv, effort)):
-        term = 2 * b + v + e // 4 if generation == 3 else 2 * (b + v) + effort_bonus(e)
+        term = 2 * b + v + e // 4 if generation >= 3 else 2 * (b + v) + effort_bonus(e)
         value = term * level // 100 + (level + 10 if index == 0 else 5)
-        if generation == 3:
+        if generation >= 3:
             if index == 0 and record.get('dex') == 292:  # Native Shedinja exception.
                 value = 1
             elif index:
                 personality = record.get('personality')
                 if type(personality) is not int:
                     return None
-                nature = personality % 25
+                nature = record.get('nature_index', personality % 25)
                 up, down = nature // 5 + 1, nature % 5 + 1
                 if up != down:
                     value = value * (11 if index == up else 9 if index == down else 10) // 10
@@ -107,18 +109,18 @@ def chart(record, info, mode):
     generation = record.get('generation', 1)
     labels = LABELS[:4] + ('Special',) if generation == 1 else LABELS
     if mode == 1:
-        maximum = 31 if generation == 3 else 15
-        return ('IVs' if generation == 3 else 'DVs', labels, inherited(record), maximum,
+        maximum = 31 if generation >= 3 else 15
+        return ('IVs' if generation >= 3 else 'DVs', labels, inherited(record), maximum,
                 'Scale 0–%d%s' % (maximum, '; HP derived' if generation < 3 else ''))
     if mode == 2:
-        maximum = 255 if generation == 3 else 65535
-        return ('EVs (training)' if generation == 3 else 'Stat Exp (training)', labels, training(record), maximum,
-                'EV total %d / 510; 252 effective/stat' % sum(record.get('evs', [])) if generation == 3
+        maximum = 255 if generation >= 3 else 65535
+        return ('EVs (training)' if generation >= 3 else 'Stat Exp (training)', labels, training(record), maximum,
+                'EV total %d / 510; 252 effective/stat' % sum(record.get('evs', [])) if generation >= 3
                 else 'Training counters; scale 0–65535')
     level = level_of(record, info)
     # One shared ceiling at a given level, based on the 255-byte base-stat
     # limit; do not rescale each Pokemon to make its strongest stat look full.
-    ceiling = ((604 if generation == 3 else 603) * level // 100 + level + 10) if level else 1
+    ceiling = ((604 if generation >= 3 else 603) * level // 100 + level + 10) if level else 1
     return ('Calculated stats', labels, calculated(record, info), ceiling,
             'Scale 0–%d at Lv. %s' % (ceiling, level) if level else 'Level unavailable')
 
@@ -170,11 +172,7 @@ def sprite(front, image, cx, cy, size=106):
     width, height, pixels = image
     scale = max(1, min(2, (size - 8) // max(width, height)))
     left, top = cx - width * scale // 2, cy - height * scale // 2
-    for y in range(height):
-        for x in range(width):
-            r, g, b, alpha = pixels[(y * width + x) * 4:(y * width + x) * 4 + 4]
-            if alpha:
-                front.fill(left + x * scale, top + y * scale, scale, scale, (r, g, b))
+    front.draw_rgba(image, left, top, scale)
 
 
 def draw(front, record, info, image, ident, page, mode, details, offset=0):
@@ -205,7 +203,8 @@ def draw(front, record, info, image, ident, page, mode, details, offset=0):
         radar(front, record, info, mode, 466, 267, 74)
         if page == 0:
             level = level_of(record, info)
-            species = info.get('names', {}).get(str(record['dex']), '')
+            names = info.get('names', {})
+            species = names.get(str(record['dex']), names.get(record['dex'], ''))
             source = (species + ' / ' if species and species != record['name'] else 'From ') + record['game'].title()
             front.draw_text(source, 36, 118, 13, (220, 231, 242))
             front.draw_text('Lv. %s   EXP %d' % (level or '?', record['experience']), 36, 141, 13, (173, 197, 220))

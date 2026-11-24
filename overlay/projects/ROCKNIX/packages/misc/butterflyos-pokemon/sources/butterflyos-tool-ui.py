@@ -31,10 +31,7 @@ class ToolUI:
             time.sleep(0.15)
             bridge = (not native_controller and self.controller is not None and
                       self.controller.poll() is None)
-            self.frontend = self.link.SDLFrontEnd(keyboard_bridge=bridge)
-            sdl = self.frontend.sdl
-            sdl.SDL_SetWindowTitle.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
-            sdl.SDL_SetWindowTitle(self.frontend.window, title.encode('utf-8'))
+            self.frontend = self.link.SDLFrontEnd(keyboard_bridge=bridge, title=title)
         except Exception:
             self.close()
             raise

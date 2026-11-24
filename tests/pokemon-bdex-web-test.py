@@ -57,7 +57,7 @@ class ViewerTests(unittest.TestCase):
         return result
 
     def test_authentication_covers_every_route(self):
-        for path in ('/', '/app.js', '/style.css', '/bdex.png', '/api/collection/1', '/sprite/1/1'):
+        for path in ('/', '/app.js', '/style.css', '/bdex.png', '/api/collection/1', '/api/collection/4', '/api/collection/5', '/sprite/1/1'):
             self.assertEqual(401, self.request(path, auth=False)[0])
         self.password = 'wrong'
         self.assertEqual(401, self.request('/')[0])
@@ -73,11 +73,17 @@ class ViewerTests(unittest.TestCase):
         self.assertNotIn(b'/private', body)
         self.assertNotIn(b'source_path', body)
         self.assertEqual(386, len(json.loads(self.request('/api/collection/3')[1])['species']))
+        for generation, limit in ((4, 493), (5, 649)):
+            status, body = self.request(f'/api/collection/{generation}')
+            self.assertEqual(200, status)
+            species = json.loads(body)['species']
+            self.assertEqual(limit, len(species))
+            self.assertEqual('Bulbasaur', species[0]['name'])
 
     def test_write_methods_and_private_paths(self):
         for method in ('POST', 'PUT', 'PATCH', 'DELETE'):
             self.assertEqual(405, self.request('/api/collection/1', method)[0])
-        for path in ('/../config.json', '/%2e%2e/config.json', '/collection.sqlite3', '/snapshots', '/api/collection/4', '/sprite/1/../../config.json'):
+        for path in ('/../config.json', '/%2e%2e/config.json', '/collection.sqlite3', '/snapshots', '/api/collection/6', '/sprite/1/../../config.json'):
             self.assertEqual(404, self.request(path)[0])
 
     def test_disabled_and_ssh_password_change(self):

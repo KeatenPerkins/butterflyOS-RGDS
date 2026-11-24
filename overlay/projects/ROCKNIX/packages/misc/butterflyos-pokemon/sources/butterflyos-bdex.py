@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 Keaten Perkins
-"""Bdex Gen 1/2/3 storage. No bundled game data; imports and exports always copy."""
+"""Bdex collection storage. Imports and exports always copy."""
 import fcntl
 from contextlib import closing
 import hashlib
@@ -23,6 +23,7 @@ ROOT = Path('/storage/bdex')
 CACHE_ROOT = Path('/storage/.config/butterflyos/save-trade/sprite-cache')
 HELPER = Path('/usr/bin/butterflyos-save-trade')
 SCHEMA_VERSION = 1
+SPECIES_LIMITS = {1: 151, 2: 251, 3: 386, 4: 493, 5: 649}
 
 
 class BdexError(Exception):
@@ -116,9 +117,33 @@ def recover_database(root, backup):
         lock.close()
 
 
+def nds_reader():
+    return load_module('bdex_nds', Path(__file__).with_name('butterflyos-bdex-nds.py'))
+
+
+def import_nds_bundle(path, profile):
+    if game_running():
+        raise BdexError('Exit the game before importing its save.')
+    path, data = read_stable(path, (0x80000, 0x80000 + 122))
+    reader = nds_reader()
+    gen4, gen5 = nds_formats()
+    trainer, trainer_id, game, records = reader.records(data, profile, gen4, gen5)
+    generation = profile[0]
+    names = reader.catalog(generation)['names']
+    card = source_identity(path)
+    source_key = sha(('\0'.join((card, str(path), trainer_id, trainer, game))).encode())
+    for record in records:
+        record.update(source_key=source_key + ':' + record['key'], source_path=str(path),
+                      game=game, trainer=trainer, trainer_id=trainer_id, source_card=card,
+                      generation=generation, cache='')
+    return {'data': data, 'digest': sha(data), 'records': records, 'names': names,
+            'generation': generation, 'internal': {dex: dex for dex in names},
+            'trainer': trainer, 'game': game}
+
+
 class Store:
     def __init__(self, root=ROOT, generation=1):
-        if generation not in (1, 2, 3):
+        if generation not in SPECIES_LIMITS:
             raise BdexError('Unsupported collection generation.')
         self.generation = generation
         self.root = Path(root)
@@ -135,11 +160,12 @@ class Store:
             self.connection.execute('PRAGMA synchronous=FULL')
             self.connection.execute('PRAGMA journal_mode=DELETE')
             if not existed:
-                self.connection.executescript('''
+                limit = max(386, SPECIES_LIMITS[generation])
+                self.connection.executescript(f'''
                     CREATE TABLE snapshots (digest TEXT PRIMARY KEY, data BLOB NOT NULL);
-                    CREATE TABLE catalog (dex INTEGER PRIMARY KEY CHECK(dex BETWEEN 1 AND 386), name TEXT NOT NULL, internal INTEGER NOT NULL);
+                    CREATE TABLE catalog (dex INTEGER PRIMARY KEY CHECK(dex BETWEEN 1 AND {limit}), name TEXT NOT NULL, internal INTEGER NOT NULL);
                     CREATE TABLE pokemon (
-                      id INTEGER PRIMARY KEY, dex INTEGER NOT NULL CHECK(dex BETWEEN 1 AND 386),
+                      id INTEGER PRIMARY KEY, dex INTEGER NOT NULL CHECK(dex BETWEEN 1 AND {limit}),
                       snapshot TEXT NOT NULL REFERENCES snapshots(digest), source_key TEXT NOT NULL,
                       fingerprint TEXT NOT NULL, game TEXT NOT NULL, metadata TEXT NOT NULL, imported INTEGER NOT NULL,
                       trashed INTEGER);
@@ -280,7 +306,7 @@ class Store:
     def import_records(self, bundle, records):
         if bundle.get('generation', 1) != self.generation:
             raise BdexError('Choose the collection matching this save generation.')
-        limit = {1: 151, 2: 251, 3: 386}[self.generation]
+        limit = SPECIES_LIMITS[self.generation]
         if any(not 1 <= record['dex'] <= limit for record in records):
             raise BdexError('Species is outside this generation.')
         chosen = []
@@ -491,13 +517,13 @@ class Native:
         return fields, records
 
 
-def read_stable(path):
+def read_stable(path, sizes=(32768, 32816, 65536, 131072)):
     path = Path(path).resolve(strict=True)
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
         before = os.fstat(stream.fileno())
-        if before.st_size not in (32768, 32816, 65536, 131072):
+        if before.st_size not in sizes:
             raise BdexError('Unexpected save size.')
-        data = stream.read(131073)
+        data = stream.read(before.st_size + 1)
         after = os.fstat(stream.fileno())
     signature = lambda s: (s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
     if signature(before) != signature(after) or signature(before) != signature(path.stat()):
@@ -508,7 +534,7 @@ def read_stable(path):
 def game_running():
     for command in Path('/proc').glob('[0-9]*/comm'):
         try:
-            if command.read_text().strip() in {'retroarch', 'retroarch32'}:
+            if command.read_text().strip() in {'retroarch', 'retroarch32', 'drastic', 'superdrastic', 'drastic-sa', 'superdrastic-sa', 'melonds', 'melonDS'}:
                 return True
         except OSError:
             pass
@@ -679,6 +705,55 @@ def converted_gen2_raw(record, national):
             raw[14:29] + raw[29:33] + bytes((70, 0, 0, 0, raw[3])))
 
 
+def nds_formats():
+    here = Path(__file__).resolve().parent
+    return (load_module('bdex_gen4', here / 'butterflyos-gen4-event.py'),
+            load_module('bdex_gen5', here / 'butterflyos-gen5-event.py'))
+
+
+def nds_export_slots(destination, profile):
+    reader = nds_reader()
+    gen4, gen5 = nds_formats()
+    _, original = read_stable(destination, (0x80000, 0x80000 + 122))
+    raw = reader.battery(original)
+    slots = (reader.gen4_empty_slots(raw, profile, gen4)[1] if profile[0] == 4
+             else reader.gen5_empty_slots(raw, profile, gen5))
+    return slots, sha(original)
+
+
+def export_nds_copy(store, ident, destination, profile, box, slot, expected):
+    if game_running():
+        raise BdexError('Exit the game before exporting into its save.')
+    entry = store.entry(ident)
+    record = entry['metadata']
+    generation = profile[0]
+    if entry['trashed'] is not None or record['generation'] != generation:
+        raise BdexError('Choose a stored Pokémon and a destination of the same generation.')
+    reader = nds_reader()
+    source_profile = next((game for game in reader.GAMES.values() if game[1] == record['game']), None)
+    if source_profile is None or reader.export_family(source_profile) != reader.export_family(profile):
+        raise BdexError('Choose a destination in the same game family.')
+    gen4, gen5 = nds_formats()
+    _, _, _, archived = reader.records(store.snapshot(ident), source_profile, gen4, gen5)
+    if not any(item['key'] == record['key'] and item['fingerprint'] == record['fingerprint']
+               and item['raw'] == record['raw'] for item in archived):
+        raise BdexError('Stored Pokémon does not match its immutable snapshot.')
+    sizes = (0x80000, 0x80000 + 122)
+    destination, original = read_stable(destination, sizes)
+    if sha(original) != expected:
+        raise BdexError('The destination changed. Choose the box again.')
+    if generation == 4:
+        prepared = reader.prepare_gen4_copy(original, profile, gen4, record, box, slot)
+    else:
+        prepared = reader.prepare_gen5_copy(original, profile, gen5, record, box, slot)
+    session = store.root / 'exports' / uuid.uuid4().hex
+    session.mkdir(mode=0o700, parents=True)
+    output = session / 'destination-output.srm'
+    output.write_bytes(prepared)
+    return commit_export(store, ident, destination, box, slot, generation, generation,
+                         original, session, output, sizes)
+
+
 def export_copy(store, native, ident, destination, box, slot, destination_generation=None, destination_cache=None):
     """Prepare, validate and commit one append-only supported copy."""
     if game_running():
@@ -756,13 +831,19 @@ def export_copy(store, native, ident, destination, box, slot, destination_genera
         raise BdexError('Export would change an existing Pokemon. No save was replaced.')
     if game_running() or sha(destination.read_bytes()) != sha(original):
         raise BdexError('Destination changed during preparation. Try again with the game closed.')
+    return commit_export(store, ident, destination, box, slot, generation, destination_generation,
+                         original, session, output)
+
+
+def commit_export(store, ident, destination, box, slot, generation, destination_generation,
+                  original, session, output, sizes=(32768, 32816, 65536, 131072)):
     # Save a durable recovery copy before replacing the original.
     backup = session / 'original-destination-backup.srm'
     with backup.open('xb') as stream:
         stream.write(original); stream.flush(); os.fsync(stream.fileno())
     sync_directory(session)
     store.backup()
-    if game_running() or sha(read_stable(destination)[1]) != sha(original):
+    if game_running() or sha(read_stable(destination, sizes)[1]) != sha(original):
         raise BdexError('Destination changed before commit. No save was replaced.')
     blink = load_module('bdex_blink_commit', Path(__file__).with_name('butterflyos-save-trade-sdl.py'))
     receipt = {'pokemon': ident, 'source_generation': generation,

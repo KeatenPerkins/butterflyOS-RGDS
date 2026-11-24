@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
@@ -44,6 +45,9 @@ class Bdex:
         self.ui, self.store = ui, store
         self.blink, self.front = ui.link, ui.frontend
         self.native = engine.Native()
+        self.nds = engine.nds_reader()
+        self.nds_sprites = engine.load_module('bdex_nds_sprites', HERE / 'butterflyos-bdex-nds-sprites.py')
+        self.nds_roms = None
         self.generation = store.generation
         self.base_root = store.root if self.generation == 1 else store.root.parent
         self.position = 0
@@ -58,7 +62,7 @@ class Bdex:
 
     @property
     def species_limit(self):
-        return {1: 151, 2: 251, 3: 386}[self.generation]
+        return engine.SPECIES_LIMITS[self.generation]
 
     @property
     def games(self):
@@ -67,7 +71,9 @@ class Bdex:
     @staticmethod
     def generation_games(generation):
         return {1: ('red', 'blue', 'yellow'), 2: ('gold', 'silver', 'crystal'),
-                3: ('ruby', 'sapphire', 'emerald', 'firered', 'leafgreen')}[generation]
+                3: ('ruby', 'sapphire', 'emerald', 'firered', 'leafgreen'),
+                4: ('diamond', 'pearl', 'platinum', 'heartgold', 'soulsilver'),
+                5: ('black', 'white', 'black 2', 'white 2')}[generation]
 
     def read_settings(self):
         try:
@@ -99,6 +105,9 @@ class Bdex:
             self.group, self.type_id, self.sort, self.copy_sort = 'All', None, 'Pokedex', 'Import date'
             self.read_settings()
             self.cache = None
+        if generation >= 4:
+            self.nds_roms = None
+            return
         cache, _ = self.blink._cache_for_generation(generation, '')
         if cache:
             try:
@@ -182,9 +191,14 @@ class Bdex:
             elif key == link.KEY_DOWN:
                 selected = min(25, selected + 7)
 
+    def collection_info(self):
+        if self.generation >= 4:
+            return self.nds.catalog(self.generation)
+        return engine.cache_info(self.cache) if self.cache else {}
+
     def filters_menu(self):
         while True:
-            info = engine.cache_info(self.cache) if self.cache else {}
+            info = self.collection_info()
             labels = info.get('type_names', {})
             rows = [('Name group', self.group), ('Type', labels.get(str(self.type_id), 'Any')),
                     ('Species order', self.sort), ('Copy order', self.copy_sort),
@@ -349,13 +363,24 @@ class Bdex:
         return saves[choice] if choice is not None else None
 
     def import_workflow(self):
-        save = self.pick_save('IMPORT FROM SAVE')
-        if save is None:
-            return
-        cache = self.matching_cache(save[0])
-        if cache is None:
-            return
-        bundle = engine.import_bundle(self.native, save[0], cache)
+        if self.generation >= 4:
+            saves = self.nds.matches(self.generation)
+            if not saves:
+                self.ui.message('NO DS SAVES', 'Add a matching English .nds ROM and .dsv, .sav or .srm battery save.')
+                return
+            choice = self.choose('IMPORT FROM SAVE', [(profile[1].title(), str(path.relative_to('/storage')))
+                                                       for path, profile in saves])
+            if choice is None:
+                return
+            bundle = engine.import_nds_bundle(*saves[choice])
+        else:
+            save = self.pick_save('IMPORT FROM SAVE')
+            if save is None:
+                return
+            cache = self.matching_cache(save[0])
+            if cache is None:
+                return
+            bundle = engine.import_bundle(self.native, save[0], cache)
         records = bundle['records']
         if not records:
             self.ui.message('NOTHING TO IMPORT', 'This save contains no supported party or PC Pokemon.')
@@ -366,7 +391,7 @@ class Bdex:
             return
         if mode == 1:
             selected = set()
-            groups = [('party', -1)] + [('box', box) for box in range(12 if self.generation == 1 else 14)]
+            groups = sorted({(r['kind'], r['box']) for r in records}, key=lambda group: (group[0] != 'party', group[1]))
             while True:
                 groups_with_records = [group for group in groups if any((r['kind'], r['box']) == group for r in records)]
                 items = [('Review import', '%d marked; continue to review' % len(selected))]
@@ -441,6 +466,8 @@ class Bdex:
             if choice is None:
                 return
             ident = copies[choice]['id']
+        if self.generation >= 4:
+            return self.export_nds(ident)
         target_generation = self.generation
         if self.generation == 1:
             choice = self.choose('COPY TO WHICH GENERATION?', [
@@ -485,28 +512,80 @@ class Bdex:
         return ('[%s] #%d' % (record['game'][0].upper(), row['id']),
                 '%s%s | Lv. %s | OT %s' % ('Egg ' if record.get('egg') else 'Shiny ' if record.get('shiny') else '', record['name'], record['level'] or '?', record['ot']))
 
+    def export_nds(self, ident):
+        record = self.store.entry(ident)['metadata']
+        source = next(profile for profile in self.nds.GAMES.values() if profile[1] == record['game'])
+        family = self.nds.export_family(source)
+        saves = [(path, profile) for path, profile in self.nds.matches(self.generation)
+                 if self.nds.export_family(profile) == family]
+        if not saves:
+            self.ui.message('NO DESTINATION', 'Add a save from the same game family.')
+            return
+        choice = self.choose('GEN %d EXPORT DESTINATION' % self.generation, [(profile[1].title(), path.name)
+                                                           for path, profile in saves])
+        if choice is None:
+            return
+        path, profile = saves[choice]
+        empty, original = engine.nds_export_slots(path, profile)
+        boxes = sorted(empty)
+        if not boxes:
+            self.ui.message('NO FREE PC SLOT', 'Every PC box is full.')
+            return
+        choice = self.choose('COPY DESTINATION', [('Box %d' % (box + 1), '%d free slots' % len(empty[box]))
+                                                  for box in boxes])
+        if choice is None:
+            return
+        box = boxes[choice]
+        slot = min(empty[box])
+        if self.confirm('COPY INTO THIS SAVE?', '%s | Box %d, slot %d. A backup is retained.' %
+                        (path.name, box + 1, slot + 1)):
+            backup = engine.export_nds_copy(self.store, ident, path, profile, box, slot, original)
+            self.ui.message('EXPORT COMPLETE', 'Copied into Box %d, slot %d. Start the game normally.\nBackup: %s'
+                            % (box + 1, slot + 1, backup))
+
+    def nds_sprite(self, dex, record=None):
+        if self.nds_roms is None:
+            self.nds_roms = self.nds_sprites.find_roms(self.nds.ROOTS, self.nds.GAMES, self.generation)
+        if not self.nds_roms:
+            return None
+        record = record or {}
+        rom, code = self.nds_roms.get(record.get('game'), next(iter(self.nds_roms.values())))
+        try:
+            return self.nds_sprites.front_sprite(rom, code, dex, record.get('shiny', False),
+                                                  record.get('gender') == 'Female')
+        except (OSError, ValueError, struct.error):
+            return None
+
     def inspector(self, ident):
         row = self.store.entry(ident)
         record = row['metadata']
-        names, info = {}, {}
+        generation = record.get('generation', 1)
+        info = {}
         try:
-            info = engine.cache_info(record['cache'])
-            names = info.get('moves', {})
+            info = self.nds.catalog(generation) if generation >= 4 else engine.cache_info(record['cache'])
         except self.error_types:
             pass
+        names = info.get('moves', {})
         lines = [record['name'], 'Imported from: ' + record['game'].title(),
                  'Level: %s    Original trainer: %s (%05d)' % (record['level'] or '?', record['ot'], record['ot_id']),
                  'Experience: %d' % record['experience'], 'Moves:']
         lines += ['%s — PP %d, PP Ups %d' % (names.get(str(move), 'Move #%d' % move), record['pp'][index], record['pp_ups'][index]) for index, move in enumerate(record['moves']) if move]
         lines += (['EVs (HP/Atk/Def/Speed/SpAtk/SpDef): ' + ' / '.join(map(str, record['evs'])),
-                   'IVs: ' + ' / '.join(map(str, record['ivs']))] if record.get('generation') == 3 else
+                   'IVs: ' + ' / '.join(map(str, record['ivs']))] if generation >= 3 else
                   ['Stat experience (HP/Atk/Def/Speed/Special):', ' / '.join(map(str, record['stat_exp'])),
                    'DVs (Atk/Def/Speed/Special): ' + ' / '.join(map(str, record['dvs']))])
         lines += [
                   'Imported: ' + time.strftime('%Y-%m-%d %H:%M', time.localtime(row['imported'] / 1e9)),
                   'Source save: ' + record['source_path'],
                   'Source position: ' + ('Party' if record['kind'] == 'party' else 'Box %d' % (record['box'] + 1)) + ', slot %d' % (record['slot'] + 1)]
-        if record.get('generation', 1) in (2, 3):
+        if generation >= 4:
+            item = record['held_item']
+            lines[4:4] = ['Held item: ' + (info.get('items', {}).get(str(item), 'Item #%d' % item) if item else 'None'),
+                          'Shiny: %s    Gender: %s' % ('Yes' if record['shiny'] else 'No', record['gender']),
+                          'Egg: ' + ('Yes' if record['egg'] else 'No')]
+            lines += ['Nature: %s    Ability ID: %d    Form: %d' % (record['nature'], record['ability'], record['form']),
+                      'Personality: %08x    Secret ID: %05d' % (record['personality'], record['secret_id'])]
+        elif generation in (2, 3):
             item = record.get('held_item', 0)
             lines[4:4] = ['Held item: ' + (info.get('items', {}).get(str(item), 'Item #%d' % item) if item else 'None'),
                       'Shiny: %s    Gender: %s' % ('Yes' if record['shiny'] else 'No', record['gender']),
@@ -529,7 +608,8 @@ class Bdex:
             if event['action'] == 'export':
                 detail = json.loads(event['detail'])
                 lines.append('%s | Box %d, slot %d' % (detail['destination'], detail['box'], detail['slot']))
-        image = self.sprite(record['cache'], record['species'], record.get('shiny', False))
+        image = (self.nds_sprite(record['dex'], record) if generation >= 4 else
+                 self.sprite(record['cache'], record['species'], record.get('shiny', False)))
         page, mode, offset, dirty = 0, 0, 0, True
         maximum = 0
         link = self.blink
@@ -613,6 +693,9 @@ class Bdex:
 
     def species_actions(self, dex):
         while True:
+            if self.generation >= 4:
+                self.copies(dex)
+                return
             action = self.choose('SPECIES #%03d' % dex, [
                 ('Stored copies', 'Inspect, export or delete your stored Pokemon'),
                 ('Where to find', 'Locations, evolutions, breeding and special sources')])
@@ -635,14 +718,17 @@ class Bdex:
                 return
             position = choice
             ident = rows[choice]['id']
-            action = self.choose('STORED COPY #%d' % ident, [('Inspect', 'Moves, PP, trainer, DVs and source'),
-                         ('Export copy', 'Copy to Gen %d or Gen %d' % (self.generation, self.generation + 1) if self.generation < 3 else 'Copy to an empty Gen 3 PC slot'),
-                         ('Move to Trash', 'Recoverable; source save stays unchanged')])
+            actions = [('Inspect', 'Moves, trainer and stats')]
+            actions.append(('Export copy', 'Copy to a compatible game save'))
+            actions.append(('Move to Trash', 'Recoverable; source save stays unchanged'))
+            action = self.choose('STORED COPY #%d' % ident, actions)
+            if action is None:
+                continue
             if action == 0:
                 self.inspector(ident)
-            elif action == 1:
+            elif actions[action][0] == 'Export copy':
                 self.guarded(lambda: self.export_workflow(ident))
-            elif action == 2 and self.confirm('MOVE TO TRASH?', 'This stored copy can be recovered from Options > Trash.'):
+            elif self.confirm('MOVE TO TRASH?', 'This stored copy can be recovered from Options > Trash.'):
                 self.store.trash(ident)
 
     def recovery(self):
@@ -663,7 +749,7 @@ class Bdex:
 
     def options(self):
         while True:
-            choice = self.choose('GEN %d OPTIONS' % self.generation, [
+            rows = [
                 ('Filters and sorting', 'Name group, type, sorting, jump, clear all'),
                 ('Species filter', self.filter), ('Source game', (self.game or 'All').title()),
                 ('Web viewer', 'Read-only collection viewer on your local network'),
@@ -672,9 +758,12 @@ class Bdex:
                 ('Database backup', 'Create a checked collection backup'),
                 ('Database recovery', 'Restore the entire collection from a backup'),
                 ('Trash', 'Inspect, restore or permanently delete copies'),
-                ('About Bdex', 'Storage, safety and current scope')])
+                ('About Bdex', 'Storage, safety and current scope')]
+            indexes = [i for i in range(len(rows)) if self.generation <= 3 or i not in (4, 5)]
+            choice = self.choose('GEN %d OPTIONS' % self.generation, [rows[i] for i in indexes])
             if choice is None:
                 return
+            choice = indexes[choice]
             if choice == 1:
                 values = ['All', 'Owned', 'Missing']
                 picked = self.choose('SPECIES FILTER', [(value, 'Show ' + value.lower() + ' species') for value in values])
@@ -726,7 +815,7 @@ class Bdex:
             elif choice == 7:
                 self.guarded(self.recovery)
             elif choice == 9:
-                self.ui.message('ABOUT BDEX', 'Gen 1, Gen 2 and Gen 3 collection prototype. Forward copy exports: Gen 1 to Gen 2, Gen 2 to Gen 3. An optional read-only web viewer is available in Options.\n\nImports and exports copy; originals stay intact. Source badges mean imported from the selected game, not necessarily the Pokemon\'s birthplace.\n\nExact native-record duplicates are skipped across all saves, cards, games and slots. Different native data can be stored separately. Copies in Trash also block duplicate imports; restore them from Trash instead.\n\nCollections: /storage/bdex/collection.sqlite3 (Gen 1), /storage/bdex/gen2/collection.sqlite3 (Gen 2), /storage/bdex/gen3/collection.sqlite3 (Gen 3)\nThree automatic database backups are kept before changes; manual backups remain until you remove them. Copy a database backup off the device for card-failure protection. Automatic Save Backup does not yet include Bdex databases.\n\nNo ROMs, saves, names or sprites are bundled.')
+                self.ui.message('ABOUT BDEX', 'Collections for Gen 1 through Gen 5. DS generations support import and inspection. Forward copy exports: Gen 1 to Gen 2, Gen 2 to Gen 3. An optional read-only web viewer is available in Options.\n\nImports and exports copy; originals stay intact. Source badges mean imported from the selected game, not necessarily the Pokemon\'s birthplace.\n\nExact native-record duplicates are skipped across all saves, cards, games and slots. Different native data can be stored separately. Copies in Trash also block duplicate imports; restore them from Trash instead.\n\nCollections: /storage/bdex/collection.sqlite3 (Gen 1), /storage/bdex/gen2/collection.sqlite3 (Gen 2), /storage/bdex/gen3 through gen5 (Gen 3–5)\nThree automatic database backups are kept before changes; manual backups remain until you remove them. Copy a database backup off the device for card-failure protection. Automatic Save Backup does not yet include Bdex databases.\n\nNo ROMs, saves or sprites are bundled. DS species names are available offline.')
 
             self.save_settings()
 
@@ -765,11 +854,11 @@ class Bdex:
         f.outline(10, 10, 620, 460, (38, 129, 190), 3)
         f.draw_text('BDEX — GEN %d' % self.generation, 30, 25, 24, (36, 226, 224), bold=True)
         f.draw_text('Collected %d / %d   Stored %d' % (len(counts), self.species_limit, sum(counts.values())), 30, 59, 15, (210, 222, 235))
-        for index, title in enumerate(('Collection', 'Import', 'Export', 'Options')):
+        for index, title in enumerate(self.collection_tabs()):
             x = 28 + index * 147
             f.fill(x, 87, 141, 33, (24, 83, 153) if index == tab else (14, 30, 67))
             f.draw_text(title, x + 70, 94, 16, (255, 255, 255), bold=(index == tab), center=True)
-        labels = engine.cache_info(self.cache).get('type_names', {}) if self.cache else {}
+        labels = self.collection_info().get('type_names', {})
         summary = '%s | %s | %s | %s | %d results' % (self.filter, self.group,
                     labels.get(str(self.type_id), 'Any type'), (self.game or 'All games').title(), len(species))
         f.draw_text(summary, 30, 128, 12, (153, 187, 220))
@@ -793,22 +882,20 @@ class Bdex:
                     internal = engine.cache_info(cache)['internal'].get(dex)
                 except self.error_types:
                     pass
-            image = self.sprite(cache, internal, copies[0]['metadata'].get('shiny', False) if copies else False)
+            image = (self.nds_sprite(dex, copies[0]['metadata'] if copies else None) if self.generation >= 4 else
+                     self.sprite(cache, internal, copies[0]['metadata'].get('shiny', False) if copies else False))
             if image:
                 width, height, pixels = image
                 scale = max(1, min(2, 164 // max(width, height)))
                 f.fill(417, 178, 190, 161, (216, 220, 226))
-                for y in range(height):
-                    for x in range(width):
-                        offset = (y * width + x) * 4
-                        r, g, b, alpha = pixels[offset:offset + 4]
-                        if alpha:
-                            f.fill(512 - width * scale // 2 + x * scale, 258 - height * scale // 2 + y * scale, scale, scale, (r, g, b))
+                f.draw_rgba(image, 512 - width * scale // 2, 258 - height * scale // 2, scale)
             else:
-                f.draw_text('ROM cache needed', 512, 245, 13, (255, 173, 74), center=True)
+                label = names[dex] if self.generation >= 4 else 'ROM cache needed'
+                f.draw_text(label, 512, 245, 13, (255, 173, 74), center=True)
             # Text accompanies color. Five Gen 3 sources use two compact rows.
             colors = ((240, 80, 90), (80, 150, 255), (245, 210, 75)) if self.generation == 1 else ((240, 195, 70), (190, 202, 214), (130, 140, 245))
-            badges = ('R', 'B', 'Y') if self.generation == 1 else ('G', 'S', 'C') if self.generation == 2 else ('R', 'S', 'E', 'FR', 'LG')
+            badges = {1: ('R', 'B', 'Y'), 2: ('G', 'S', 'C'), 3: ('R', 'S', 'E', 'FR', 'LG'),
+                      4: ('D', 'P', 'Pt', 'HG', 'SS'), 5: ('B', 'W', 'B2', 'W2')}[self.generation]
             for index, game in enumerate(self.games):
                 x, y = 420 + index % 3 * 63, 354 + index // 3 * 24
                 count = sum(row['metadata']['game'] == game for row in copies)
@@ -818,19 +905,17 @@ class Bdex:
         f.draw_text('A Select / View   B Back', 320, 446, 13, (150, 176, 202), center=True)
         f.sdl.SDL_RenderPresent(f.renderer)
 
+    def collection_tabs(self):
+        return ('Collection', 'Import', 'Export', 'Options')
+
     def collection(self):
         tab, dirty = 0, True
         while True:
             if dirty:
                 counts = self.store.counts(game=self.game)
                 names = self.store.names()
-                info = {}
-                if self.cache:
-                    try:
-                        info = engine.cache_info(self.cache)
-                        names.update({int(dex): name for dex, name in info['names'].items()})
-                    except self.error_types:
-                        pass
+                info = self.collection_info()
+                names.update({int(dex): name for dex, name in info.get('names', {}).items()})
                 species = self.visible_species(counts, names, info)
                 self.position = min(self.position, max(0, len(species) - 1))
                 self.draw_collection(species, self.position, counts, names, tab)
@@ -844,9 +929,9 @@ class Bdex:
             if key in (link.KEY_ESCAPE, link.KEY_B, ord('B'), link.KEY_CANCEL, ord('X')):
                 return
             if key == link.KEY_LEFT:
-                tab = (tab - 1) % 4
+                tab = (tab - 1) % len(self.collection_tabs())
             elif key == link.KEY_RIGHT:
-                tab = (tab + 1) % 4
+                tab = (tab + 1) % len(self.collection_tabs())
             elif key == link.KEY_UP and species:
                 self.position = (self.position - 1) % len(species)
             elif key == link.KEY_DOWN and species:
@@ -856,31 +941,32 @@ class Bdex:
                     self.guarded(lambda: self.species_actions(species[self.position]))
                 elif tab == 1:
                     self.guarded(self.import_workflow)
-                elif tab == 2:
+                elif self.collection_tabs()[tab] == 'Export':
                     self.guarded(self.export_workflow)
-                elif tab == 3:
+                elif self.collection_tabs()[tab] == 'Options':
                     self.guarded(self.options)
 
     def run(self):
+        games = [('Gen 1', '151 species | Red, Blue and Yellow'),
+                 ('Gen 2', '251 species | Gold, Silver and Crystal'),
+                 ('Gen 3', '386 species | Ruby/Sapphire/Emerald/FireRed/LeafGreen'),
+                 ('Gen 4', '493 species | Diamond, Pearl, Platinum, HG and SS'),
+                 ('Gen 5', '649 species | Black, White, Black 2 and White 2')]
         while True:
-            choice = self.choose('BDEX', [('Gen 1', '151 species | party and PC imports | safe copy exports'),
-                                        ('Gen 2', '251 species | Gold, Silver and Crystal'), ('Gen 3', '386 species | Ruby/Sapphire/Emerald/FireRed/LeafGreen'),
-                                        ('Close', 'Return to Tools')])
-            if choice is None or choice == 3:
+            choice = self.choose('BDEX', games + [('Close', 'Return to Tools')])
+            if choice is None or choice == len(games):
                 return
-            if choice in (0, 1, 2):
-                self.guarded(lambda: self.switch_generation(choice + 1))
-                if self.generation != choice + 1:
-                    continue
-                if not self.store.names():
-                    try:
-                        engine.cache_info(self.cache or '')
-                    except self.error_types:
-                        self.ui.message('PREPARE SPECIES NAMES', 'Choose your matching ROM to read all species names and sprites. Cancel to browse by number instead. This cache is also shared with Blink.')
-                        self.guarded(self.prepare_cache)
-                self.guarded(self.collection)
-            else:
-                self.ui.message('COMING LATER', 'Gen 1 and Gen 2 are available for testing. This option does not read or change later-generation saves.')
+            generation = choice + 1
+            self.guarded(lambda: self.switch_generation(generation))
+            if self.generation != generation:
+                continue
+            if generation <= 3 and not self.store.names():
+                try:
+                    engine.cache_info(self.cache or '')
+                except self.error_types:
+                    self.ui.message('PREPARE SPECIES NAMES', 'Choose your matching ROM to read all species names and sprites. Cancel to browse by number instead. This cache is also shared with Blink.')
+                    self.guarded(self.prepare_cache)
+            self.guarded(self.collection)
 
 
 def main():
