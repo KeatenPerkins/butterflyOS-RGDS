@@ -91,8 +91,8 @@ archive the full party and all PC boxes, or just the Pokémon you mark.
 The DS collections have separate databases under `/storage/bdex/gen4` and
 `/storage/bdex/gen5`. Both include species names, type filters, copy counts,
 inspection, Trash, backups, and the read-only web viewer. Gen 4 and 5 read front
-sprites from local ROMs and export to an empty PC slot in the same game
-family. DS acquisition hints are pending. The English metadata
+sprites from local ROMs and export to an empty PC slot in any supported game in the same
+generation, subject to the receiving game’s Pokémon form and item limits. DS acquisition hints are pending. The English metadata
 and DS format references are from [PKHeX](https://github.com/kwsch/PKHeX/tree/a5311f9f55a84376fd2e2499b25d9fb9640d9f2d).
 
 ## Data and web viewer

@@ -513,13 +513,9 @@ class Bdex:
                 '%s%s | Lv. %s | OT %s' % ('Egg ' if record.get('egg') else 'Shiny ' if record.get('shiny') else '', record['name'], record['level'] or '?', record['ot']))
 
     def export_nds(self, ident):
-        record = self.store.entry(ident)['metadata']
-        source = next(profile for profile in self.nds.GAMES.values() if profile[1] == record['game'])
-        family = self.nds.export_family(source)
-        saves = [(path, profile) for path, profile in self.nds.matches(self.generation)
-                 if self.nds.export_family(profile) == family]
+        saves = self.nds.matches(self.generation)
         if not saves:
-            self.ui.message('NO DESTINATION', 'Add a save from the same game family.')
+            self.ui.message('NO DESTINATION', 'Add a compatible save from the same generation.')
             return
         choice = self.choose('GEN %d EXPORT DESTINATION' % self.generation, [(profile[1].title(), path.name)
                                                            for path, profile in saves])

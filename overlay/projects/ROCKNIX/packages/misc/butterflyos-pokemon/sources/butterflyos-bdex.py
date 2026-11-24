@@ -731,13 +731,14 @@ def export_nds_copy(store, ident, destination, profile, box, slot, expected):
         raise BdexError('Choose a stored Pokémon and a destination of the same generation.')
     reader = nds_reader()
     source_profile = next((game for game in reader.GAMES.values() if game[1] == record['game']), None)
-    if source_profile is None or reader.export_family(source_profile) != reader.export_family(profile):
-        raise BdexError('Choose a destination in the same game family.')
+    if source_profile is None or source_profile[0] != generation:
+        raise BdexError('The archived source game does not match the destination generation.')
     gen4, gen5 = nds_formats()
     _, _, _, archived = reader.records(store.snapshot(ident), source_profile, gen4, gen5)
     if not any(item['key'] == record['key'] and item['fingerprint'] == record['fingerprint']
                and item['raw'] == record['raw'] for item in archived):
         raise BdexError('Stored Pokémon does not match its immutable snapshot.')
+    reader.check_same_generation_destination(bytes.fromhex(record['raw']), profile, source_profile)
     sizes = (0x80000, 0x80000 + 122)
     destination, original = read_stable(destination, sizes)
     if sha(original) != expected:
