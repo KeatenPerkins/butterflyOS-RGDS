@@ -580,3 +580,13 @@ image and downloaded Bslap link regression remain pending.
 Release preparation and upload-verification records are under ignored
 `builds/btools-feed-20261120/`. The private signing key remains only in ignored
 `.config/btools-signing/` with mode 0600.
+
+
+### RG DS Plus and Flip mixed-link retest
+
+RG DS Bslap 0.1.4 used the Flip 0.1.2 Game Boy link binaries in its private
+runtime. The user confirmed Gen 1, Gen 2 and Time Capsule passed. The RG DS
+showed a malformed notification overlay, and the Flip displayed launch output
+before gameplay. The next Bslap source updates suppress RG DS session OSD and
+retain Flip launch output in the Bslap session log. Both presentation changes
+still need live verification.

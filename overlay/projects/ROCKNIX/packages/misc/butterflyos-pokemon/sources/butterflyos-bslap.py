@@ -537,6 +537,17 @@ def frontend(args):
     # (Select instead of Menu). Refresh before either backend reads --config.
     # Keep the session copy isolated; never save emulator changes globally.
     shutil.copyfile(SYSTEM_RETROARCH_CONFIG, session / 'retroarch.cfg')
+    # The Flip-compatible frontend's message overlay draws incorrectly on RG DS.
+    # Apply the setting to this Bslap session across all three link backends.
+    args = list(args)
+    index = args.index('--appendconfig') + 1
+    display = session / 'bslap-display.cfg'
+    settings = {'video_font_enable', 'menu_enable_widgets'}
+    base = Path(args[index]).read_text().splitlines()
+    lines = [line for line in base if line.partition('=')[0].strip() not in settings]
+    lines.extend(f'{key} = "false"' for key in sorted(settings))
+    display.write_text('\n'.join(lines) + '\n')
+    args[index] = str(display)
     if meta.get('game_code', '').startswith('G'):
         return gb_backend(meta.get('backend')).frontend(session, meta, args, find_games)
     append = session / 'overrides.cfg'
