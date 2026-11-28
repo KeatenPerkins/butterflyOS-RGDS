@@ -1,0 +1,37 @@
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -15,4 +15,5 @@
+ #include "VolumeControl.h"
+ #include "Window.h"
++#include "renderers/Renderer.h"
+ #include "views/UIModeController.h"
+ #include <assert.h>
+@@ -719,6 +720,11 @@
+ 	VolumeControl::getInstance()->deinit();
+ 
++	const bool keepMenu =
++		Settings::getInstance()->getBool("ButterflyDualScreen") &&
++		gameToUpdate->getFullPath() == "/storage/.config/modules/Bslap.sh";
+ 	bool hideWindow = Settings::getInstance()->getBool("HideWindow");
+-	window->deinit(hideWindow);
++	// Bslap's Wayland windows cover the menu while EmulationStation waits.
++	if (!keepMenu)
++		window->deinit(hideWindow);
+ 	
+ 	const std::string rom = Utils::FileSystem::getEscapedPath(getPath());
+@@ -739,5 +745,5 @@
+ 
+ 	ProcessStartInfo process(command);
+-	process.window = hideWindow ? NULL : window;
++	process.window = (hideWindow || keepMenu) ? nullptr : window;
+ 	
+ 	int exitCode = process.run();
+@@ -766,5 +772,7 @@
+ 	Scripting::fireEvent("game-end");
+ 
+-	if (!hideWindow && Settings::getInstance()->getBool("HideWindowFullReinit"))
++	if (keepMenu)
++		Renderer::activateWindow();
++	else if (!hideWindow && Settings::getInstance()->getBool("HideWindowFullReinit"))
+ 	{
+ 		ResourceManager::getInstance()->reloadAll();

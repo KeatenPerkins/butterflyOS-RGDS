@@ -1,0 +1,16 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -319,4 +319,13 @@
+ 	mState.viewing = GAME_LIST;
+ 	mState.system = destinationSystem;
++
++	// The lower list can be restored after the carousel was rebuilt.
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") &&
++		destinationSystem->getName() == "tools")
++	{
++		auto home = getSystemListView();
++		if (home->getActiveSystem() != destinationSystem)
++			home->goToSystem(destinationSystem, false);
++	}
+ 	
+ 	if (collectionFolder != nullptr)
