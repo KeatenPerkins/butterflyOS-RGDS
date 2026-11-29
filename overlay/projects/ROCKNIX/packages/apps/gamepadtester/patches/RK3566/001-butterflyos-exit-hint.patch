@@ -1,0 +1,12 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -292,6 +292,9 @@
+             stringColor(rend, current_mode.w/2-22*8/2, current_mode.h/2-8/2, "NO CONTROLLER DETECTED", 0xffffffff);
+         }
+ 
++        constexpr char quitHint[] = "To quit, hold L1 and press START + SELECT";
++        stringColor(rend, (current_mode.w - (sizeof(quitHint) - 1) * 8) / 2,
++                    current_mode.h - 22, quitHint, 0xffffffff);
+         SDL_RenderPresent(rend);
+         SDL_Delay(16);
+     }
