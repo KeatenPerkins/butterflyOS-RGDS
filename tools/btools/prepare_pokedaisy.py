@@ -105,7 +105,7 @@ def pack(upstream, version, runtime, output):
     icon_file = bundle.with_suffix('.icon.png')
     icon_file.write_bytes(icon)
     metadata = dict(icon=dict(filename=icon_file.name, sha256=digest(icon), size=len(icon)), id='pokedaisy', name='PokéDaisy', version=version, filename=bundle.name, variant=variant,
-                    description='Pokémon emulator with a touchscreen companion for GB, GBC and GBA on RG DS Plus.')
+                    description='Pokémon Gen 1–3 dual-screen enhancement tool.')
     bundle.with_suffix('.metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
     return bundle
 

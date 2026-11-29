@@ -8,7 +8,7 @@
  #include "../3ds/desktop/pd_png.h"
  #include "display_filter.h"
  #include "pd_canvas.h"
-@@ -265,17 +266,38 @@
+@@ -265,16 +266,37 @@
        controller_added(i);
  }
  /* The pointer (a touch screen, or the mouse): where on the core's frame, for RETRO_DEVICE_POINTER. */
@@ -34,24 +34,24 @@
  static bool pointerDown;
 -static void pointer_at(int x, int y) {
 -  if (frameRect.w <= 0 || frameRect.h <= 0)
-+static void pointer_at(SDL_Rect rect, int x, int y) {
-+  if (rect.w <= 0 || rect.h <= 0)
-     return;
+-    return;
 -  int px = (int)((long)(x - frameRect.x) * 0xFFFE / frameRect.w) - 0x7FFF;
 -  int py = (int)((long)(y - frameRect.y) * 0xFFFE / frameRect.h) - 0x7FFF;
++static void pointer_at(SDL_Rect rect, int x, int y) {
++  if (rect.w <= 0 || rect.h <= 0)
++    return;
 +  int px = (int)((long)(x - rect.x) * 0xFFFE / rect.w) - 0x7FFF;
 +  int py = (int)((long)(y - rect.y) * 0xFFFE / rect.h) - 0x7FFF;
    pointerX = px < -0x7FFF ? -0x7FFF : px > 0x7FFF ? 0x7FFF : px;
    pointerY = py < -0x7FFF ? -0x7FFF : py > 0x7FFF ? 0x7FFF : py;
- }
++}
 +static void pointer_for_window(Uint32 windowID, int x, int y) {
 +  bool lower = companionWindow && windowID == SDL_GetWindowID(companionWindow);
 +  if (lower == companionVisible)
 +    pointer_at(lower ? companionRect : frameRect, x, y);
-+}
+ }
  static bool audioLost, outputChanged;
  static int key_named(const char *s);
- /* POCKET_KEYS="TICK:KEY[:HOLD],...": presses scripted by loop tick (each events() call), held HOLD ticks (2), for
 @@ -354,11 +376,12 @@
          key(R2, e.jaxis.value > 16000);
      }
@@ -110,8 +110,39 @@
    case RETRO_ENVIRONMENT_GET_VARIABLE: {
      struct retro_variable *v = data;
      v->value = NULL;
-@@ -1456,7 +1512,9 @@
+@@ -1454,9 +1510,40 @@
+     snprintf(sav, sizeof sav, "%s/%s.sav", savesDir, name);
+     snprintf(backups, sizeof backups, "%s/pokedaisy-backups", savesDir);
    }
++  // The RG DS Games launcher keeps battery RAM beside the ROM. MBC1,
++  // MBC3 and MBC5 carts without a timer use the same raw 32 KiB layout in both cores.
++  const char *gbRoot = "/storage/roms/gb/";
++  const char *gbcRoot = "/storage/roms/gbc/";
++  const bool sharedSave = !saveFile && getenv("POCKET_RGDS_DUAL_SCREEN") &&
++      (!strncmp(path, gbRoot, strlen(gbRoot)) || !strncmp(path, gbcRoot, strlen(gbcRoot))) &&
++      !strcmp(coreName, "pokedaisy_gbc_libretro.so") && rom &&
++      (rom[0x147] == 0x03 || rom[0x147] == 0x13 || rom[0x147] == 0x1b) && rom[0x149] == 0x03;
++  if (sharedSave) {
++    char shared[PATH_MAX];
++    const char *extension = strrchr(path, '.');
++    int length = snprintf(shared, sizeof shared, "%.*s.srm", (int)(extension - path), path);
++    bool ok = length > 0 && (size_t)length < sizeof shared - 8;
++    if (ok && !exists(shared) && exists(sav)) {
++      size_t legacySize = 0;
++      unsigned char *legacy = read_file(sav, &legacySize, 32768);
++      ok = legacy && legacySize == 32768 && write_file(shared, legacy, legacySize, true);
++      free(legacy);
++    }
++    if (!ok) {
++      free(rom);
++      dlclose(core.dl);
++      appError = 1;
++      notice("Could not prepare the shared game save");
++      return;
++    }
++    // If both copies exist, use Games' copy and preserve the old PokéDaisy file.
++    snprintf(sav, sizeof sav, "%s", shared);
++  }
    // DS uses L2 for the Companion and R2 for screen switching. Keep the host's DS bindings separate.
    const bool dsGame = !strcmp(coreName, "pokedaisy_ds_libretro.so");
 -  int *hotkeys = dsGame ? hostSet.dsHotkey : hostSet.hotkey;
@@ -121,7 +152,7 @@
    // armGBA's states aren't mGBA's: each core its own file.
    snprintf(ss, sizeof ss, "%s/states/%s%s.ss", root, name, strstr(coreName, "_gba_") ? ".armgba" : "");
    if (strstr(coreName, "_gba_")) {
-@@ -1497,6 +1555,7 @@
+@@ -1497,6 +1584,7 @@
    core.get_system_av_info(&av);
    srcRate = av.timing.sample_rate > 0 ? av.timing.sample_rate : 32768;
    double hz = av.timing.fps > 0 ? av.timing.fps : 59.7275;
@@ -129,7 +160,7 @@
    frameW = frameH = 0;
    frame_texture();
    // The battery save: the file's bytes into the core's, and written back whenever they change.
-@@ -1514,7 +1573,8 @@
+@@ -1514,7 +1602,8 @@
    int rewindMB = getenv("POCKET_REWIND_MB") ? atoi(getenv("POCKET_REWIND_MB")) : 32;
    rewindBudget = (size_t)(rewindMB > 0 ? rewindMB : 32) << 20; // a bad value (negative, 0) is the default
    rewindTick = 0;
@@ -139,7 +170,7 @@
    struct pd_menu menu, hkMenu;
    static char rows[M_COUNT][40], hkRows[HK_ACTIONS + 1][40];
    static const char *rowPtrs[M_COUNT], *hkPtrs[HK_ACTIONS + 1];
-@@ -1546,7 +1606,9 @@
+@@ -1546,7 +1635,9 @@
      }
      const unsigned menuChord = (1u << START) | (1u << SELECT);
      const bool menuChordDown = (held & menuChord) == menuChord;
@@ -150,7 +181,7 @@
      snprintf(rows[M_RESUME], 40, "RESUME");
      snprintf(rows[M_SAVE], 40, "SAVE STATE");
      snprintf(rows[M_LOAD], 40, "LOAD STATE");
-@@ -1566,9 +1628,17 @@
+@@ -1566,9 +1657,17 @@
        hkPtrs[i] = hkRows[i];
      }
      snprintf(hkRows[HK_ACTIONS], 40, "MODIFIER  %s",
@@ -169,7 +200,7 @@
      if (inputReset || menuKey || menuChordDown) {
        modifierPending = modifierUsed = false;
        pulseLeft = 0;
-@@ -1588,7 +1658,7 @@
+@@ -1588,7 +1687,7 @@
      }
      unsigned hkFired = 0, hkOn = 0;
      hotkeyMask = 0;
@@ -178,7 +209,7 @@
      latched &= held;
      unsigned modifierPulse = 0;
      if (!menuOpen && !menuKey && !menuChordDown) {
-@@ -1607,7 +1677,7 @@
+@@ -1607,7 +1706,7 @@
          modifierPending = modifierUsed = false;
        } else
          pulseLeft = 0; // held again: it's the modifier now, not a tap
@@ -187,7 +218,7 @@
          modifierPulse = modifier;
        if (!dsStylus)
          hotkeyMask |= modifier;
-@@ -1734,6 +1804,10 @@
+@@ -1734,6 +1833,10 @@
            break;
          case M_HOTKEYS:
            hkPage = true;
@@ -198,7 +229,7 @@
            pd_menu_init(&hkMenu, "HOTKEYS", hkPtrs, HK_ACTIONS + 1);
            hkMenu.overlay = true;
            break;
-@@ -1763,7 +1837,9 @@
+@@ -1763,7 +1866,9 @@
      }
      muted = false;
      bool rewinding = (hkOn & (1u << HK_REWIND)) && hostSet.rewind;
@@ -209,7 +240,7 @@
      int runs = 1;
      if (ff) {
        double cost = emuMs > 0 ? emuMs : 4;
-@@ -1819,6 +1895,7 @@
+@@ -1819,6 +1924,7 @@
    free(sramCopy.data);
    rewind_clear();
    core.unload_game();
@@ -217,7 +248,7 @@
    core.deinit();
    dlclose(core.dl);
    memset(&core, 0, sizeof core);
-@@ -1915,6 +1992,27 @@
+@@ -1915,6 +2021,27 @@
    SDL_RendererInfo rendererInfo;
    if (!SDL_GetRendererInfo(renderer, &rendererInfo))
      fprintf(stderr, "Video backend: %s\n", rendererInfo.name);
@@ -245,7 +276,7 @@
    SDL_ShowCursor(SDL_DISABLE);
    // SDL starts text input with the window, and Steam answers it with its on-screen keyboard: the host reads keys,
    // never text.
-@@ -2000,6 +2098,12 @@
+@@ -2000,6 +2127,12 @@
      SDL_DestroyTexture(overlayTexture);
    if (lcdTexture)
      SDL_DestroyTexture(lcdTexture);
