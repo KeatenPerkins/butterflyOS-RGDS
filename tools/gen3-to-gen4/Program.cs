@@ -41,7 +41,7 @@ try
         throw new InvalidDataException("Expected a raw Gen 4 save or a supported DraStic save.");
     var gen4 = SaveUtil.GetVariantSAV(file[..rawSize]) as SAV4
         ?? throw new InvalidDataException("Expected a Diamond, Pearl, Platinum, HeartGold, or SoulSilver battery save.");
-    if (!gen4.ChecksumsValid)
+    if (!Gen4ChecksumsValid(gen4, file.AsSpan(0, rawSize)))
         throw new InvalidDataException("Gen 4 save checksums failed.");
 
     int destination = Enumerable.Range(0, gen4.BoxCount * gen4.BoxSlotCount)
@@ -55,10 +55,16 @@ try
     int slotNumber = destination % gen4.BoxSlotCount;
     gen4.SetBoxSlotAtIndex(converted, boxNumber, slotNumber, PKMImportSetting.Skip, PKMImportSetting.Skip);
     byte[] raw = gen4.Write();
+    if (gen4 is SAV4HGSS)
+    {
+        // PKHeX rewrites auxiliary CRCs during export. PC transfers leave those blocks alone.
+        foreach (var (offset, length) in HgssAuxiliaryRegions())
+            file.AsSpan(offset, length).CopyTo(raw.AsSpan(offset, length));
+    }
     var reopened = SaveUtil.GetVariantSAV(raw) as SAV4
         ?? throw new InvalidDataException("Prepared save did not reopen as Gen 4.");
     var stored = reopened.GetBoxSlotAtIndex(boxNumber, slotNumber);
-    if (reopened.GetType() != gen4.GetType() || !reopened.ChecksumsValid || !stored.Valid ||
+    if (reopened.GetType() != gen4.GetType() || !Gen4ChecksumsValid(reopened, raw) || !stored.Valid ||
         !stored.DecryptedBoxData.SequenceEqual(converted.DecryptedBoxData))
         throw new InvalidDataException("Prepared Pokémon or save failed readback validation.");
 
@@ -76,4 +82,36 @@ catch (Exception error) when (error is ArgumentException or IOException or Inval
 {
     Console.Error.WriteLine(error.Message);
     return 1;
+}
+
+static IEnumerable<(int Offset, int Length)> HgssAuxiliaryRegions()
+{
+    // Block offsets and lengths from PKHeX SAV4HGSS, in both 256 KiB partitions.
+    (int Offset, int Length)[] blocks =
+    [
+        (0x23000, 0x2AC0), (0x26000, 0x0BB0), (0x27000, 0x1D60),
+        (0x29000, 0x1D60), (0x2B000, 0x1D60), (0x2D000, 0x1D60),
+    ];
+    foreach (int partition in new[] { 0, 0x40000 })
+    foreach (var (offset, length) in blocks)
+        yield return (partition + offset, length);
+}
+
+static bool Gen4ChecksumsValid(SAV4 save, ReadOnlySpan<byte> raw)
+{
+    if (save.ChecksumsValid)
+        return true;
+    if (save is not SAV4HGSS)
+        return false;
+
+    // On a validation copy only, treat entirely zero-filled regions like erased regions.
+    // The same PKHeX check still verifies both active blocks and populated auxiliary CRCs.
+    byte[] validation = raw.ToArray();
+    foreach (var (offset, length) in HgssAuxiliaryRegions())
+    {
+        var block = validation.AsSpan(offset, length);
+        if (block.IndexOfAnyExcept((byte)0) < 0)
+            block.Fill(0xFF);
+    }
+    return SaveUtil.GetVariantSAV(validation) is SAV4HGSS { ChecksumsValid: true };
 }
