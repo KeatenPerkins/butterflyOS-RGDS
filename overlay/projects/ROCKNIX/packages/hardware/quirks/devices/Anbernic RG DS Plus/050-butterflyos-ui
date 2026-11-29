@@ -4,3 +4,10 @@ mkdir -p /storage/.config/butterflyos-games /storage/.config/butterflyos-setting
 cat <<EOF >/storage/.config/profile.d/050-butterflyos-ui
 DEVICE_BUTTERFLY_DUAL_MENU="true"
 EOF
+
+theme_link=/storage/.config/emulationstation/themes/system-theme
+if [ "$(readlink "$theme_link")" = "/usr/share/themes/es-theme-art-book-next" ] &&
+   [ ! -d /usr/share/themes/es-theme-art-book-next ] &&
+   [ -d /usr/share/themes/es-theme-butterflyos ]; then
+  ln -sfn /usr/share/themes/es-theme-butterflyos "$theme_link"
+fi

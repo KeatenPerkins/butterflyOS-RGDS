@@ -1,0 +1,28 @@
+--- a/projects/ROCKNIX/packages/virtual/es-themes/package.mk
++++ b/projects/ROCKNIX/packages/virtual/es-themes/package.mk
+@@ -4,6 +4,9 @@
+ PKG_NAME="es-themes"
+ PKG_LICENSE="GPLv2"
+ PKG_SITE="https://rocknix.org"
+-PKG_DEPENDS_TARGET="es-theme-art-book-next es-theme-butterflyos"
++PKG_DEPENDS_TARGET="es-theme-butterflyos"
++if [ "${DEVICE}" != "RK3566" ]; then
++  PKG_DEPENDS_TARGET+=" es-theme-art-book-next"
++fi
+ PKG_SECTION="virtual"
+ PKG_LONGDESC="EmulationStation themes package."
+--- a/projects/ROCKNIX/packages/sysutils/systemd/scripts/userconfig-setup
++++ b/projects/ROCKNIX/packages/sysutils/systemd/scripts/userconfig-setup
+@@ -40,7 +40,11 @@
+   then
+     tocon "Installing themes..."
+     mkdir -p /storage/.config/emulationstation/themes  >/dev/null
+-    ln -s /usr/share/themes/es-theme-art-book-next /storage/.config/emulationstation/themes/system-theme  >/dev/null 2>&1
++    default_theme=/usr/share/themes/es-theme-art-book-next
++    if [ ! -d "$default_theme" ]; then
++      default_theme=/usr/share/themes/es-theme-butterflyos
++    fi
++    ln -s "$default_theme" /storage/.config/emulationstation/themes/system-theme >/dev/null 2>&1
+     for theme in "es-theme-butterflyos" "ButterflyOS White" "ButterflyOS Clean"; do
+       if [ -d "/usr/share/themes/${theme}" ]; then
+         ln -s "/usr/share/themes/${theme}" "/storage/.config/emulationstation/themes/${theme}" >/dev/null 2>&1

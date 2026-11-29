@@ -1,0 +1,69 @@
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -9,11 +9,13 @@
+ PKG_TOOLCHAIN="manual"
+ PKG_DEPENDS_TARGET+=" es-theme-butterflyos"
+ 
+-PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
++PKG_EMUS="amiberry flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
+           ppsspp-sa scummvm-sa touchhle-sa vice-sa wine"
+ 
+ if [ "${DEVICE}" = "RK3566" ]; then
+   PKG_EMUS+=" superdrastic-sa"
++else
++  PKG_EMUS+=" duckstation-sa"
+ fi
+ 
+ EMUS_32BIT=""
+@@ -29,9 +31,13 @@
+                 mame2003-plus-lr mame2010-lr mame2015-lr melonds-lr melonds-ds-lr mesen-lr mesen-s-lr mgba-lr minivmac-lr mojozork-lr   \
+                 mu-lr mupen64plus-nx-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr parallel-n64-lr pcsx_rearmed-lr                 \
+                 picodrive-lr pokemini-lr potator-lr prboom-lr prosystem-lr puae-lr puae2021-lr px68k-lr quasi88-lr quicknes-lr race-lr  \
+-                same_cdi-lr sameboy-lr sameduck-lr scummvm-lr skyemu-lr smsplus-gx-lr snes9x-lr snes9x2002-lr snes9x2005_plus-lr        \
++                same_cdi-lr sameboy-lr sameduck-lr skyemu-lr smsplus-gx-lr snes9x-lr snes9x2002-lr snes9x2005_plus-lr        \
+                 snes9x2010-lr stella-lr supersnes9x-lr swanstation-lr tgbdual-lr theodore-lr tic80-lr uzem-lr vba-next-lr               \
+                 vbam-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr xmil-lr wasm4-lr yabasanshiro-lr"
++
++if [ "${DEVICE}" != "RK3566" ]; then
++  LIBRETRO_CORES+=" scummvm-lr"
++fi
+ 
+ ### aarch64 libretro and sa cores
+ if [ "${ARCH}" = "aarch64" ]; then
+@@ -1151,7 +1157,13 @@
+       add_emu_core psx retroarch beetle_psx false
+       add_emu_core psx mednafen psx false
+       ;;
+-    RK3576|RK3566)
++    RK3566)
++      add_emu_core psx retroarch pcsx_rearmed true
++      if [ "${ENABLE_32BIT}" = "true" ]; then
++        add_emu_core psx retroarch pcsx_rearmed32 false
++      fi
++      ;;
++    RK3576)
+       add_emu_core psx retroarch pcsx_rearmed32 true
+       add_emu_core psx retroarch pcsx_rearmed false
+       ;;
+@@ -1175,7 +1187,9 @@
+       add_emu_core psx retroarch beetle_psx false
+       add_emu_core psx mednafen psx false
+   esac
+-  add_emu_core psx duckstation duckstation-sa false
++  if [ "${DEVICE}" != "RK3566" ]; then
++    add_emu_core psx duckstation duckstation-sa false
++  fi
+   add_emu_core psx retroarch swanstation false
+   add_es_system psx
+ 
+@@ -1223,7 +1237,9 @@
+ 
+   ### ScummVM
+   add_emu_core scummvm scummvm-sa scummvm true
+-  add_emu_core scummvm retroarch scummvm false
++  if [ "${DEVICE}" != "RK3566" ]; then
++    add_emu_core scummvm retroarch scummvm false
++  fi
+   add_es_system scummvm
+   add_system_dir /storage/roms/scummvm
+   install_script "Scan ScummVM Games.sh"

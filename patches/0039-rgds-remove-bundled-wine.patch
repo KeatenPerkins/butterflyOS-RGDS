@@ -1,0 +1,30 @@
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -10,12 +10,12 @@
+ PKG_DEPENDS_TARGET+=" es-theme-butterflyos"
+ 
+ PKG_EMUS="amiberry flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
+-          ppsspp-sa scummvm-sa touchhle-sa vice-sa wine"
++          ppsspp-sa scummvm-sa touchhle-sa vice-sa"
+ 
+ if [ "${DEVICE}" = "RK3566" ]; then
+   PKG_EMUS+=" superdrastic-sa"
+ else
+-  PKG_EMUS+=" duckstation-sa"
++  PKG_EMUS+=" duckstation-sa wine"
+ fi
+ 
+ EMUS_32BIT=""
+@@ -1673,8 +1673,10 @@
+   add_es_system ports
+ 
+   ### Windows
+-  add_emu_core windows wine wine true
+-  add_es_system windows
++  if [ "${DEVICE}" != "RK3566" ]; then
++    add_emu_core windows wine wine true
++    add_es_system windows
++  fi
+ 
+   ### Doom
+   add_emu_core doom gzdoom gzdoom-sa true
