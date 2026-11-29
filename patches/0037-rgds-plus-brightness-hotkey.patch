@@ -1,0 +1,107 @@
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/brightness
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/brightness
+@@ -156,9 +156,39 @@
+   done
+ }
+ 
++syncStep() {
++  local direction="$1" screen current lowest=100 highest=0
++  for ((screen=1; screen<=NUM_DEVS; screen++)); do
++    _resolve_config "$screen" || return 1
++    current=$(get_setting "$CURRENT_SETTING_KEY")
++    if ! [[ "$current" =~ ^(0|[1-9][0-9]?|100)$ ]]; then
++      local raw
++      raw=$(getBrightnessValue) || return 1
++      current=$(( (raw * 100 + CURRENT_MAX / 2) / CURRENT_MAX ))
++    fi
++    if ((current < lowest)); then lowest=$current; fi
++    if ((current > highest)); then highest=$current; fi
++  done
++
++  # First match unequal screens to the dimmer screen.
++  if ((lowest == highest)); then
++    case "$direction" in
++      up)   lowest=$((lowest + 5)) ;;
++      down) lowest=$((lowest - 5)) ;;
++    esac
++  fi
++  if ((lowest < 5)); then lowest=5; fi
++  if ((lowest > 100)); then lowest=100; fi
++  _apply_all set "$lowest"
++}
++
+ ACTION="${1:-}"
+ 
+ case "${ACTION}" in
++  "sync-up"|"sync-down")
++    syncStep "${ACTION#sync-}"
++    ;;
++
+   "up"|"down")
+     SCREEN_INPUT_ARG="${2:-all}"
+ 
+--- a/projects/ROCKNIX/packages/sysutils/system-utils/sources/scripts/input_sense
++++ b/projects/ROCKNIX/packages/sysutils/system-utils/sources/scripts/input_sense
+@@ -391,8 +391,14 @@
+         if [[ "${line}" =~ ${PRESS} ]]; then
+           ${DEBUG} && log $0 "Volume Up: Pressed"
+           VOLUME_UP_PRESSED=true
+-          # Only start volume repeat if no function keys are pressed
+-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
++          if [ "$QUIRK_DEVICE" = "Anbernic RG DS Plus" ] && [ "$FN_A_PRESSED" = true ]; then
++            stop_volume_repeat
++            VOLUME_UP_PRESSED=false
++            if brightness sync-up; then
++              CUR_BRIGHTNESS=$(get_setting "display.brightness")
++              /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
++            fi
++          elif [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+             start_volume_repeat up
+           else
+             # If function keys are pressed, use the original behavior
+@@ -400,20 +406,26 @@
+           fi
+         elif [[ "${line}" =~ ${RELEASE} ]]; then
+           ${DEBUG} && log $0 "Volume Up: Released"
+-          VOLUME_UP_PRESSED=false
+           stop_volume_repeat
+-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
++          if [ "$VOLUME_UP_PRESSED" = true ] && [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+             CUR_VOLUME=$(get_setting "audio.volume")
+             /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
+           fi
++          VOLUME_UP_PRESSED=false
+         fi
+       ;;
+       (${FUNCTION_VOLUME_DOWN_EVENT})
+         if [[ "${line}" =~ ${PRESS} ]]; then
+           ${DEBUG} && log $0 "Volume Down: Pressed"
+           VOLUME_DOWN_PRESSED=true
+-          # Only start volume repeat if no function keys are pressed
+-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
++          if [ "$QUIRK_DEVICE" = "Anbernic RG DS Plus" ] && [ "$FN_A_PRESSED" = true ]; then
++            stop_volume_repeat
++            VOLUME_DOWN_PRESSED=false
++            if brightness sync-down; then
++              CUR_BRIGHTNESS=$(get_setting "display.brightness")
++              /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
++            fi
++          elif [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+             start_volume_repeat down
+           else
+             # If function keys are pressed, use the original behavior
+@@ -421,12 +433,12 @@
+           fi
+         elif [[ "${line}" =~ ${RELEASE} ]]; then
+           ${DEBUG} && log $0 "Volume Down: Released"
+-          VOLUME_DOWN_PRESSED=false
+           stop_volume_repeat
+-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
++          if [ "$VOLUME_DOWN_PRESSED" = true ] && [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+             CUR_VOLUME=$(get_setting "audio.volume")
+             /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
+           fi
++          VOLUME_DOWN_PRESSED=false
+         fi
+       ;;
+       (${FUNCTION_POWER_PRESSED_EVENT})
