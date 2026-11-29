@@ -855,7 +855,7 @@ class SDLFrontEnd:
                     self.draw_text("  •  ".join(moves[2:])[:36], 176, 376, 12,
                                    (210, 225, 240), center=True)
         if sprite:
-            image_width, image_height, pixels = sprite
+            image_width, image_height, _ = sprite
             scale = max(1, min(2, 110 // max(image_width, image_height)))
             left = 438 - (image_width * scale) // 2
             top = 338 - (image_height * scale) // 2
@@ -865,13 +865,7 @@ class SDLFrontEnd:
             if records and records[selected].get("generation") in (1, 2):
                 self.fill(366, 278, 144, 126, (216, 220, 226))
                 self.outline(366, 278, 144, 126, (145, 158, 174), 2)
-            for y in range(image_height):
-                for x in range(image_width):
-                    base = (y * image_width + x) * 4
-                    red, green, blue, alpha = pixels[base:base + 4]
-                    if alpha:
-                        self.fill(left + x * scale, top + y * scale, scale, scale,
-                                  (red, green, blue))
+            self.draw_rgba(sprite, left, top, scale)
         elif records:
             self.draw_text("No cached sprite", 438, 322, 15, (255, 173, 74), center=True)
             self.draw_text("Prepare Sprite Cache", 438, 348, 13, (176, 195, 215), center=True)
@@ -3339,9 +3333,14 @@ def gen3_to_gen4_workflow(frontend: SDLFrontEnd) -> None:
         "butterflyos_gen4_event", os.path.join(os.path.dirname(__file__), "butterflyos-gen4-event.py"))
     events = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(events)
-    destinations = events.find_platinum_saves()
+    destinations = [
+        (label, path)
+        for family, label in (("dp", "DIAMOND / PEARL"), ("platinum", "PLATINUM"),
+                              ("hgss", "HEARTGOLD / SOULSILVER"))
+        for path in events.find_event_saves(family)
+    ]
     if not destinations:
-        notice(frontend, "NO PLATINUM SAVE", "Save in-game using English Platinum, then exit the emulator.")
+        notice(frontend, "NO GEN 4 SAVE", "Save in-game in a supported English Gen 4 game, then exit the emulator.")
         return
     session = None
     try:
@@ -3359,11 +3358,11 @@ def gen3_to_gen4_workflow(frontend: SDLFrontEnd) -> None:
         if pick is None:
             return
         mon = pokemon[pick]
-        pick = choose_list(frontend, "DESTINATION PLATINUM SAVE", "Choose a destination with a free PC slot.",
-                           [("PLATINUM", str(path.relative_to("/storage"))) for path in destinations])
+        pick = choose_list(frontend, "DESTINATION GEN 4 SAVE", "Choose a destination with a free PC slot.",
+                           [(label, str(path.relative_to("/storage"))) for label, path in destinations])
         if pick is None:
             return
-        destination = str(destinations[pick])
+        destination = str(destinations[pick][1])
         if _file_digest(source_path) != source_hash:
             raise ValueError("The Emerald save changed. Reopen the copy tool to refresh the PC list.")
         destination_hash = _file_digest(destination)
@@ -3384,9 +3383,9 @@ def gen3_to_gen4_workflow(frontend: SDLFrontEnd) -> None:
             prompt += "Held item kept. " if copied["item_after"] else "Held item will be dropped. "
         if copied["moves_before"] != copied["moves_after"]:
             prompt += "The move list changes under Pal Park rules. "
-        prompt += "Emerald stays intact. Blink backs up Platinum."
-        approval = choose_list(frontend, "COPY TO PLATINUM?", prompt,
-                               [("CANCEL", "Keep both saves as they are"), ("COMMIT", "Write the Platinum copy")])
+        prompt += "Emerald stays intact. Blink backs up the destination save."
+        approval = choose_list(frontend, "COPY TO GEN 4?", prompt,
+                               [("CANCEL", "Keep both saves as they are"), ("COMMIT", "Write the Gen 4 copy")])
         if approval != 1:
             shutil.rmtree(session)
             return
@@ -3410,7 +3409,7 @@ def local_swap_workflow(frontend: SDLFrontEnd) -> None:
                                      ("TIME CAPSULE", "Transfer a Gen 1 Pokémon into a Gen 2 save"),
                                      ("GEN 2 → GEN 3", "Copy a Gen 2 Pokémon into a Gen 3 save"),
                                      ("GEN 4", "Copy or trade Pokémon, gifts and events"),
-                                     ("GEN 3 → GEN 4", "Copy from Emerald to English Platinum"),
+                                     ("GEN 3 → GEN 4", "Copy from Emerald to an English Gen 4 game"),
                                      ("GEN 5", "Copy or trade Pokémon, gifts and events"),
                                      ("GEN 4 → GEN 5", "Copy a Gen 4 Pokémon into a Gen 5 save")])
     if generation_choice is None:

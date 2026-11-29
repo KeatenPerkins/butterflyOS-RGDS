@@ -50,6 +50,9 @@ def build(app, version, platform, stage, destination):
         icon = {'blink': 'butterfly-link.png', 'bdex': 'bdex.png', 'bslap': 'bslap.png'}[app]
         shutil.copy2(SOURCE / 'sources/images' / icon, assets / 'icon.png')
         copy('/usr/bin/butterflyos-save-trade', 'bin/butterflyos-save-trade')
+        converter = '/storage/.config/butterflyos/blink/gen4/gen3-to-gen4'
+        if app == 'blink' and platform == 'rgds-plus' and (stage / converter.lstrip('/')).is_file():
+            copy(converter, 'runtime/gen3-to-gen4')
         if app == 'bslap':
             backend = json.loads((stage / 'usr/share/bslap/backend.json').read_text())
             if platform == 'miyoo-flip':

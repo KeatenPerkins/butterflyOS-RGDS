@@ -5,7 +5,7 @@ using System.Text.Json;
 try
 {
     if (args.Length != 2 && args.Length != 6)
-        throw new ArgumentException("Use list EMERALD or copy EMERALD BOX SLOT PLATINUM OUTPUT (box and slot are one-based).");
+        throw new ArgumentException("Use list EMERALD or copy EMERALD BOX SLOT GEN4 OUTPUT (box and slot are one-based).");
 
     var emerald = SaveUtil.GetVariantSAV(File.ReadAllBytes(args[1])) as SAV3E
         ?? throw new InvalidDataException("Expected an Emerald battery save.");
@@ -38,27 +38,27 @@ try
     byte[] file = File.ReadAllBytes(args[4]);
     if (file.Length != rawSize && (file.Length != rawSize + 122 ||
         !file.AsSpan().EndsWith("|-DESMUME SAVE-|"u8)))
-        throw new InvalidDataException("Expected a raw Platinum save or a supported DraStic save.");
-    var platinum = SaveUtil.GetVariantSAV(file[..rawSize]) as SAV4Pt
-        ?? throw new InvalidDataException("Expected a Platinum battery save.");
-    if (!platinum.ChecksumsValid)
-        throw new InvalidDataException("Platinum save checksums failed.");
+        throw new InvalidDataException("Expected a raw Gen 4 save or a supported DraStic save.");
+    var gen4 = SaveUtil.GetVariantSAV(file[..rawSize]) as SAV4
+        ?? throw new InvalidDataException("Expected a Diamond, Pearl, Platinum, HeartGold, or SoulSilver battery save.");
+    if (!gen4.ChecksumsValid)
+        throw new InvalidDataException("Gen 4 save checksums failed.");
 
-    int destination = Enumerable.Range(0, platinum.BoxCount * platinum.BoxSlotCount)
-        .FirstOrDefault(index => platinum.GetBoxSlotAtIndex(index / platinum.BoxSlotCount,
-            index % platinum.BoxSlotCount).Species == 0, -1);
+    int destination = Enumerable.Range(0, gen4.BoxCount * gen4.BoxSlotCount)
+        .FirstOrDefault(index => gen4.GetBoxSlotAtIndex(index / gen4.BoxSlotCount,
+            index % gen4.BoxSlotCount).Species == 0, -1);
     if (destination < 0)
-        throw new InvalidDataException("No empty Platinum PC slot is available.");
+        throw new InvalidDataException("No empty Gen 4 PC slot is available.");
 
     var converted = source.ConvertToPK4();
-    int boxNumber = destination / platinum.BoxSlotCount;
-    int slotNumber = destination % platinum.BoxSlotCount;
-    platinum.SetBoxSlotAtIndex(converted, boxNumber, slotNumber, PKMImportSetting.Skip, PKMImportSetting.Skip);
-    byte[] raw = platinum.Write();
-    var reopened = SaveUtil.GetVariantSAV(raw) as SAV4Pt
-        ?? throw new InvalidDataException("Prepared save did not reopen as Platinum.");
+    int boxNumber = destination / gen4.BoxSlotCount;
+    int slotNumber = destination % gen4.BoxSlotCount;
+    gen4.SetBoxSlotAtIndex(converted, boxNumber, slotNumber, PKMImportSetting.Skip, PKMImportSetting.Skip);
+    byte[] raw = gen4.Write();
+    var reopened = SaveUtil.GetVariantSAV(raw) as SAV4
+        ?? throw new InvalidDataException("Prepared save did not reopen as Gen 4.");
     var stored = reopened.GetBoxSlotAtIndex(boxNumber, slotNumber);
-    if (!reopened.ChecksumsValid || !stored.Valid ||
+    if (reopened.GetType() != gen4.GetType() || !reopened.ChecksumsValid || !stored.Valid ||
         !stored.DecryptedBoxData.SequenceEqual(converted.DecryptedBoxData))
         throw new InvalidDataException("Prepared Pokémon or save failed readback validation.");
 
