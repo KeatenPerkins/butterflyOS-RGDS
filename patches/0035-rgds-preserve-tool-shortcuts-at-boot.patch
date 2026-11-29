@@ -1,0 +1,69 @@
+--- a/projects/ROCKNIX/packages/sysutils/autostart/sources/autostart
++++ b/projects/ROCKNIX/packages/sysutils/autostart/sources/autostart
+@@ -13,8 +13,10 @@
+ # Development boot profiling for the RG DS Plus. Use monotonic uptime so
+ # Wi-Fi time synchronization cannot skew elapsed measurements.
+ TIMING_LOG=
++RGDS_PLUS=0
+ if [ -r /proc/device-tree/model ] &&
+    [ "$(tr -d '\000' </proc/device-tree/model)" = "Anbernic RG DS Plus" ]; then
++  RGDS_PLUS=1
+   TIMING_LOG=/var/log/butterflyos-autostart-timing.log
+   printf 'elapsed_ms status step\n' >"$TIMING_LOG"
+ fi
+@@ -65,6 +67,9 @@
+   tocon "Applying ${QUIRK_DEVICE} quirks..."
+   for script in "/usr/lib/autostart/quirks/devices/${QUIRK_DEVICE}"/*
+   do
++    if [ "$RGDS_PLUS" = 1 ] && [ "${script##*/}" = 054-tool-apps ]; then
++      continue
++    fi
+     log "Run ${script}"
+     if [ -f "${script}" ]
+     then
+@@ -109,6 +114,15 @@
+ fi
+ wait
+ 
++# Run downloaded-tool reconciliation after stock module sync and OTA migration.
++if [ "$RGDS_PLUS" = 1 ]; then
++  tool_sync="/usr/lib/autostart/quirks/devices/${QUIRK_DEVICE}/054-tool-apps"
++  if [ -x "$tool_sync" ]; then
++    log "Run ${tool_sync}"
++    timed_run "$tool_sync" 2>&1 >>${BOOTLOG}
++  fi
++fi
++
+ tocon "Starting user interface..."
+ log "Startup complete..."
+ 
+diff --git a/projects/ROCKNIX/packages/misc/modules/autostart/001-sync-modules b/projects/ROCKNIX/packages/misc/modules/autostart/001-sync-modules
+index 19c7757..1a5829a 100644
+--- a/projects/ROCKNIX/packages/misc/modules/autostart/001-sync-modules
++++ b/projects/ROCKNIX/packages/misc/modules/autostart/001-sync-modules
+@@ -5,4 +5,24 @@
+ # Minimal OS variable loading for performance
+ . /etc/profile.d/001-functions
+ 
+-rsync -a --delete /usr/config/modules/ /storage/.config/modules/
++if [ "${QUIRK_DEVICE}" != "Anbernic RG DS Plus" ]; then
++  exec rsync -a --delete /usr/config/modules/ /storage/.config/modules/
++fi
++
++stock=/usr/config/modules
++tools=/storage/.config/modules
++stamp=/storage/.cache/butterflyos-stock-tools.sha256
++mkdir -p "$tools" "${stamp%/*}" || exit 1
++rsync -a --delete \
++  --filter='P /Blink.sh' --filter='P /Bdex.sh' --filter='P /Bslap.sh' \
++  --filter='P /btools-*.sh' --filter='P /images/btools-*.png' \
++  --exclude='/gamelist.xml' "$stock/" "$tools/" || exit 1
++
++# Refresh stock menu metadata on image changes, then let 054-tool-apps
++# reconcile installed entries once the OTA migration has also run.
++hash=$(sha256sum "$stock/gamelist.xml") || exit 1
++hash=${hash%% *}
++if [ ! -f "$tools/gamelist.xml" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$hash" ]; then
++  rsync -a --checksum "$stock/gamelist.xml" "$tools/gamelist.xml" || exit 1
++  printf '%s\n' "$hash" >"$stamp"
++fi

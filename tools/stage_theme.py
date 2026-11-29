@@ -14,7 +14,8 @@ def stage():
     package = ROOT / "overlay" / RELATIVE
     for name in ("files", "white-files"):
         ET.parse(package / name / "theme.xml")
-    shutil.copytree(ROOT / "overlay", ROOT / "source/rocknix", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "overlay", ROOT / "source/rocknix", dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     output = ROOT.parent / "builds/theme-preview"
     output.mkdir(parents=True, exist_ok=True)
     archive = output / "butterflyos-themes.tar.gz"

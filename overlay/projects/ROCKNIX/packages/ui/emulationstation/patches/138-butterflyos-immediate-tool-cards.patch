@@ -55,7 +55,7 @@
      using CommandResult = std::pair<std::string, int>;
 -    std::future<CommandResult> mLookup;
 +    struct KnownTool { const char* id; const char* name; };
-+    inline static constexpr KnownTool knownTools[] = {{"blink", "Blink"}, {"bdex", "Bdex"}, {"bslap", "Bslap"}};
++    inline static constexpr KnownTool knownTools[] = {{"blink", "Blink"}, {"bdex", "Bdex"}, {"bslap", "Bslap"}, {"pokedaisy", "PokéDaisy"}};
 +    struct LookupResult { CommandResult list; std::string error; };
 +    std::future<LookupResult> mLookup;
      std::string mPendingSelection;

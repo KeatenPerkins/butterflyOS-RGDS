@@ -38,14 +38,19 @@ class InstallerTests(unittest.TestCase):
         a.require(expected is None or hashlib.sha256(data).hexdigest()==expected,'checksum')
         return len(data)
 
-    def package(self, version='1.0.0', malicious=None):
+    def package(self, version='1.0.0', malicious=None, icon=None):
         payload = b'import os\nprint(os.environ["BTOOLS_LAYOUT"])\n'
         manifest = dict(schema=1,id='bdex',version=version,api=1,platform='rgds-plus',kind='python',entry='bin/app.py',files={
             'bin/app.py':dict(sha256=hashlib.sha256(payload).hexdigest(),mode=0o755)})
+        if icon:
+            manifest['icon'] = 'assets/icon.png'
+            manifest['files'][manifest['icon']] = dict(sha256=hashlib.sha256(icon).hexdigest(), mode=0o644)
         path=self.root/('bundle-'+version+'.zip')
         with zipfile.ZipFile(path,'w') as archive:
             archive.writestr('manifest.json',json.dumps(manifest))
             archive.writestr('bin/app.py',payload)
+            if icon:
+                archive.writestr('assets/icon.png', icon)
             if malicious:
                 archive.writestr(malicious,b'ESCAPE')
         data=path.read_bytes();url='https://example.org/'+version+'.zip';self.artifacts[url]=data
@@ -177,6 +182,36 @@ class InstallerTests(unittest.TestCase):
         self.manager.change('bdex')
         self.assertFalse((tools/'Bdex.sh').exists())
         self.assertIn('Files.sh',(tools/'gamelist.xml').read_text())
+
+    def test_boot_sync_skips_current_shortcut_and_repairs_missing_or_stale_files(self):
+        tools = self.root / 'tools'
+        self.manager.profile['tools_directory'] = str(tools)
+        self.package(icon=b'expected tool icon')
+        self.catalog()
+        self.manager.install('bdex')
+        launcher = tools / 'Bdex.sh'
+        gamelist = tools / 'gamelist.xml'
+        icon = tools / 'images/btools-bdex.png'
+        before = {path: (path.stat().st_ino, path.stat().st_mtime_ns) for path in (launcher, gamelist, icon)}
+        with patch.object(self.manager, 'verify', wraps=self.manager.verify) as verify:
+            self.manager.sync('bdex', boot=True)
+            verify.assert_not_called()
+        self.assertEqual(before, {path: (path.stat().st_ino, path.stat().st_mtime_ns) for path in before})
+        launcher.unlink()
+        self.manager.sync('bdex', boot=True)
+        self.assertTrue(launcher.is_file())
+        launcher.chmod(0o644)
+        gamelist.write_text('<gameList/>')
+        icon.write_bytes(b'stale')
+        self.manager.sync('bdex', boot=True)
+        self.assertEqual(launcher.stat().st_mode & 0o777, 0o755)
+        self.assertIn('./Bdex.sh', gamelist.read_text())
+        self.assertEqual(icon.read_bytes(), b'expected tool icon')
+        item = self.manager.state()['apps']['bdex']['current']
+        (self.manager.root / 'store/bdex' / item['token'] / 'bin/app.py').write_text('corrupted')
+        self.manager.sync('bdex', boot=True)
+        with self.assertRaisesRegex(a.AppError, 'integrity check failed'):
+            self.manager.launch('bdex')
 
     def test_store_alias_cannot_redirect_cleanup_into_user_data(self):
         self.package();self.catalog()

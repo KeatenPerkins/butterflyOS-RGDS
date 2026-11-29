@@ -1,0 +1,18 @@
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh
+@@ -876,6 +876,15 @@
+ }
+ 
+ function set_analogsupport() {
++    if [ "${QUIRK_DEVICE}" = "Anbernic RG DS Plus" ] && [ "${PLATFORM}" = "psx" ]; then
++        # Route the left stick to the D-pad for digital pad games while
++        # leaving it available to games using a native analog pad.
++        local analog_mode
++        analog_mode="$(game_setting analogue)"
++        add_setting "none" "input_player1_analog_dpad_mode" "${analog_mode:-1}"
++        return
++    fi
++
+     local HAS_ANALOG="$(match ${PLATFORM} ${NO_ANALOG[@]})"
+     case ${HAS_ANALOG} in
+         1)

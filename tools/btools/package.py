@@ -90,6 +90,17 @@ def build(app, version, platform, stage, destination):
         (binary / 'btools-paths.json').write_text(json.dumps(paths))
         shutil.copy2(Path(__file__).with_name('btools_paths.py'), binary / 'btools_paths.py')
         shutil.copytree(SOURCE / 'licenses', root / 'licenses')
+        if app == 'bslap' and '/usr/libexec/bslap/bananads' in paths:
+            if platform != 'rgds-plus':
+                raise ValueError('BananaDS is qualified only for the RG DS Plus preview')
+            for name in ('BananaDS-LICENSE', 'melonDS-LICENSE', 'BananaDS-source.txt'):
+                shutil.copy2(stage / 'usr/share/bslap' / name, root / 'licenses' / name)
+        if app == 'bslap' and '/usr/libexec/bslap/dsperate' in paths:
+            if platform != 'rgds-plus':
+                raise ValueError('The DSperate preview is qualified only for RG DS Plus')
+            for name in ('DSperate-LICENSE', 'DSperate-source.txt'):
+                source = stage / 'usr/share/bslap' / name
+                shutil.copy2(source, root / 'licenses' / name)
         files = {}
         for path in sorted(root.rglob('*')):
             if path.is_file():

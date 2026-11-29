@@ -38,8 +38,12 @@ def main():
                  f'move container to output {top}, fullscreen enable\n')
         base += (f'for_window [title="^ButterflyOS Files Bottom$"] floating enable, '
                  f'move container to output {bottom}, fullscreen enable\n')
-        base += (f'for_window [title="^(ButterflyOS Pokemon|Blink|Bdex|Bslap)$"] '
+        base += (f'for_window [title="^ButterflyOS Pokemon$"] '
                  f'floating enable, move container to output {bottom}, fullscreen enable\n')
+        base += (f'for_window [title="^(Blink|Bdex|Bslap)$"] floating enable, '
+                 f'move container to output {top}, fullscreen enable\n')
+        base += (f'for_window [title="^(Blink|Bdex|Bslap) Artwork$"] floating enable, '
+                 f'move container to output {bottom}, fullscreen enable\n')
         for name, matrix, output in (("menu", "1 0 0 0 1 0", bottom),
                                      ("game", "0.5 0 0.5 0 1 0", top)):
             write(state / (name + ".conf"), base +

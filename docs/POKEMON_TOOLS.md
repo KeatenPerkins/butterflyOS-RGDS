@@ -24,6 +24,13 @@ controls for these applications are not yet qualified. Existing renderer output
 scaling remains in place, but RG DS external-display behavior needs hardware
 qualification.
 
+## Experimental Gen 5 multiplayer in Bslap
+
+Choose **Gen 5 (Experimental)** from Host or Join. The menu lists Black, White,
+Black 2, and White 2. Union Room trading was tested with Black 2 on RG DS Plus
+and White on a PC. Wi-Fi trades may slow down or encounter a communication
+error. The same pair held roughly 60 FPS during the wired comparison.
+
 ## Gen 4 and Gen 5 save-to-save copy and trade in Blink
 
 Save in-game and exit the emulator. Open **Blink → Local Transfer → Gen 4 or Gen 5 →

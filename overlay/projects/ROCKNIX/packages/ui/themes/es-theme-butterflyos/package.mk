@@ -28,7 +28,7 @@ makeinstall_target() {
   cp ${PKG_DIR}/sources/butterflyos-touch-mode ${PKG_DIR}/sources/butterflyos-run-game ${INSTALL}/usr/bin/
   mkdir -p ${INSTALL}/usr/share/themes/${PKG_NAME}
   cp ${PKG_DIR}/files/theme.xml ${INSTALL}/usr/share/themes/${PKG_NAME}/
-  cp -R ${PKG_DIR}/files/assets ${PKG_DIR}/files/tools ${INSTALL}/usr/share/themes/${PKG_NAME}/
+  cp -R ${PKG_DIR}/files/assets ${PKG_DIR}/files/tools ${PKG_DIR}/files/media ${INSTALL}/usr/share/themes/${PKG_NAME}/
   # Install the presets using the same dual-screen layout and shared assets. Identical art is shared by squashfs duplicate-file detection.
   mkdir -p "${INSTALL}/usr/share/themes/ButterflyOS White"
   cp -a ${INSTALL}/usr/share/themes/${PKG_NAME}/. \

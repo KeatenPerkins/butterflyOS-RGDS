@@ -53,9 +53,9 @@ not open InputPlumber's physical source devices. RetroArch routing is unchanged.
 | Shortcut | SuperDrastic action |
 | --- | --- |
 | M, released alone | Open/close the SuperDrastic menu |
-| M + R1 | Save state using DraStic's quick-state control |
+| M + R2 | Save state using DraStic's quick-state control |
 | M + L1 | Load state using DraStic's quick-state control |
-| M + R2 | Toggle fast-forward |
+| M + R1 | Toggle fast-forward |
 | M + Start twice | Exit through SuperDrastic's existing exit handler |
 | M + Select | Swap DS screens |
 

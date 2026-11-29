@@ -50,6 +50,19 @@ because the project does not currently retain independently verified evidence
 that the redistribution grant covers this release. Open-source melonDS cores
 and the standalone melonDS emulator remain available.
 
+## BananaDS and melonDS (RG DS Plus Gen 4 preview)
+
+The private Gen 4 Bslap preview uses BananaDS by JorreFog and the BananaOS
+contributors, built on the melonDS emulator core by the melonDS contributors.
+BananaDS identifies its license as GNU GPL version 3 or later. Any Bslap
+download that includes this backend needs the upstream notices, license text,
+and corresponding source for the exact distributed build, including the
+ButterflyOS changes and build scripts.
+
+- BananaOS: https://github.com/JorreFog/BananaLinux
+- BananaDS: https://github.com/JorreFog/SuperDrastic/tree/main/bananads
+- melonDS: https://github.com/melonDS-emu/melonDS
+
 ## Rockchip boot firmware (`rkbin`)
 
 The RK3566 bootloader build uses binary firmware from Rockchip's `rkbin`

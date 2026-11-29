@@ -27,9 +27,9 @@ qualification. M is the controller's Guide/Menu button (button 10).
 | M + A | Pause/resume |
 | M + B | Screenshot |
 | M + L1 | Load state |
-| M + R1 | Save state |
+| M + R2 | Save state |
 | M + L2 | Rewind, when enabled |
-| M + R2 | Hold fast-forward |
+| M + R1 | Toggle fast-forward |
 
 Check built-in controls first, then Bluetooth, reconnect/fallback, and player 2.
 Standalone emulators and mpv have their own mappings. Do not apply the Flip's
@@ -245,3 +245,32 @@ standalone ScummVM while assessing the duplicate core, then audit arcade
 ROM-set compatibility, databases and shaders. Measure the compressed image and
 OTA package for each candidate. Keep this work separate from the initial OTA
 qualification build.
+
+### Normal cold-boot baseline and autostart profiling
+
+The November 23 baseline was three manual counts from the green power light
+to the first usable menu on the configured RG DS Plus. The runs were 25, 24,
+and 22 seconds, for a 24-second median. A normal boot's systemd log showed
+10.361 seconds in `rocknix-autostart.service` and about 87 ms in
+`userconfig.service`. Keep the same test card and network setup for comparisons.
+
+The development build in `patches/0034-rgds-time-autostart-hooks.patch`
+records elapsed milliseconds and exit status per hook in
+`/var/log/butterflyos-autostart-timing.log` on RG DS Plus. The timer reads
+monotonic uptime. The hook order stays the same. Save the timing log after a
+normal cold boot and use `systemd-analyze critical-chain sway.service` to
+account for time outside the measured hooks. The reboot that installs the OTA
+includes update work, so exclude it from the cold-boot comparison.
+
+The normal boot profile on build `20261123T140853Z` confirmed 4.30 seconds
+for `054-tool-apps` and 9.80 seconds for all autostart hooks. The post-update
+hook was 30 ms on that boot.
+
+The Tools optimization changes RG DS startup order so stock module sync and
+OTA migration finish before downloaded shortcuts are reconciled. Stock sync
+preserves generated launchers and icons and refreshes the stock gamelist when
+its source changes. Matching installed tool shortcuts skip full payload reads
+and disk writes during startup. Repairs and app launches still verify package
+files. A disposable menu on the RG DS took 0.965 seconds to repair for four
+installed tools and 0.029 seconds to check unchanged. The cold-boot comparison
+still needs an installed OTA test with the profiler enabled.

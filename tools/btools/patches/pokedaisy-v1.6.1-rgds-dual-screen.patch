@@ -116,7 +116,7 @@
    const bool dsGame = !strcmp(coreName, "pokedaisy_ds_libretro.so");
 -  int *hotkeys = dsGame ? hostSet.dsHotkey : hostSet.hotkey;
 +  const bool rgdsHotkeys = getenv("POCKET_RGDS_DUAL_SCREEN") != NULL && !dsGame;
-+  int rgdsKeys[HK_ACTIONS] = {R2, L2, R, L};
++  int rgdsKeys[HK_ACTIONS] = {R, L2, R2, L};
 +  int *hotkeys = rgdsHotkeys ? rgdsKeys : dsGame ? hostSet.dsHotkey : hostSet.hotkey;
    // armGBA's states aren't mGBA's: each core its own file.
    snprintf(ss, sizeof ss, "%s/states/%s%s.ss", root, name, strstr(coreName, "_gba_") ? ".armgba" : "");
@@ -192,7 +192,7 @@
          case M_HOTKEYS:
            hkPage = true;
 +          if (rgdsHotkeys) {
-+            notice("M + R1 Save / L1 Load / R2 FF / X Menu / START Exit");
++            notice("M + R1 FF / L1 Load / R2 Save / X Menu / START Exit");
 +            break;
 +          }
            pd_menu_init(&hkMenu, "HOTKEYS", hkPtrs, HK_ACTIONS + 1);
@@ -816,8 +816,7 @@
  target_link_libraries(pokedaisy_gbc_libretro PRIVATE m)
 --- a/3ds/core/pd_ui_bag.c
 +++ b/3ds/core/pd_ui_bag.c
-@@ -8,7 +8,9 @@
- #include <strings.h>
+@@ -9,5 +9,7 @@
  
  #include "pd_games.h"
 +#include "pd_gb_machines.h"
@@ -825,9 +824,24 @@
 +#include "pd_save.h"
  #include "pd_tables.h"
  #include "pd_ui_internal.h"
+@@ -152,4 +154,9 @@
+ }
  
-@@ -242,6 +244,24 @@
-     ui_list_rail(ui, c, ix + iw, iy, ih, ui->bagScroll, v->count * BAG_ROW);
++static const char* pocket_name(const struct pd_ui* ui, int pocket) {
++    if (ui->bagSource) return ui->bagSource->pocketName(ui->bagSource->ctx, pocket);
++    return pocket < 0 ? "ALL" : pd_pocket_name(pocket);
++}
++
+ // The pocket tabs down the left, the open one joined to the list.
+ static void tabs(struct pd_ui* ui, struct pd_canvas* c, const struct pd_bag_palette* p, const struct bag_view* v,
+@@ -166,5 +173,5 @@
+         const bool joined = open && !ui->shoulderTabs;
+         int f = joined ? open_tab(c, p, x, y, panelX, fill, y == CONTENT_Y) : pd_layered_box(c, x, y, w, TAB_H, 3, p->panel, p->tabLayers, fill);
+-        const char* name = ui->bagSource ? ui->bagSource->pocketName(ui->bagSource->ctx,v->pockets[i]) : v->pockets[i] < 0 ? "ALL" : pd_pocket_name(v->pockets[i]);
++        const char* name = pocket_name(ui, v->pockets[i]);
+         // The capitals (font rows 4-12, the shadow 13), a free row and the open tab's 2-row underline, centred as one block
+         // on every tab: the line never touches the letters (a tab's inside is only 16-20 rows).
+@@ -243,4 +250,22 @@
  }
  
 +static struct pd_gb_machine bag_machine(const struct pd_game* g, int id) {
@@ -850,9 +864,7 @@
 +
  // The picked item's description, a window along the bottom (ItemsScreen's), USE / GIVE at its right where they work.
  static void description(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_bag_palette* p,
-                         const struct pd_host_info* host, int id, int y) {
-@@ -256,7 +276,20 @@
-         tx += PD_ITEM_ICON + 2;
+@@ -257,5 +282,18 @@
          tw -= PD_ITEM_ICON + 2;
      }
 -    pd_text_wrap(c, tx, y + f + 1, tw, pd_lh(16), (h - 2 * f) / pd_lh(16), text, p->descText, p->descTextShadow);
@@ -872,7 +884,24 @@
 +    }
      int bh = (h - 2 * f - 2) / 2, by = y + f + 1, bx = x + w - f - bw - 2;
      if (use) ui_button(ui, c, bx, by, bw, bh, "USE", HIT_BAG_USE);
-     if (give) ui_button(ui, c, bx, use ? by + bh + 2 : by, bw, bh, "GIVE", HIT_BAG_GIVE);
+@@ -373,5 +411,16 @@
+     else if (ui->bagSort == 2) qsort(v.rows, (size_t) v.count, sizeof(v.rows[0]), by_count);
+     if (ui->bagSelected >= v.count) ui->bagSelected = -1;
+-    int tabW = c->w * 27 / 100, panelX = MARGIN + tabW - (ui->shoulderTabs ? 0 : 3);
++    int tabW = c->w * 27 / 100;
++    if (ui->shoulderTabs && c->w <= 256) {
++        int frame = 0;
++        for (int i = 0; i < p->tabLayers; i++) frame += p->panel[i].width;
++        // Leave enough room for the original pixel font and the list beside it.
++        for (int i = 0; i < v.tabs; i++) {
++            int needed = pd_text_width(pocket_name(ui, v.pockets[i])) + 2 * frame + 13;
++            if (needed > tabW) tabW = needed;
++        }
++        if (tabW > c->w * 42 / 100) tabW = c->w * 42 / 100;
++    }
++    const int panelX = MARGIN + tabW - (ui->shoulderTabs ? 0 : 3);
+     bool details = ui->bagSelected >= 0 && (!ui->bagSource || ui->bagDetails);
+     int bottom = details ? c->h - MARGIN - DESC_H - 4 : c->h - MARGIN;
 --- a/3ds/core/pd_ui_map.c
 +++ b/3ds/core/pd_ui_map.c
 @@ -291,12 +291,12 @@
@@ -1057,7 +1086,18 @@
      const int gap = extra ? 2 : 3, buttonH = 18;
      // The 3DS's column: SEEN / OWNED only while everything fits over the tab bar (TEXT SIZE NORMAL's rows don't
      // leave it room; ALL and CAUGHT still say the counts).
-@@ -173,9 +177,10 @@
+@@ -131,6 +135,9 @@
+         pd_text_right(c, right - pd_text_width(text), line, "OWN ", PD_LABEL, PD_LABEL_SHADOW);
+     }
+     for (int i = 0; headingH && !extra && i < 2; i++) {
+-        const int line = extra ? pd_text_y(countsY + f + 1 + i * rowH, rowH) : countsY + f + 1 + i * lineStep;
++        const int countRowH = (headingH - 2 * f) / 2;
++        const int line = compact
++            ? pd_text_y(countsY + f + i * countRowH, countRowH)
++            : countsY + f + 1 + i * lineStep;
+         pd_text(c, innerX + 3, line, i ? "OWNED" : "SEEN", PD_LABEL, PD_LABEL_SHADOW);
+         snprintf(text, sizeof text, "%d", i ? counts[DEX_CAUGHT] : counts[DEX_CAUGHT] + counts[DEX_SEEN]);
+@@ -173,9 +180,10 @@
              pd_text_fit(c, innerX + 7, pd_text_y(by, 22), innerW - 14, region, PD_TITLE_TEXT, PD_TITLE_SHADOW);
          }
          if (focus == DEX_FILTERS) pd_fill(c, innerX + 5, by + 17, innerW - 10, 2, PD_VALUE);
@@ -1128,3 +1168,44 @@
                  row[i + k] = overlayDim ? dimmed(o, overlayDim) : o;
                  k++;
              }
+--- a/3ds/core/pd_ui_guide.c
++++ b/3ds/core/pd_ui_guide.c
+@@ -693,6 +693,9 @@
+ void ui_guide_notice(struct pd_ui* ui, struct pd_canvas* c) {
+     pd_dim(c, 0xE6);
+     ui_add_hit(ui, 0, 0, c->w, c->h, HIT_SCRIM);
++    const bool compact = c->h < 224;
++    const int previousFont = pd_font_size_small();
++    if (compact) pd_font_size_set(1);
+     int x = MARGIN, w = c->w - 2 * MARGIN, y = CONTENT_Y + 4;
+     int f = pd_title_box(c, x, y, w, 24, PD_TITLE_FILL);
+     pd_text(c, x + f + 6, pd_text_y(y, 24), "BEFORE YOU READ", PD_TITLE_TEXT, PD_TITLE_SHADOW);
+@@ -702,15 +705,22 @@
+              "This guide was written with the help of AI, from the game's own data. It can still get details wrong "
+              "or leave things out - double-check anything that matters before relying on it.%s",
+              !ui->guideVerified ? " This game's guide hasn't been checked in-game yet." : "");
+-    int h = 150;
++    if (compact)
++        snprintf(text, sizeof(text),
++                 "This AI-assisted guide may contain errors. Double-check important details.%s",
++                 !ui->guideVerified ? " This guide has not been checked in-game." : "");
++    const int buttonH = 24;
++    const int h = compact ? c->h - MARGIN - buttonH - 4 - y : 150;
++    const int lineStep = compact ? 13 : LINE;
+     int lf = pd_list_box(c, x, y, w, h);
+     int ty = y + lf + 2;
+-    ty += LINE * pd_text_wrap(c, x + lf + 6, ty, w - 2 * (lf + 6), LINE, 6, text, PD_LABEL, PD_LABEL_SHADOW) + 4;
+-    pd_text_wrap(c, x + lf + 6, ty, w - 2 * (lf + 6), LINE, 2,
++    ty += lineStep * pd_text_wrap(c, x + lf + 6, ty, w - 2 * (lf + 6), lineStep, 6, text, PD_LABEL, PD_LABEL_SHADOW) + 4;
++    pd_text_wrap(c, x + lf + 6, ty, w - 2 * (lf + 6), lineStep, 2,
+                  "HERE and BOSS come straight from the game's own data.", PD_MUTED, PD_MUTED_SHADOW);
+     y += h + 4;
+-    ui_button(ui, c, x, y, 120, 24, "GO BACK", HIT_NOTICE_BACK);
+-    ui_button(ui, c, x + w - 140, y, 140, 24, "I UNDERSTAND", HIT_NOTICE_OK);
++    ui_button(ui, c, x, y, 120, buttonH, "GO BACK", HIT_NOTICE_BACK);
++    ui_button(ui, c, x + w - 140, y, 140, buttonH, "I UNDERSTAND", HIT_NOTICE_OK);
+     if (ui->guideController)
+-        guide_focus(c, ui->guideNoticeConfirm ? x + w - 140 : x, y, ui->guideNoticeConfirm ? 140 : 120, 24);
++        guide_focus(c, ui->guideNoticeConfirm ? x + w - 140 : x, y, ui->guideNoticeConfirm ? 140 : 120, buttonH);
++    pd_font_size_set(previousFont);
+ }

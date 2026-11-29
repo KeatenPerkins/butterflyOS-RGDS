@@ -540,14 +540,18 @@ def frontend(args):
     # The Flip-compatible frontend's message overlay draws incorrectly on RG DS.
     # Apply the setting to this Bslap session across all three link backends.
     args = list(args)
-    index = args.index('--appendconfig') + 1
     display = session / 'bslap-display.cfg'
+    base = []
+    if '--appendconfig' in args:
+        index = args.index('--appendconfig') + 1
+        base = Path(args[index]).read_text().splitlines()
+        args[index] = str(display)
+    else:
+        args.extend(['--appendconfig', str(display)])
     settings = {'video_font_enable', 'menu_enable_widgets'}
-    base = Path(args[index]).read_text().splitlines()
     lines = [line for line in base if line.partition('=')[0].strip() not in settings]
     lines.extend(f'{key} = "false"' for key in sorted(settings))
     display.write_text('\n'.join(lines) + '\n')
-    args[index] = str(display)
     if meta.get('game_code', '').startswith('G'):
         return gb_backend(meta.get('backend')).frontend(session, meta, args, find_games)
     append = session / 'overrides.cfg'
@@ -745,6 +749,8 @@ def choose_game(ui, games):
 
 
 def main():
+    import bslap_gen4
+
     ROOT.mkdir(parents=True, exist_ok=True)
     with (ROOT / 'launcher.lock').open('w') as lock:
         try:
@@ -772,18 +778,60 @@ def main():
                                'the host chooses Start. No typing is needed.\n\nChoose Continue '
                                'from the Pokemon title screen, then use the upstairs '
                                'Cable Club to trade or battle. Use the normal game-exit '
-                               'hotkey to return here.\n\nGen 1 and Gen 2 use the selected '
+                               'hotkey to return here. In Gen 4 and 5, hold M and tap Start twice.\n\nGen 1 and Gen 2 use the selected '
                                'Game Boy link backend. The single-instance test runs only '
                                'your own game; SameBoy fallback requires both ROMs on both '
                                'devices. Save in BOTH games before exiting. The room-exit warning applies '
                                'only to Gen 3. '
+                               '\n\nGen 5 multiplayer is experimental. Wi-Fi trades may slow down '
+                               'or encounter a communication error.\n\n'
                                'Save backups are kept in /storage/.config/butterflyos/'
                                'bslap/sessions. Blink and Bdex are separate tools.')
                     continue
                 try:
+                    role = 'host' if choice == 0 else 'join'
+                    gen4_available = bslap_gen4.available()
+                    ds_generation = None
+                    if role == 'host':
+                        generations = [
+                            ('Gen 1', 'Red, Blue and Yellow'),
+                            ('Gen 2', 'Gold, Silver and Crystal'),
+                            ('Gen 3', 'Ruby, Sapphire, Emerald, FireRed and LeafGreen'),
+                        ]
+                        if gen4_available:
+                            generations.extend([
+                                ('Gen 4', 'Plat/Diamond/Pearl, HeartGold, SoulSilver'),
+                                ('Gen 5 (Experimental)', 'Black, White, Black 2, White 2'),
+                            ])
+                        generations.append(('Time Capsule', 'Gen 1 to Gen 2 trading only'))
+                        generation = ui.menu('BSLAP - GENERATION', generations)
+                        if generation is None:
+                            continue
+                        if gen4_available and generation in (3, 4):
+                            ds_generation = generation + 1
+                    elif gen4_available:
+                        link_type = ui.menu('JOIN BSLAP', [
+                            ('Gen 1–3 and Time Capsule', 'Find an existing link session'),
+                            ('Gen 4', 'Plat/Diamond/Pearl, HeartGold, SoulSilver'),
+                            ('Gen 5 (Experimental)', 'Black, White, Black 2, White 2')])
+                        if link_type is None:
+                            continue
+                        if link_type:
+                            ds_generation = link_type + 3
+                    if ds_generation:
+                        prepared = bslap_gen4.prepare(ui, ROOT, digest, role, ds_generation)
+                        if prepared is not None:
+                            ui.close()
+                            ui = None
+                            try:
+                                with link_wifi_awake():
+                                    bslap_gen4.play(prepared)
+                            finally:
+                                ui = load_ui()
+                            ui.message(f'GEN {ds_generation} SESSION ENDED', 'Save backup and log:\n' + str(prepared[0]))
+                        continue
                     validate_backend()
                     peer = ''
-                    role = 'host' if choice == 0 else 'join'
                     session_mode = 'same-generation'
                     if role == 'join':
                         rooms = discover(ui=ui)
@@ -812,20 +860,14 @@ def main():
                                        'the same Bslap build.')
                             continue
                     if role == 'host':
-                        generation = ui.menu('BSLAP - GENERATION', [
-                            ('Gen 1', 'Red, Blue and Yellow'),
-                            ('Gen 2', 'Gold, Silver and Crystal'),
-                            ('Gen 3', 'Ruby, Sapphire, Emerald, FireRed and LeafGreen'),
-                            ('Time Capsule', 'Gen 1 to Gen 2 trading only')])
-                        if generation is None:
-                            continue
+                        time_capsule = generation == len(generations) - 1
                         ui.frontend.draw_message('CHECKING LOCAL GAMES',
                                                  'Finding supported ROMs on your SD cards...',
                                                  'Please wait')
-                        session_mode = 'time-capsule' if generation == 3 else 'same-generation'
-                        roots = generation_roots('G1') + generation_roots('G2') if generation == 3 else generation_roots(('G1', 'G2', 'G3')[generation])
+                        session_mode = 'time-capsule' if time_capsule else 'same-generation'
+                        roots = generation_roots('G1') + generation_roots('G2') if time_capsule else generation_roots(('G1', 'G2', 'G3')[generation])
                         games = find_games(roots)
-                        prefix = ('G1', 'G2', '', 'G')[generation]
+                        prefix = 'G' if time_capsule else ('G1', 'G2', '')[generation]
                         games = [p for p in games if
                                  (game_code(p).startswith(prefix) if prefix else
                                   not game_code(p).startswith('G'))]

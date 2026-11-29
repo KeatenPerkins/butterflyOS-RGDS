@@ -1,0 +1,17 @@
+--- a/configuration.c
++++ b/configuration.c
+@@ -11733,4 +11733,7 @@
+       return;
+ 
++   const char *bridge = getenv("BUTTERFLYOS_HOTKEY_BRIDGE");
++   const bool bridge_hotkeys = bridge && bridge[0] == '1' && bridge[1] == '\0';
++
+    binds  = input_autoconf_bind_edit(port, 0);
+ 
+@@ -11739,5 +11742,5 @@
+       const struct input_bind_map *keybind =
+          (const struct input_bind_map*)INPUT_CONFIG_BIND_MAP_GET(i);
+-      if (keybind)
++      if (keybind && (!bridge_hotkeys || i < RARCH_FIRST_META_KEY))
+       {
+          char str[256];

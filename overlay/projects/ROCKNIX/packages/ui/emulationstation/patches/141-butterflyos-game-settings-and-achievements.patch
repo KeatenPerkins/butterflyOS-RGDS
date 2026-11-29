@@ -1,0 +1,118 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -565,6 +565,11 @@
+ 	// SYSTEM SETTINGS >
+ 	// QUIT >
+ 
++#if defined(BATOCERA) || defined(ROCKNIX)
++	if (isFullUI)
++		addEntry(_("GAME SETTINGS").c_str(), true, [this] { openGamesSettings(); }, "iconGames");
++#endif
++
+ 	// KODI
+ #ifdef _ENABLE_KODI_
+ 	if (SystemConf::getInstance()->getBool("kodi.enabled", true) && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::KODI))
+@@ -590,7 +595,6 @@
+ 	if (isFullUI)
+ 	{
+ #if defined(BATOCERA) || defined(ROCKNIX)
+-		addEntry(_("GAME SETTINGS").c_str(), true, [this] { openGamesSettings(); }, "iconGames");
+ 		addEntry(GuiControllersSettings::getControllersSettingsLabel(), true, [window] { GuiControllersSettings::openControllersSettings(window); }, "iconControllers");
+ 		addEntry(_("USER INTERFACE SETTINGS").c_str(), true, [this] { openUISettings(); }, "iconUI");
+ 		addEntry(_("GAME COLLECTION SETTINGS").c_str(), true, [this] { openCollectionSystemSettings(); }, "iconAdvanced");
+@@ -4493,7 +4497,8 @@
+ 
+ 	s->addEntry(_("MOONLIGHT GAME STREAMING"), false, [this, window] { GuiMoonlight::show(mWindow); });
+ 
+-	if (SystemConf::getInstance()->getBool("global.retroachievements") && !Settings::getInstance()->getBool("RetroachievementsMenuitem") && SystemConf::getInstance()->get("global.retroachievements.username") != "")
++	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS) &&
++		SystemConf::getInstance()->getBool("global.retroachievements") && !Settings::getInstance()->getBool("RetroachievementsMenuitem") && SystemConf::getInstance()->get("global.retroachievements.username") != "")
+ 	{
+ 		s->addEntry(_("RETROACHIEVEMENTS").c_str(), true, [this] 
+ 		{ 
+@@ -4505,12 +4510,9 @@
+ 	}
+ 	
+ 
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS) || (SystemData::isNetplayActivated() && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::NETPLAY)))
+-		s->addGroup(_("ACCOUNTS"));
+-
+-	// Retroachievements
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS))
+-		s->addEntry(_("RETROACHIEVEMENTS SETTINGS"), true, [this] { openRetroachievementsSettings(); });
++	// In-game achievements use the player account independently of the web API.
++	s->addGroup(_("ACCOUNTS"));
++	s->addEntry(_("RETROACHIEVEMENTS SETTINGS"), true, [this] { openRetroachievementsSettings(); });
+ 
+ 	// Netplay
+ 	if (SystemData::isNetplayActivated() && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::NETPLAY))
+--- a/es-app/src/guis/GuiRetroAchievementsSettings.cpp
++++ b/es-app/src/guis/GuiRetroAchievementsSettings.cpp
+@@ -35,8 +35,8 @@
+ 	addSwitch(_("RICH PRESENCE"), "global.retroachievements.richpresence", false);
+ 	addSwitch(_("ENCORE MODE"), _("Unlocked achievements can be earned again."), "global.retroachievements.encore", false, nullptr);
+ 	addSwitch(_("AUTOMATIC SCREENSHOT"), _("Automatically take a screenshot when an achievement is earned."), "global.retroachievements.screenshot", false, nullptr);
+-	addSwitch(_("CHALLENGE INDICATORS"), _("Shows icons in the bottom right corner when eligible achievements can be earned."), "global.retroachievements.challenge_indicators", false, nullptr);
+-	addSwitch(_("UNOFFICIAL ACHIEVEMENTS"), _("Enable unlocking of unofficial achievements."), "global.retroachievements.unofficial", false, nullptr);
++	addSwitch(_("CHALLENGE INDICATORS"), _("Shows icons in the bottom right corner when eligible achievements can be earned."), "global.retroachievements.challengeindicators", false, nullptr);
++	addSwitch(_("UNOFFICIAL ACHIEVEMENTS"), _("Enable unlocking of unofficial achievements."), "global.retroachievements.testunofficial", false, nullptr);
+ 
+ 	// Unlock sound
+ 	auto installedRSounds = ApiSystem::getInstance()->getRetroachievementsSoundsList();
+@@ -71,16 +71,19 @@
+                 });
+         }
+ #endif
+-	// retroachievements_hardcore_mode
+-	addSwitch(_("SHOW RETROACHIEVEMENTS ENTRY IN MAIN MENU"), _("View your RetroAchievements stats right from the main menu!"), "RetroachievementsMenuitem", true, nullptr);
++	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS))
++	{
++		// retroachievements_hardcore_mode
++		addSwitch(_("SHOW RETROACHIEVEMENTS ENTRY IN MAIN MENU"), _("View your RetroAchievements stats right from the main menu!"), "RetroachievementsMenuitem", true, nullptr);
+ 
+-	addGroup(_("GAME INDEXES"));
+-	addSwitch(_("INDEX NEW GAMES AT STARTUP"), "CheevosCheckIndexesAtStart", true);
+-	addEntry(_("INDEX GAMES"), true, [this]
+-	{
+-		if (ThreadedHasher::checkCloseIfRunning(mWindow))
+-			mWindow->pushGui(new GuiHashStart(mWindow, ThreadedHasher::HASH_CHEEVOS_MD5));
+-	});
++		addGroup(_("GAME INDEXES"));
++		addSwitch(_("INDEX NEW GAMES AT STARTUP"), "CheevosCheckIndexesAtStart", true);
++		addEntry(_("INDEX GAMES"), true, [this]
++		{
++			if (ThreadedHasher::checkCloseIfRunning(mWindow))
++				mWindow->pushGui(new GuiHashStart(mWindow, ThreadedHasher::HASH_CHEEVOS_MD5));
++		});
++	}
+ 
+ 	addSaveFunc([retroachievementsEnabled, retroachievements_enabled, username, password, window]
+ 	{
+@@ -109,7 +112,8 @@
+ 			SystemConf::getInstance()->set("global.retroachievements.token", "");
+ 
+ 		if (SystemConf::getInstance()->setBool("global.retroachievements", newState))
+-			if (!ThreadedHasher::isRunning() && newState)
++			if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS) &&
++				!ThreadedHasher::isRunning() && newState)
+ 				ThreadedHasher::start(window, ThreadedHasher::HASH_CHEEVOS_MD5, false, true);
+ 	});
+ }
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -1,4 +1,5 @@
+ #include "SystemData.h"
+ 
++#include "ApiSystem.h"
+ #include "SystemConf.h"
+ #include "ButterflyAppearance.h"
+@@ -1077,7 +1078,8 @@
+ 	{
+ 		int checkIndex = 0;
+ 
+-		if (Settings::CheevosCheckIndexesAtStart())
++		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS) &&
++			Settings::CheevosCheckIndexesAtStart())
+ 			checkIndex |= (int) ThreadedHasher::HASH_CHEEVOS_MD5;
+ 
+ 		if (SystemConf::getInstance()->getBool("global.netplay") && Settings::NetPlayCheckIndexesAtStart())

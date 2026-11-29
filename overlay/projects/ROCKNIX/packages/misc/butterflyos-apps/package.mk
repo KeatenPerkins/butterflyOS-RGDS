@@ -15,6 +15,7 @@ makeinstall_target() {
   install -Dm644 "${artwork}/butterfly-link.png" "${icons}/blink.png"
   install -Dm644 "${artwork}/bdex.png" "${icons}/bdex.png"
   install -Dm644 "${artwork}/bslap.png" "${icons}/bslap.png"
+  install -Dm644 "${PKG_DIR}/artwork/pokedaisy.png" "${icons}/pokedaisy.png"
   mkdir -p ${INSTALL}/usr/lib/systemd/system
   install -m 0644 ${PKG_DIR}/system.d/* ${INSTALL}/usr/lib/systemd/system/
 }

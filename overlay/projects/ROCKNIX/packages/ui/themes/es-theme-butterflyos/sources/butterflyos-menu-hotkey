@@ -157,9 +157,10 @@ def builtin_device():
 
 
 class Hotkeys:
-    def __init__(self, menu, legacy=False, chords=True, thresholds=None, ds=False):
+    def __init__(self, menu, legacy=False, chords=True, thresholds=None, ds=False, analog_triggers=False):
         self.menu, self.legacy, self.chords = menu, legacy, chords
         self.ds = ds
+        self.analog_triggers = legacy or analog_triggers
         self.armed = self.used = False
         self.exit_press = None
         self.triggers = {}
@@ -181,8 +182,10 @@ class Hotkeys:
         command = None
         if kind == 1 and value == 1 and self.armed:
             mapping = {307: 'FPS_TOGGLE', 547: 'STATE_SLOT_PLUS', 546: 'STATE_SLOT_MINUS'}
-            mapping.update({309: 'SAVE_STATE', 308: 'LOAD_STATE', 310: 'REWIND'} if self.legacy else
-                           {311: 'SAVE_STATE', 310: 'LOAD_STATE', 313: 'FAST_FORWARD', 312: 'REWIND'})
+            mapping.update({309: 'FAST_FORWARD', 308: 'LOAD_STATE', 310: 'REWIND'} if self.legacy else
+                           {311: 'FAST_FORWARD', 310: 'LOAD_STATE'})
+            if not self.analog_triggers:
+                mapping.update({313: 'SAVE_STATE', 312: 'REWIND'})
             if self.ds:
                 mapping[310 if self.legacy else 314] = 'SWAP_SCREENS'
             start = 311 if self.legacy else 315
@@ -196,13 +199,13 @@ class Hotkeys:
             command = mapping.get(code)
         elif kind == 3 and code == 16 and value and self.armed:
             command = 'STATE_SLOT_PLUS' if value > 0 else 'STATE_SLOT_MINUS'
-        elif kind == 3 and code in self.thresholds and self.legacy:
+        elif kind == 3 and code in self.thresholds and self.analog_triggers:
             low, high = self.thresholds[code]
             pressed = self.triggers.get(code, False)
             if value >= high and not pressed:
                 self.triggers[code] = True
                 if self.armed:
-                    command = 'FAST_FORWARD' if code == 5 else 'REWIND'
+                    command = 'SAVE_STATE' if code == 5 else 'REWIND'
             elif value <= low:
                 self.triggers[code] = False
         if command:
@@ -240,6 +243,7 @@ def daemon():
                 if ds_pid:
                     current, full_hotkeys = 'ds:' + ds_pid, True
                 wanted = {}
+                builtin = None
                 if current:
                     for node, (key, name) in external_devices().items():
                         try:
@@ -259,7 +263,8 @@ def daemon():
                     if node not in readers:
                         try:
                             fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
-                            readers[node] = (fd, mapping, Hotkeys(*mapping, thresholds=trigger_thresholds(fd), ds=bool(ds_endpoint)))
+                            readers[node] = (fd, mapping, Hotkeys(*mapping, thresholds=trigger_thresholds(fd),
+                                                                 ds=bool(ds_endpoint), analog_triggers=node == builtin))
                         except OSError:
                             continue
                 if ds_endpoint:

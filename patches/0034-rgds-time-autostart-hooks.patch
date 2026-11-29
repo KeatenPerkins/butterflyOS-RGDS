@@ -1,0 +1,104 @@
+diff --git a/projects/ROCKNIX/packages/sysutils/autostart/sources/autostart b/projects/ROCKNIX/packages/sysutils/autostart/sources/autostart
+index 6159fb0..c875ad2 100755
+--- a/projects/ROCKNIX/packages/sysutils/autostart/sources/autostart
++++ b/projects/ROCKNIX/packages/sysutils/autostart/sources/autostart
+@@ -10,7 +10,38 @@ log() {
+   echo "$(date): Autostart: $*" >>${BOOTLOG} 2>&1
+ }
+ 
+-performance 2>/dev/null
++# Development boot profiling for the RG DS Plus. Use monotonic uptime so
++# Wi-Fi time synchronization cannot skew elapsed measurements.
++TIMING_LOG=
++if [ -r /proc/device-tree/model ] &&
++   [ "$(tr -d '\000' </proc/device-tree/model)" = "Anbernic RG DS Plus" ]; then
++  TIMING_LOG=/var/log/butterflyos-autostart-timing.log
++  printf 'elapsed_ms status step\n' >"$TIMING_LOG"
++fi
++
++uptime_centiseconds() {
++  local uptime unused
++  read -r uptime unused </proc/uptime
++  local whole=${uptime%.*} fraction=${uptime#*.}
++  boot_cs=$((10#$whole * 100 + 10#$fraction))
++}
++
++timed_run() {
++  if [ -z "$TIMING_LOG" ]; then
++    "$@"
++    return
++  fi
++  local start status boot_cs
++  uptime_centiseconds
++  start=$boot_cs
++  "$@"
++  status=$?
++  uptime_centiseconds
++  printf '%d %d %s\n' "$(((boot_cs - start) * 10))" "$status" "$*" >>"$TIMING_LOG"
++  return "$status"
++}
++
++timed_run performance 2>/dev/null
+ 
+ ### Load platform specific quirks
+ if [ -d "/usr/lib/autostart/quirks/platforms/${HW_DEVICE}" ]
+@@ -22,7 +53,7 @@ then
+     log "Run ${script}"
+     if [ -f "${script}" ]
+     then
+-      "${script}" 2>&1 >>${BOOTLOG}
++      timed_run "${script}" 2>&1 >>${BOOTLOG}
+     fi
+   done
+ fi
+@@ -37,20 +68,20 @@ then
+     log "Run ${script}"
+     if [ -f "${script}" ]
+     then
+-      "${script}" 2>&1 >>${BOOTLOG}
++      timed_run "${script}" 2>&1 >>${BOOTLOG}
+     fi
+   done
+ fi
+ 
+ ### Start the automount service
+ tocon "Starting storage services..."
+-systemctl start rocknix-automount
++timed_run systemctl start rocknix-automount
+ 
+ ### Run common start scripts
+ for script in /usr/lib/autostart/common/*
+ do
+   log "Run ${script}"
+-  ${script} 2>&1 >>${BOOTLOG}
++  timed_run "${script}" 2>&1 >>${BOOTLOG}
+ done
+ wait
+ 
+@@ -62,7 +93,7 @@ then
+     log "Run ${script}"
+     if [ -f "${script}" ]
+     then
+-      "${script}" 2>&1 >>${BOOTLOG}
++      timed_run "${script}" 2>&1 >>${BOOTLOG}
+     fi
+   done
+ fi
+@@ -73,7 +104,7 @@ then
+   for script in /storage/.config/autostart/*
+   do
+     log "Run ${script}"
+-   ${script} 2>&1 >>${BOOTLOG}
++   timed_run "${script}" 2>&1 >>${BOOTLOG}
+   done
+ fi
+ wait
+@@ -91,7 +122,7 @@ log "Starting ${UI_SERVICE}..."
+ systemctl start ${UI_SERVICE} 2>&1 >>${BOOTLOG} &
+ 
+ DEVICE_CPU_GOVERNOR=$(get_setting system.cpugovernor)
+-${DEVICE_CPU_GOVERNOR} 2>&1 >>${BOOTLOG}
++timed_run ${DEVICE_CPU_GOVERNOR} 2>&1 >>${BOOTLOG}
+ log "Autostart complete..."
+ 
+ clear >/dev/console

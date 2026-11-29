@@ -21,8 +21,8 @@ PANEL = (18, 41, 72, 255)
 ACCENT = (16, 217, 255, 255)
 TEXT = (235, 242, 255, 255)
 MUTED = (160, 184, 212, 255)
-BUTTONS = [('Menu', 'M', 'MENU_TOGGLE'), ('Fast-forward', 'M + R2', 'FAST_FORWARD'),
-           ('FPS counter', 'M + X', 'FPS_TOGGLE'), ('Save state', 'M + R1', 'SAVE_STATE'),
+BUTTONS = [('Menu', 'M', 'MENU_TOGGLE'), ('Fast-forward', 'M + R1', 'FAST_FORWARD'),
+           ('FPS counter', 'M + X', 'FPS_TOGGLE'), ('Save state', 'M + R2', 'SAVE_STATE'),
            ('Load state', 'M + L1', 'LOAD_STATE'), ('Rewind step', 'M + L2', 'REWIND'),
            ('Previous slot', 'M + Left', 'STATE_SLOT_MINUS'),
            ('Next slot', 'M + Right', 'STATE_SLOT_PLUS'), ('Quit game', 'M + Start twice', 'QUIT')]

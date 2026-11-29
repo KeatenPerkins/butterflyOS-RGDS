@@ -383,7 +383,7 @@ class Manager:
             self.collect(ident)
             self.sync(ident)
 
-    def sync(self, ident):
+    def sync(self, ident, *, boot=False):
         tools = self.profile.get('tools_directory')
         if not tools:
             return
@@ -391,24 +391,30 @@ class Manager:
         directory.mkdir(parents=True, exist_ok=True)
         bundled = self.profile.get('bundled', {}).get(ident, {})
         launcher = {'blink': 'Blink.sh', 'bdex': 'Bdex.sh', 'bslap': 'Bslap.sh'}.get(ident, 'btools-' + ident + '.sh')
-        item = self.state()['apps'].get(ident, {}).get('current')
-        if not item and (not bundled or ident in self.state().get('removed', [])):
+        state = self.state()
+        item = state['apps'].get(ident, {}).get('current')
+        if not item and (not bundled or ident in state.get('removed', [])):
             (directory / launcher).unlink(missing_ok=True)
             gamelist = directory / 'gamelist.xml'
             if gamelist.exists():
                 tree = ET.parse(gamelist)
-                for game in list(tree.getroot().findall('game')):
-                    if game.findtext('path') in ('./' + launcher, str(directory / launcher)):
-                        tree.getroot().remove(game)
-                self.write_gamelist(gamelist, tree)
+                matches = [game for game in tree.getroot().findall('game')
+                           if game.findtext('path') in ('./' + launcher, str(directory / launcher))]
+                for game in matches:
+                    tree.getroot().remove(game)
+                if matches:
+                    self.write_gamelist(gamelist, tree)
             (directory / 'images' / ('btools-' + ident + '.png')).unlink(missing_ok=True)
             return
         command = self.profile.get('launcher_command', '/usr/bin/btools')
         target = directory / launcher
+        launch_script = '#!/bin/sh\n. /etc/profile\nexec ' + shlex.quote(command) + ' run ' + shlex.quote(ident) + '\n'
+        if boot and self.shortcut_current(ident, item, target, launch_script):
+            return
         fd, temporary = tempfile.mkstemp(prefix='.btools-', dir=directory)
         try:
             with os.fdopen(fd, 'w') as stream:
-                stream.write('#!/bin/sh\n. /etc/profile\nexec ' + shlex.quote(command) + ' run ' + shlex.quote(ident) + '\n')
+                stream.write(launch_script)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.chmod(temporary, 0o755)
@@ -448,6 +454,29 @@ class Manager:
             element.text = './images/' + icon.name
         self.write_gamelist(gamelist, tree)
 
+    def shortcut_current(self, ident, item, target, launch_script):
+        if (target.is_symlink() or not target.is_file() or stat.S_IMODE(target.stat().st_mode) != 0o755
+                or target.read_bytes() != launch_script.encode()):
+            return False
+        if not item:
+            return True
+        _, manifest = self.installed_manifest(ident, item)
+        gamelist = target.parent / 'gamelist.xml'
+        if not gamelist.is_file():
+            return False
+        game = next((game for game in ET.parse(gamelist).getroot().findall('game')
+                     if game.findtext('path') == './' + target.name), None)
+        if (game is None or game.findtext('name') != manifest.get('name', ident)
+                or game.findtext('desc') != 'Downloaded ButterflyOS tool'):
+            return False
+        icon_path = manifest.get('icon')
+        if icon_path not in manifest['files']:
+            return True
+        icon = target.parent / 'images' / ('btools-' + ident + '.png')
+        return (game.findtext('image') == './images/' + icon.name
+                and not icon.is_symlink() and icon.is_file()
+                and file_digest(icon) == manifest['files'][icon_path]['sha256'])
+
     @staticmethod
     def write_gamelist(gamelist, tree):
         fd, temporary = tempfile.mkstemp(prefix='.btools-gamelist-', dir=gamelist.parent)
@@ -460,11 +489,15 @@ class Manager:
         finally:
             Path(temporary).unlink(missing_ok=True)
 
-    def verify(self, ident, item):
+    def installed_manifest(self, ident, item):
         directory = self.directory('store', ident) / item['token']
         require(not directory.is_symlink(), 'Installed app directory is invalid')
         manifest = read_json((directory / 'manifest.json').read_bytes())
         require(manifest['id'] == ident and manifest['version'] == item['version'], 'Installed app identity is invalid')
+        return directory, manifest
+
+    def verify(self, ident, item):
+        directory, manifest = self.installed_manifest(ident, item)
         for name, metadata in manifest['files'].items():
             relative_path(name)
             path = directory / name
@@ -523,7 +556,7 @@ def main():
         if args.action == 'sync':
             with lock(manager.root / 'operation.lock'):
                 for ident in set(manager.state()['apps']) | set(manager.profile.get('bundled', {})) | set(manager.state().get('removed', [])):
-                    manager.sync(ident)
+                    manager.sync(ident, boot=True)
         elif args.action == 'refresh':
             manager.refresh(config['catalog_url'], metadata_only=args.metadata_only)
         elif args.action == 'install':

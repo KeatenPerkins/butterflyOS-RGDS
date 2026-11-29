@@ -39,7 +39,7 @@ class Screen:
         fonts += list(Path('/usr/share/fonts').rglob('LiberationSans-Regular.ttf'))
         fonts += list(Path('/usr/share/fonts').rglob('NotoSansCJKsc-Regular.otf'))
         self.key_textures = {}
-        self.fonts = {n: sdl.TTF_OpenFont(os.fsencode(fonts[0]), n) for n in (22, 28, 36, 52)}
+        self.fonts = {n: sdl.TTF_OpenFont(os.fsencode(fonts[0]), n) for n in (22, 24, 28, 36, 52)}
 
     def box(self, rect, color):
         sdl.SetRenderDrawColor(self.renderer, *color)

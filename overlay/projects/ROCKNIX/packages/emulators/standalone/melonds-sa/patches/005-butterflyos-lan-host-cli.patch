@@ -1,0 +1,66 @@
+--- a/src/frontend/qt_sdl/CLI.h
++++ b/src/frontend/qt_sdl/CLI.h
+@@ -33,6 +33,7 @@
+     std::optional<QString> gbaRomPath;
+     std::optional<QString> gbaRomArchivePath;
+     bool fullscreen;
++    bool hostLan;
+     bool boot;
+ };
+ 
+--- a/src/frontend/qt_sdl/CLI.cpp
++++ b/src/frontend/qt_sdl/CLI.cpp
+@@ -43,6 +43,7 @@
+ 
+     parser.addOption(QCommandLineOption({"b", "boot"}, "Whether to boot firmware on startup. Defaults to \"auto\" (boot if NDS rom given)", "auto/always/never", "auto"));
+     parser.addOption(QCommandLineOption({"f", "fullscreen"}, "Start melonDS in fullscreen mode"));
++    parser.addOption(QCommandLineOption("host-lan", "Host a two-player LAN session at startup"));
+ 
+ #ifdef ARCHIVE_SUPPORT_ENABLED
+     parser.addOption(QCommandLineOption({"a", "archive-file"}, "Specify file to load inside an archive given (NDS)", "rom"));
+@@ -55,7 +56,14 @@
+ 
+     options->fullscreen = parser.isSet("fullscreen");
+ 
++    options->hostLan = parser.isSet("host-lan");
++
+     QStringList posargs = parser.positionalArguments();
++    if (options->hostLan && posargs.isEmpty())
++    {
++        Log(LogLevel::Error, "ERROR: --host-lan requires a Nintendo DS ROM\n");
++        parser.showHelp(1);
++    }
+     switch (posargs.size())
+     {
+         default:
+--- a/src/frontend/qt_sdl/main.cpp
++++ b/src/frontend/qt_sdl/main.cpp
+@@ -58,6 +58,7 @@
+ #include "ArchiveUtil.h"
+ #include "CameraManager.h"
+ #include "MPInterface.h"
++#include "LAN.h"
+ #include "Net.h"
+ 
+ #include "CLI.h"
+@@ -430,6 +431,20 @@
+ 
+     NetInit();
+ 
++    if (options->hostLan)
++    {
++        setMPInterface(MPInterface_LAN);
++        auto& lan = static_cast<LAN&>(MPInterface::Get());
++        if (!lan.StartHost("ButterflyOS RG DS Plus", 2))
++        {
++            fprintf(stderr, "melonDS: failed to host LAN session\n");
++            setMPInterface(MPInterface_Local);
++            delete options;
++            return 1;
++        }
++        fprintf(stderr, "melonDS: hosting two-player LAN session as ButterflyOS RG DS Plus\n");
++    }
++
+     createEmuInstance();
+ 
+     #ifdef RETROACHIEVEMENTS_ENABLED

@@ -51,6 +51,36 @@ Screen layout and link compatibility are independent of package version.
 Catalog icons are fetched separately from the full app archive and are checked
 against the signed catalog before display. Cached icons remain available offline.
 
+## Bslap Gen 4 BananaDS preview
+
+The private RG DS Plus test used [BananaDS](https://github.com/JorreFog/SuperDrastic/tree/main/bananads)
+from the [BananaOS project](https://github.com/JorreFog/BananaLinux), with the
+[melonDS](https://github.com/melonDS-emu/melonDS) core and ENet local wireless.
+A Platinum trade, save persistence, and a linked battle passed between an
+RG DS Plus and a PC using disposable saves. The preview is separate from
+the released Bslap download.
+
+| Component | Revision used in the test |
+| --- | --- |
+| BananaDS | `5ecd2f7be5014dfbd7e134b6feed11d956c3adfc` |
+| melonDS | `906e9ebb27da8c6a715cd7abab4abfe8a8d29427` |
+
+For a Bslap release that includes this backend:
+
+- Credit JorreFog and the BananaOS/BananaDS contributors for BananaDS, and
+  the melonDS contributors for the emulator core, in the GitHub tool docs and
+  release notes.
+- Include the BananaDS and melonDS license texts, copyright notices, and
+  notices for any other bundled libraries in the downloadable package.
+- Publish corresponding source for the exact binary alongside the download,
+  including the BananaDS patch series, ButterflyOS changes, and the build
+  scripts and flags for the LAN-enabled build. Links to the upstream
+  revisions document provenance. The published source must also cover our
+  changes.
+- Limit the preview backend to the RG DS Plus package. The player supplies
+  their own ROM and save. The release artifact contains emulator and launcher
+  code.
+
 ## Integrity, updates and data
 
 An Ed25519 public key in the image verifies the catalog. Archives then undergo

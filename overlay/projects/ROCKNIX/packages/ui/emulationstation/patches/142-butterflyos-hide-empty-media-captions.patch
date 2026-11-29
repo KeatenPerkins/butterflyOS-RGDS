@@ -1,0 +1,40 @@
+--- a/es-core/src/ThemeData.cpp
++++ b/es-core/src/ThemeData.cpp
+@@ -139,4 +139,5 @@
+ 		{ "default", PATH },
+ 		{ "tile", BOOLEAN },
++		{ "hideWhenLabelEmpty", BOOLEAN },
+ 		{ "color", COLOR },
+ 		{ "colorEnd", COLOR },
+--- a/es-core/src/components/GridTileComponent.h
++++ b/es-core/src/components/GridTileComponent.h
+@@ -306,4 +306,5 @@
+ 	ImageComponent* mCheevos;
+ 	ImageComponent* mImageOverlay;
++	bool mHideOverlayWhenLabelEmpty = false;
+ 
+ 	bool mVideoPlaying;	
+--- a/es-core/src/components/GridTileComponent.cpp
++++ b/es-core/src/components/GridTileComponent.cpp
+@@ -415,6 +415,7 @@
+ 	float refZindex = mImage != NULL ? mImage->getZIndex() : mVideo != nullptr ? mVideo->getZIndex() : 10.0f;
+ 
++	const bool showOverlay = !mHideOverlayWhenLabelEmpty || !mLabel.getText().empty();
+ 	bool overlayDrawn = false;
+-	if (mImageOverlay != nullptr && mImageOverlay->hasImage() && mImageOverlay->isVisible() && mImage != nullptr && mImageOverlay->getZIndex() < refZindex)
++	if (showOverlay && mImageOverlay != nullptr && mImageOverlay->hasImage() && mImageOverlay->isVisible() && mImage != nullptr && mImageOverlay->getZIndex() < refZindex)
+ 	{
+ 		mImageOverlay->render(trans);
+@@ -455,5 +456,5 @@
+ 		zOrdered.push_back(mCheevos);
+ 
+-	if (mImageOverlay != nullptr && mImageOverlay->hasImage() && mImageOverlay->isVisible() && !overlayDrawn)
++	if (showOverlay && mImageOverlay != nullptr && mImageOverlay->hasImage() && mImageOverlay->isVisible() && !overlayDrawn)
+ 		zOrdered.push_back(mImageOverlay);
+ 
+@@ -912,4 +913,5 @@
+ 	// Apply theme to the <image name="gridtile.overlay"> element
+ 	elem = theme->getElement(view, "gridtile.overlay", "image");
++	mHideOverlayWhenLabelEmpty = elem && elem->has("hideWhenLabelEmpty") && elem->get<bool>("hideWhenLabelEmpty");
+ 	if (elem)
+ 	{

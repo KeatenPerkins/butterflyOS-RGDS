@@ -1,0 +1,31 @@
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -897,6 +897,15 @@
+ 
+ 	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
+ 	{
++		const auto system = mState.system;
++		const auto name = system ? system->getName() : "";
++		const bool home = mState.viewing == SYSTEM_SELECT || name == "games" ||
++			name == "favorites" || name == "auto-favorites" || name == "tools" ||
++			name == "mplayer" || name == "settings";
++		if (home && (config->isMappedLike("lefttrigger", input) ||
++			config->isMappedLike("righttrigger", input)))
++			return true;
++
+ 		bool previous = config->isMappedTo("leftshoulder", input);
+ 		bool next = config->isMappedTo("rightshoulder", input);
+ 		if (previous || next)
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -903,6 +903,10 @@
+ 
+ bool GuiMenu::input(InputConfig* config, Input input)
+ {
++	if (mEmbedded && (config->isMappedLike("lefttrigger", input) ||
++		config->isMappedLike("righttrigger", input)))
++		return true;
++
+ 	if (mEmbedded && input.value != 0 &&
+ 		(config->isMappedTo("leftshoulder", input) || config->isMappedTo("rightshoulder", input) ||
+ 		 config->isMappedTo(BUTTON_BACK, input) || config->isMappedTo("start", input)))

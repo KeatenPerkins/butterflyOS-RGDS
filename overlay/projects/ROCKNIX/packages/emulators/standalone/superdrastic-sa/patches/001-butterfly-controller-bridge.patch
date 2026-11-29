@@ -46,9 +46,9 @@
      nkeys = 0;
 +    if (getenv("DSFLIP_BUTTERFLY_CONTROLS")) {
 +        key_add("M", "This menu");
-+        key_add("M + R1", "Save state");
++        key_add("M + R2", "Save state");
 +        key_add("M + L1", "Load state");
-+        key_add("M + R2", "Toggle fast-forward");
++        key_add("M + R1", "Toggle fast-forward");
 +        key_add("M + SELECT", "Swap screens");
 +        key_add("M + START twice", "Quit");
 +        return;

@@ -1,0 +1,21 @@
+--- a/es-app/src/views/gamelist/ISimpleGameListView.cpp
++++ b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+@@ -366,6 +366,18 @@
+ void ISimpleGameListView::showSelectedGameOptions()
+ {
+ 	FileData* cursor = getCursor();
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") &&
++		mRoot->getSystem()->getName() == "games" && mCursorStack.empty() &&
++		cursor != nullptr && cursor->getType() == FOLDER)
++	{
++		auto system = cursor->getSystem();
++		if (system != mRoot->getSystem() && (system->hasEmulatorSelection() || system->hasFeatures()))
++		{
++			Sound::getFromTheme(mTheme, getName(), "menuOpen")->play();
++			GuiMenu::popSystemConfigurationGui(mWindow, system);
++			return;
++		}
++	}
+ 	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mRoot->getSystem()->getName() == "mplayer")
+ 	{
+ 		auto menu = new GuiSettings(mWindow, _("MEDIA OPTIONS"));
