@@ -22,7 +22,25 @@ write_unit() {
         }
     ' "$vendor" >"$destination/${unit}.service"
 }
-write_unit rocknix-autostart "network.target userconfig.service inputplumber.service" "sway.service" "$1" || exit 1
+write_unit rocknix-autostart "userconfig.service inputplumber.service" "sway.service" "$1" || exit 1
 write_unit seatd "userconfig.service" "" "$1" || exit 1
 write_unit sway "userconfig.service rocknix-autostart.service rocknix-automount.service seatd.service inputplumber.service" "" "$1" || exit 1
-write_unit volume-fixup "rocknix-autostart.service" "" "$1"
+write_unit volume-fixup "rocknix-autostart.service" "" "$1" || exit 1
+
+# Start Wi-Fi configuration once the networking stack is ready. Neither it
+# nor the optional services should be prerequisites of the menu.
+unit=butterflyos-boot-network.service
+cat >"$1/$unit" <<'UNIT' || exit 1
+[Unit]
+Description=ButterflyOS network startup
+After=network.target essway.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=HOME=/storage
+ExecStart=/usr/lib/autostart/common/080-network
+ExecStart=/usr/lib/autostart/common/099-networkservices
+UNIT
+mkdir -p "$1/rocknix.target.wants" || exit 1
+ln -sf "../$unit" "$1/rocknix.target.wants/$unit"

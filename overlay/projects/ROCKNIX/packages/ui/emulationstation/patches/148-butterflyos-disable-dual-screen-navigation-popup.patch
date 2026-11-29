@@ -1,0 +1,20 @@
+--- a/es-app/src/views/SystemView.cpp
++++ b/es-app/src/views/SystemView.cpp
+@@ -534,7 +534,7 @@
+ 
+ bool SystemView::showNavigationBar()
+ {
+-	if (!SystemData::IsManufacturerSupported)
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") || !SystemData::IsManufacturerSupported)
+ 		return false;
+ 
+ 	auto sortMode = Settings::getInstance()->getString("SortSystems");
+@@ -926,7 +926,7 @@
+ 			prompts.push_back(HelpPrompt("y", _("SEARCH"), [&] { showQuickSearch(); })); // QUICK 
+ 	}
+ 
+-	if (SystemData::IsManufacturerSupported)
++	if (!Settings::getInstance()->getBool("ButterflyDualScreen") && SystemData::IsManufacturerSupported)
+ 		prompts.push_back(HelpPrompt("b", _("NAVIGATION BAR"), [&] { showNavigationBar(); }));
+ 
+ #ifdef _ENABLE_FILEMANAGER_

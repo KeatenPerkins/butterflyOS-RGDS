@@ -30,15 +30,7 @@ pre_configure_target() {
   cp ${PKG_DIR}/sources/LibretroThumbnailScraper.{h,cpp} ${PKG_BUILD}/es-app/src/scrapers/
   ${TOOLCHAIN}/bin/python3 ${PKG_DIR}/sources/make-screenscraper-credentials.py \
     ${ROOT}/.config/screenscraper.json ${PKG_BUILD}/es-app/src/scrapers/ButterflyScreenScraperCredentials.h
-  # The optional frontend stats browser needs separate service credentials.
-  unset CHEEVOS_DEV_LOGIN
-  for key in GAMESDB_APIKEY; do
-    if [ -z "${!key}" ]; then
-      echo "WARNING: ${key} not declared, will not build support."
-    else
-      echo "USING: ${key} (value hidden)"
-    fi
-  done
+  unset GAMESDB_APIKEY CHEEVOS_DEV_LOGIN HFS_DEV_LOGIN
 
   export DEVICE=$(echo ${DEVICE^^} | sed "s#-#_##g")
 }

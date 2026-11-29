@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/es-app/src/guis/GuiBtools.h
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,302 @@
 +#pragma once
 +#include <future>
 +#include <thread>
@@ -203,6 +203,7 @@
 +        if (id == "blink") return "Copy and trade Pokemon between saves, or replay gifts and events.";
 +        if (id == "bdex") return "Build your Pokemon collection, inspect stats, and browse it on the web.";
 +        if (id == "bslap") return "Trade and battle in-game with another nearby ButterflyOS handheld.";
++        if (id == "pokedaisy") return "Pokémon Gen 1–3 dual-screen enhancement tool.";
 +        return "Optional ButterflyOS tool.";
 +    }
 +    static std::string iconPath(const rapidjson::Value& app, const std::string& id)

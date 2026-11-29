@@ -77,7 +77,7 @@ Via trusted SSH, place the following in
 
 ```json
 {
-  "manifest": "http://192.168.1.21:8000/candidate/butterflyos-update.json",
+  "manifest": "http://<workstation-LAN-IP>:8000/candidate/butterflyos-update.json",
   "sha256": "<SHA-256 of the exact manifest bytes>"
 }
 ```

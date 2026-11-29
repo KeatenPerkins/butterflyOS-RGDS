@@ -1,36 +1,164 @@
 # ButterflyOS for Anbernic RG DS Plus
 
-Private development repository for a dedicated RG DS Plus port of ButterflyOS.
+<img src="artwork/device/rgds.png" alt="ButterflyOS RG DS Plus artwork" width="230">
 
-Status: a local ROCKNIX-based image boots and has passed initial hardware/gameplay testing. The dual-screen ButterflyOS frontend is under live development. Menu touch and a replacement DS presentation backend are still being qualified. No public ButterflyOS image is released for this device yet.
+ButterflyOS is a ROCKNIX-based system for the **Anbernic RG DS Plus**. Browse on
+the upper display, use touch or the controls on the lower display, and add
+optional tools as you need them.
 
-The Miyoo Flip project remains independent at https://github.com/KeatenPerkins/butterflyOS. This repository uses its own `main` branch, device configuration, build artifacts and eventual release/update channel. Never install a Flip image on the RG DS Plus.
+## Download ButterflyOS
 
-## Initial approach
+**[Download the latest RG DS Plus image](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/latest)**
 
-1. Preserve stock recovery information. The manufacturer provides a stock image; local full-card reads were inconsistent and are not qualified recovery backups.
-2. Audit current upstream ROCKNIX RG DS Plus support and device-specific fixes.
-3. Establish a working upstream baseline on a separate development card.
-4. Add ButterflyOS UI and tools in small, reviewable changes.
-5. Validate both displays, touch, controls, audio, wireless, charging, storage and suspend.
-6. Test Blink and Bslap interoperability with a Flip using qualified matching software.
+On the release page, use the **Fresh install** links at the top to get the
+`.img.gz` image and its matching SHA-256 checksum. Preview builds marked as
+prereleases appear on the [Releases page](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases).
+Public downloads will appear when the preview is published.
 
-See [the development plan](docs/DEVELOPMENT_PLAN.md). Local device backups, user saves, firmware images and captures stay outside Git.
+## Get started
 
-See [the hardware audit](docs/HARDWARE_BASE_AUDIT.md) and [first-build instructions](docs/FIRST_BUILD.md) for the pinned source, local changes and initial test scope.
+1. **Back up the microSD card you plan to use.** Flashing erases the selected card.
+2. Download the RG DS Plus `.img.gz` image and its matching checksum using
+   the download section above. Use the OTA archive to update an existing
+   ButterflyOS installation.
+3. Verify the image against its matching SHA-256 checksum. Write the disk image
+   with an image flasher, such as balenaEtcher, and safely eject the card.
+4. With the handheld powered off, insert the card into the OS slot and boot.
+   Let the first boot finish setting up storage. Follow **Welcome & Setup** to
+   set your language, time zone and network preferences.
 
-See [the platform polish plan](docs/PLATFORM_POLISH_PLAN.md) for hotkeys, branding, Stable/Testing updates and media playback qualification.
+Use the [Miyoo Flip release](https://github.com/KeatenPerkins/butterflyOS) for a
+Flip. The two devices use separate images.
 
+## Add games and ports
 
-The latest local UI work includes a dual-screen menu, labeled console grid,
-bordered control hints, Save State Manager and a tested live touchscreen handoff.
-The next test image enables this UI by default, including first-boot theme links.
-See [local image validation](docs/LOCAL_TEST_BUILD.md) and the
-[platform plan](docs/PLATFORM_POLISH_PLAN.md). This remains a development port.
+Copy your own game files into the matching system folders under `roms` on the
+GAMES partition. Examples include `roms/nds` for Nintendo DS, `roms/gba` for
+Game Boy Advance and `roms/psx` for PlayStation. Put any firmware files required by
+your chosen emulator in `roms/bios`. Refresh the game list or restart
+EmulationStation after copying.
 
-The [downloadable Btools design and local testing status](docs/POKEMON_APP_PACKAGING.md)
-cover independent app updates and future-device compatibility.
+Open **Tools → Files** to manage files on the handheld or use
+[Web File Transfer](docs/WEB_FILE_TRANSFER.md) from a computer on your local
+network. In **Games**, press **X** on a system folder to change its emulator or
+core. See [Artwork Scraping](docs/SCRAPING.md) to fetch box art and set up a
+personal ScreenScraper account. Compatible ports with launch scripts go in `roms/ports` and appear under
+**Ports**. Available emulators and performance vary by game.
 
-Optional application downloads and their source are published separately in
-[ButterflyOS-Tools](https://github.com/KeatenPerkins/ButterflyOS-Tools).
-This does not publish an RG DS OS image.
+### Optional second game card
+
+Use the second microSD slot for a separate game library. Copy games into the
+matching system folders under `roms` on that card. Refresh the game list after
+adding files. The **Second Game Card** shortcut in Web File Transfer also
+appears when the card is mounted.
+
+To prepare a blank or reusable card on the device, choose **Tools → Format 2nd
+SD Card**. The tool formats the second card as exFAT and creates game and media
+folders. **Formatting erases that card.** Check the target and back up anything
+you want to keep before confirming.
+
+### Emulator settings and RetroAchievements
+
+In **Games**, press **X** on a system folder to open its configuration, then
+choose the emulator and core. You can also use **Start → Game Settings → Per
+System Advanced Configuration**. To override the default for one game, press
+**X** on that game and choose **Advanced Game Options**. Prefer an in-game save
+before switching cores because save states may depend on the core that made
+them.
+
+For supported games and cores, add your account under **Start → Game Settings
+→ RetroAchievements Settings**. To fetch box art and add a personal
+ScreenScraper account, see [Artwork Scraping](docs/SCRAPING.md).
+
+## Add tools
+
+Open **Tools → Y Add Tools**. Select a tool in **Manage Tools**, refresh the
+catalog if needed, and confirm installation. Installed tools appear in the
+regular **Tools** menu. Return to Manage Tools for updates or removal.
+
+| Tool | What it does |
+| --- | --- |
+| [**Blink**](docs/BLINK.md) | Copy or swap boxed Pokémon between supported saves on the same device. Supported gifts and events vary by generation. |
+| [**Bdex**](docs/BDEX.md) | Import a collection from your saves, browse it, and export to supported games. |
+| [**Bslap**](docs/BSLAP.md) | Open a local multiplayer session in supported Pokémon games. Gen 5 multiplayer is experimental and may slow down or encounter communication errors over Wi-Fi. |
+| **PokéDaisy** | Show supported Pokémon game information on the lower display. Testing so far covers **Generations 1, 2 and 3**. |
+
+See the [Pokémon tools guide](docs/POKEMON_TOOLS.md) for game and save
+requirements. Tool downloads are hosted in [ButterflyOS-Tools](https://github.com/KeatenPerkins/ButterflyOS-Tools).
+
+## M-button hotkeys
+
+**M** is the handheld's Menu button. For combinations, hold **M** while
+pressing the other button. Bluetooth controllers use their configured
+Menu or Guide button for supported in-game shortcuts.
+
+| Where | Input | Action |
+| --- | --- | --- |
+| System | **M + Volume Up / Down** | Adjust both screens together in 5% steps. If they differ, the first press matches both to the dimmer screen. Audio volume stays at the current level. |
+| RetroArch and SuperDraStic | **Tap M** | Open or close the emulator menu. |
+| RetroArch and SuperDraStic | **M + R1** | Toggle fast-forward. |
+| RetroArch and SuperDraStic | **M + R2** | Save a state. |
+| RetroArch and SuperDraStic | **M + L1** | Load a state. |
+| RetroArch and SuperDraStic | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
+| RetroArch | **M + Y** | Toggle the FPS display. |
+| RetroArch | **M + D-pad Left / Right** | Select the previous or next save-state slot. |
+| RetroArch | **M + L2** | Rewind when enabled and supported by the core. |
+| SuperDraStic | **M + Select** | Swap the DS screens. |
+| Bslap Gen 4 and 5 | **M + Start twice** | Exit the multiplayer game. Save in-game first to keep your progress. |
+
+The RetroArch rows apply when **Autoconfigure RetroArch Hotkeys** is enabled.
+Custom RetroArch bindings can differ. The built-in DualSense profile also lists
+**M + X** for the RetroArch menu, **M + A** for pause and **M + B** for a
+screenshot when using that profile's own hotkey bindings. Other standalone
+emulators can use their own controls.
+
+### Set M on a Bluetooth controller
+
+1. Pair the controller and leave only the controller you want to configure connected.
+2. Open **Settings → Controller & Bluetooth Settings → Set Controller Menu Button**.
+3. On the Bluetooth controller, press the button you want to use as **M** three
+   times within eight seconds.
+4. Choose **Test Controller Menu Button** and press it once to verify the mapping.
+
+Use **Reset Controller Menu Button** in the same menu to clear the assignment.
+
+## Music, video and playlists
+
+<img src="artwork/media/walkman-controls.png" alt="ButterflyOS Walkman playback controls" width="260">
+
+Copy music to `media/Music` and videos to `media/Videos` on the GAMES partition.
+Open **Media** to browse and play your files.
+
+- Play music from MP3, AAC/M4A, FLAC, Ogg, Opus, or WAV files.
+- For video, start with **MP4 containing H.264 video and AAC audio at 480p or
+  720p, 30 FPS**. The browser also recognizes containers including MKV, WebM,
+  MOV and AVI. Playback depends on the codecs and encoding settings inside the
+  file.
+- In Media, press **X** on an audio track and choose **Add to Playlist**. Choose
+  an existing playlist or create one. Use **Music Playlists** to play or edit
+  your lists. Playlists reference your existing files.
+
+## Updates and backups
+
+Charge the battery to **at least 50%**, connect the charger, and leave room on
+the OS card for both the download and the unpacked update. **3 GB free** is a
+practical target for the preview builds. The updater checks the exact
+requirement before downloading.
+
+Open **System Settings → Update Channel** and select the channel specified in
+the release notes. Choose **Update ButterflyOS**, wait for verification, and
+select **Restart to Apply Update**. Keep the charger and OS card in place until
+installation finishes.
+
+Use [Automatic Save Backup](docs/SAVE_BACKUPS.md) to keep versioned copies of
+ordinary game saves on your other card. It is opt-in and needs two writable
+cards. Use the [Save State Manager](docs/SAVE_STATE_MANAGER.md) for emulator
+states and [Bdex's own backup](docs/BDEX.md) for your Pokémon collection. See
+the [Controller and Game Panel guide](docs/GAME_CONTROL_PANEL.md) for the
+lower-screen controls.
+
+## Development
+
+ButterflyOS is based on [ROCKNIX](https://github.com/ROCKNIX/distribution).
+See the [build guide](docs/FIRST_BUILD.md) and [development plan](docs/DEVELOPMENT_PLAN.md)
+for source and hardware details.
