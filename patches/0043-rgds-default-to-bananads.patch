@@ -33,11 +33,10 @@
        add_emu_core nds melonds melonds-sa false
 --- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
 +++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
-@@ -179,6 +179,14 @@
-     LOG=true
+@@ -180,6 +180,14 @@
    ;;
  esac
-+
+ 
 +# Existing per-game settings may still select a removed DS emulator.
 +if [ "${PLATFORM}" = "nds" ] && [ -x /usr/bin/bananads ] &&
 +   { [ "${EMULATOR}" = "drastic" ] || [ "${EMULATOR}" = "superdrastic" ] ||
@@ -45,6 +44,18 @@
 +  EMULATOR=bananads
 +  CORE=bananads-sa
 +fi
- 
++
  ### Prepare to load our emulator and game.
  loginit "$1" "$2" "$3" "$4"
+ clear_screen
+@@ -189,6 +197,10 @@
+ ### Determine which emulator we're launching and make appropriate adjustments before launching.
+ ${VERBOSE} && log $0 "Configuring for ${EMULATOR}"
+ case ${EMULATOR} in
++  bananads)
++    set_kill set "-15 bananads"
++    RUNTHIS='/usr/bin/start_bananads.sh "${ROMNAME}"'
++  ;;
+   mednafen)
+     set_kill set "-9 mednafen"
+     RUNTHIS='${RUN_SHELL} /usr/bin/start_mednafen.sh "${ROMNAME}" "${CORE}" "${PLATFORM}"'
