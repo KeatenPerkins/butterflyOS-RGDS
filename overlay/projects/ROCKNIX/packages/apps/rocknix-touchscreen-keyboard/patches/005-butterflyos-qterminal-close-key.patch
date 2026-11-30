@@ -39,7 +39,7 @@
          } else if ((!strcmp(argv[i], "-output"))
                     || (!strcmp(argv[i], "--output"))) {
              if (i >= argc - 1) {
-@@ -1173,6 +1176,28 @@
+@@ -1173,6 +1176,29 @@
          zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(vkbd_mgr, seat);
      if (keyboard.vkbd == NULL) {
          die("failed to init virtual keyboard_manager\n");
@@ -59,8 +59,9 @@
 +            while (layouts[i].keys[count - 1].type != Last)
 +                ++count;
 +            struct key *keys = malloc(sizeof(close_row) + count * sizeof(*keys));
-+            if (!keys)
++            if (!keys) {
 +                die("failed to allocate terminal keyboard layout\n");
++            }
 +            memcpy(keys, close_row, sizeof(close_row));
 +            memcpy(keys + countof(close_row), layouts[i].keys, count * sizeof(*keys));
 +            layouts[i].keys = keys;

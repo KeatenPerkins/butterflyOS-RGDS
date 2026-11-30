@@ -13,7 +13,7 @@
 @@ -2039,7 +2040,8 @@
  	s->addGroup(_("SYSTEM"));
  	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
- 		s->addSwitch(_("ADVANCED MODE"), _("Show standalone emulator launchers in Tools. PortMaster and ScummVM are always available."),
+ 		s->addSwitch(_("ADVANCED MODE"), _("Show advanced tools and standalone emulator launchers. PortMaster and ScummVM are always available."),
 -			"ButterflyAdvancedMode", false, [] {
 +			"ButterflyAdvancedMode", false, [s] {
 +				s->setVariable("reloadGuiMenu", true);
