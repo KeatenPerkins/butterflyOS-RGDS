@@ -110,38 +110,78 @@
    case RETRO_ENVIRONMENT_GET_VARIABLE: {
      struct retro_variable *v = data;
      v->value = NULL;
-@@ -1454,9 +1510,40 @@
+@@ -1326,14 +1382,14 @@
+ }
+ /* The .sav: the core's save memory, then its cartridge clock (RETRO_MEMORY_RTC: a Game Boy MBC3's, Crystal's) right
+  * after it - mGBA's own layout, which the old host wrote too. NULL out: the size. */
+-static size_t save_image(unsigned char *out) {
++static size_t save_image(unsigned char *out, bool raw) {
+   void *mem = core.get_memory_data(RETRO_MEMORY_SAVE_RAM), *rtc = core.get_memory_data(RETRO_MEMORY_RTC);
+   size_t n = mem ? core.get_memory_size(RETRO_MEMORY_SAVE_RAM) : 0, rn = rtc ? core.get_memory_size(RETRO_MEMORY_RTC) : 0;
+   if (out && n)
+     memcpy(out, mem, n);
+-  if (out && n && rn)
++  if (!raw && out && n && rn)
+     memcpy(out + n, rtc, rn);
+-  return n ? n + rn : 0;
++  return n ? n + (raw ? 0 : rn) : 0;
+ }
+ // The file's bytes into the core: the save memory, and what follows it into the clock (a GBA .sav's 16-byte clock
+ // footer from mGBA finds no clock memory on armGBA, so a dead battery recorded there never comes back).
+@@ -1349,12 +1405,13 @@
+ struct save_baseline {
+   unsigned char *data;
+   size_t size;
++  size_t sharedSize;
+ };
+ static void sram_write(const char *sav, struct save_baseline *copy, bool sync) {
+   static unsigned char *now;
+   static size_t nowSize;
+-  size_t n = save_image(NULL);
+-  if (!n)
++  size_t n = save_image(NULL, copy->sharedSize != 0);
++  if (!n || (copy->sharedSize && n != copy->sharedSize))
+     return;
+   if (n > nowSize) {
+     free(now);
+@@ -1363,7 +1420,7 @@
+     if (!now)
+       return;
+   }
+-  save_image(now);
++  save_image(now, copy->sharedSize != 0);
+   if (n == copy->size && !memcmp(now, copy->data, n))
+     return;
+   if (!write_file(sav, now, n, sync)) {
+@@ -1454,9 +1511,37 @@
      snprintf(sav, sizeof sav, "%s/%s.sav", savesDir, name);
      snprintf(backups, sizeof backups, "%s/pokedaisy-backups", savesDir);
    }
-+  // The RG DS Games launcher keeps battery RAM beside the ROM. MBC1,
-+  // MBC3 and MBC5 carts without a timer use the same raw 32 KiB layout in both cores.
-+  const char *gbRoot = "/storage/roms/gb/";
-+  const char *gbcRoot = "/storage/roms/gbc/";
-+  const bool sharedSave = !saveFile && getenv("POCKET_RGDS_DUAL_SCREEN") &&
-+      (!strncmp(path, gbRoot, strlen(gbRoot)) || !strncmp(path, gbcRoot, strlen(gbcRoot))) &&
-+      !strcmp(coreName, "pokedaisy_gbc_libretro.so") && rom &&
-+      (rom[0x147] == 0x03 || rom[0x147] == 0x13 || rom[0x147] == 0x1b) && rom[0x149] == 0x03;
-+  if (sharedSave) {
-+    char shared[PATH_MAX];
-+    const char *extension = strrchr(path, '.');
-+    int length = snprintf(shared, sizeof shared, "%.*s.srm", (int)(extension - path), path);
-+    bool ok = length > 0 && (size_t)length < sizeof shared - 8;
-+    if (ok && !exists(shared) && exists(sav)) {
-+      size_t legacySize = 0;
-+      unsigned char *legacy = read_file(sav, &legacySize, 32768);
-+      ok = legacy && legacySize == 32768 && write_file(shared, legacy, legacySize, true);
-+      free(legacy);
-+    }
-+    if (!ok) {
++  // Games stores raw battery RAM beside the ROM. Clock formats differ by core.
++  const bool gbSave = rom && romSize >= 0x150 &&
++      (!strncmp(path, "/storage/roms/gb/", sizeof "/storage/roms/gb/" - 1) || !strncmp(path, "/storage/roms/gbc/", sizeof "/storage/roms/gbc/" - 1)) &&
++      !strcmp(coreName, "pokedaisy_gbc_libretro.so") && rom[0x149] == 0x03 &&
++      (rom[0x147] == 0x03 || rom[0x147] == 0x10 || rom[0x147] == 0x13 || rom[0x147] == 0x1b);
++  const bool gbaSave = rom && romSize >= 0x150 && !strncmp(path, "/storage/roms/gba/", sizeof "/storage/roms/gba/" - 1) &&
++      !strcmp(coreName, "pokedaisy_gba_libretro.so") &&
++      (!memcmp(rom + 0xac, "AXV", 3) || !memcmp(rom + 0xac, "AXP", 3) ||
++       !memcmp(rom + 0xac, "BPE", 3) || !memcmp(rom + 0xac, "BPR", 3) ||
++       !memcmp(rom + 0xac, "BPG", 3));
++  const size_t sharedSize = !saveFile && getenv("POCKET_RGDS_DUAL_SCREEN") ?
++      (gbSave ? 32768 : gbaSave ? 131072 : 0) : 0;
++  char legacySave[sizeof sav], sharedClock[sizeof sav + 8];
++  if (sharedSize) {
++    snprintf(legacySave, sizeof legacySave, "%s", sav);
++    snprintf(sharedClock, sizeof sharedClock, "%s.rtc", sav);
++    const char *extension = strrchr(name, '.');
++    const int length = extension ? snprintf(sav, sizeof sav, "%.*s.srm", (int)(extension - path), path) : -1;
++    if (length < 0 || (size_t)length >= sizeof sav) {
 +      free(rom);
 +      dlclose(core.dl);
 +      appError = 1;
-+      notice("Could not prepare the shared game save");
++      notice("Invalid shared game save path");
 +      return;
 +    }
-+    // If both copies exist, use Games' copy and preserve the old PokéDaisy file.
-+    snprintf(sav, sizeof sav, "%s", shared);
 +  }
    // DS uses L2 for the Companion and R2 for screen switching. Keep the host's DS bindings separate.
    const bool dsGame = !strcmp(coreName, "pokedaisy_ds_libretro.so");
@@ -152,7 +192,7 @@
    // armGBA's states aren't mGBA's: each core its own file.
    snprintf(ss, sizeof ss, "%s/states/%s%s.ss", root, name, strstr(coreName, "_gba_") ? ".armgba" : "");
    if (strstr(coreName, "_gba_")) {
-@@ -1497,6 +1584,7 @@
+@@ -1497,24 +1582,48 @@
    core.get_system_av_info(&av);
    srcRate = av.timing.sample_rate > 0 ? av.timing.sample_rate : 32768;
    double hz = av.timing.fps > 0 ? av.timing.fps : 59.7275;
@@ -160,7 +200,43 @@
    frameW = frameH = 0;
    frame_texture();
    // The battery save: the file's bytes into the core's, and written back whenever they change.
-@@ -1514,7 +1602,8 @@
+-  struct save_baseline sramCopy = {0};
++  struct save_baseline sramCopy = {.sharedSize = sharedSize};
+   {
+-    size_t n = save_image(NULL), fn;
+-    unsigned char *d = n ? read_file(sav, &fn, 64u << 20) : NULL;
++    size_t n = save_image(NULL, sharedSize != 0), fn = 0;
++    bool existing = sharedSize && exists(sav);
++    bool migrate = sharedSize && !existing && exists(legacySave);
++    unsigned char *d = n ? read_file(migrate ? legacySave : sav, &fn, 64u << 20) : NULL;
++    size_t rtcSize = core.get_memory_size(RETRO_MEMORY_RTC);
++    if (sharedSize && (n != sharedSize ||
++        (existing && (!d || fn != n)) ||
++        (migrate && (!d || (fn != n && fn != n + rtcSize) || !write_file(sav, d, n, true))))) {
++      free(d);
++      core.unload_game();
++      core.deinit();
++      dlclose(core.dl);
++      free(rom);
++      appError = 1;
++      notice("Shared game save is incompatible or could not be read");
++      return;
++    }
+     if (d)
+       save_load(d, fn);
+     free(d);
++    if (sharedSize && rtcSize) {
++      void *clock = core.get_memory_data(RETRO_MEMORY_RTC);
++      d = read_file(sharedClock, &fn, rtcSize);
++      if (clock && d && fn == rtcSize)
++        memcpy(clock, d, rtcSize);
++      free(d);
++    }
+     sramCopy.data = n ? malloc(n) : NULL;
+     if (sramCopy.data)
+-      sramCopy.size = save_image(sramCopy.data);
++      sramCopy.size = save_image(sramCopy.data, sharedSize != 0);
+   }
    int rewindMB = getenv("POCKET_REWIND_MB") ? atoi(getenv("POCKET_REWIND_MB")) : 32;
    rewindBudget = (size_t)(rewindMB > 0 ? rewindMB : 32) << 20; // a bad value (negative, 0) is the default
    rewindTick = 0;
@@ -170,7 +246,7 @@
    struct pd_menu menu, hkMenu;
    static char rows[M_COUNT][40], hkRows[HK_ACTIONS + 1][40];
    static const char *rowPtrs[M_COUNT], *hkPtrs[HK_ACTIONS + 1];
-@@ -1546,7 +1635,9 @@
+@@ -1546,7 +1655,9 @@
      }
      const unsigned menuChord = (1u << START) | (1u << SELECT);
      const bool menuChordDown = (held & menuChord) == menuChord;
@@ -181,7 +257,7 @@
      snprintf(rows[M_RESUME], 40, "RESUME");
      snprintf(rows[M_SAVE], 40, "SAVE STATE");
      snprintf(rows[M_LOAD], 40, "LOAD STATE");
-@@ -1566,9 +1657,17 @@
+@@ -1566,9 +1677,17 @@
        hkPtrs[i] = hkRows[i];
      }
      snprintf(hkRows[HK_ACTIONS], 40, "MODIFIER  %s",
@@ -200,7 +276,7 @@
      if (inputReset || menuKey || menuChordDown) {
        modifierPending = modifierUsed = false;
        pulseLeft = 0;
-@@ -1588,7 +1687,7 @@
+@@ -1588,7 +1707,7 @@
      }
      unsigned hkFired = 0, hkOn = 0;
      hotkeyMask = 0;
@@ -209,7 +285,7 @@
      latched &= held;
      unsigned modifierPulse = 0;
      if (!menuOpen && !menuKey && !menuChordDown) {
-@@ -1607,7 +1706,7 @@
+@@ -1607,7 +1726,7 @@
          modifierPending = modifierUsed = false;
        } else
          pulseLeft = 0; // held again: it's the modifier now, not a tap
@@ -218,7 +294,7 @@
          modifierPulse = modifier;
        if (!dsStylus)
          hotkeyMask |= modifier;
-@@ -1734,6 +1833,10 @@
+@@ -1734,6 +1853,10 @@
            break;
          case M_HOTKEYS:
            hkPage = true;
@@ -229,7 +305,7 @@
            pd_menu_init(&hkMenu, "HOTKEYS", hkPtrs, HK_ACTIONS + 1);
            hkMenu.overlay = true;
            break;
-@@ -1763,7 +1866,9 @@
+@@ -1763,7 +1886,9 @@
      }
      muted = false;
      bool rewinding = (hkOn & (1u << HK_REWIND)) && hostSet.rewind;
@@ -240,15 +316,23 @@
      int runs = 1;
      if (ff) {
        double cost = emuMs > 0 ? emuMs : 4;
-@@ -1819,6 +1924,7 @@
+@@ -1817,8 +1942,15 @@
+   }
+   sram_write(sav, &sramCopy, true);
    free(sramCopy.data);
++  if (sharedSize) {
++    void *clock = core.get_memory_data(RETRO_MEMORY_RTC);
++    size_t rtcSize = core.get_memory_size(RETRO_MEMORY_RTC);
++    if (clock && rtcSize && !write_file(sharedClock, clock, rtcSize, true))
++      notice("Cartridge clock write failed");
++  }
    rewind_clear();
    core.unload_game();
 +  clear_companion();
    core.deinit();
    dlclose(core.dl);
    memset(&core, 0, sizeof core);
-@@ -1915,6 +2021,27 @@
+@@ -1915,6 +2047,27 @@
    SDL_RendererInfo rendererInfo;
    if (!SDL_GetRendererInfo(renderer, &rendererInfo))
      fprintf(stderr, "Video backend: %s\n", rendererInfo.name);
@@ -276,7 +360,7 @@
    SDL_ShowCursor(SDL_DISABLE);
    // SDL starts text input with the window, and Steam answers it with its on-screen keyboard: the host reads keys,
    // never text.
-@@ -2000,6 +2127,12 @@
+@@ -2000,6 +2153,12 @@
      SDL_DestroyTexture(overlayTexture);
    if (lcdTexture)
      SDL_DestroyTexture(lcdTexture);
