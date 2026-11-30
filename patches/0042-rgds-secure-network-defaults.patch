@@ -1,0 +1,31 @@
+--- a/projects/ROCKNIX/packages/rocknix/package.mk
++++ b/projects/ROCKNIX/packages/rocknix/package.mk
+@@ -83,8 +83,6 @@
+   ### Defaults for community builds.
+   if [ "${OS_BUILD}" = "community" ]
+   then
+-    sed -i "s#samba.enabled=0#samba.enabled=1#g" ${INSTALL}/usr/config/system/configs/system.cfg
+-    sed -i "s#ssh.enabled=0#ssh.enabled=1#g" ${INSTALL}/usr/config/system/configs/system.cfg
+     sed -i "s#wifi.enabled=0#wifi.enabled=1#g" ${INSTALL}/usr/config/system/configs/system.cfg
+     sed -i "s#system.loglevel=none#system.loglevel=verbose#g" ${INSTALL}/usr/config/system/configs/system.cfg
+   fi
+--- a/projects/ROCKNIX/packages/network/openssh/daemons/001-ssh
++++ b/projects/ROCKNIX/packages/network/openssh/daemons/001-ssh
+@@ -1,4 +1,7 @@
+ STATE=$(get_setting ssh.enabled)
++if ! /usr/bin/butterflyos-ssh-password-ready; then
++  STATE=0
++fi
+ SVC="sshd"
+ CONF="sshd.conf"
+ DAEMONS=("sshd")
+--- a/projects/ROCKNIX/packages/network/openssh/system.d/sshd@.service
++++ b/projects/ROCKNIX/packages/network/openssh/system.d/sshd@.service
+@@ -6,6 +6,7 @@
+ [Service]
+ Environment=SSH_ARGS=
+ EnvironmentFile=-/storage/.cache/services/sshd.conf
++ExecCondition=/usr/bin/butterflyos-ssh-password-ready
+ ExecStart=-/usr/sbin/sshd -i $SSH_ARGS
+ StandardInput=socket
+ StandardError=journal
