@@ -60,6 +60,11 @@ you want to keep before confirming.
 
 ### Emulator settings and RetroAchievements
 
+BananaDS is the default for Nintendo DS. It loads `.nds` files and ZIPs
+with one DS game. Existing compatible DraStic in-game saves are copied to a
+BananaDS `.sav` on first launch if one does not exist. Save states are
+emulator-specific.
+
 In **Games**, press **X** on a system folder to open its configuration, then
 choose the emulator and core. You can also use **Start → Game Settings → Per
 System Advanced Configuration**. To override the default for one game, press
@@ -96,15 +101,15 @@ Menu or Guide button for supported in-game shortcuts.
 | Where | Input | Action |
 | --- | --- | --- |
 | System | **M + Volume Up / Down** | Adjust both screens together in 5% steps. If they differ, the first press matches both to the dimmer screen. Audio volume stays at the current level. |
-| RetroArch and SuperDraStic | **Tap M** | Open or close the emulator menu. |
-| RetroArch and SuperDraStic | **M + R1** | Toggle fast-forward. |
-| RetroArch and SuperDraStic | **M + R2** | Save a state. |
-| RetroArch and SuperDraStic | **M + L1** | Load a state. |
-| RetroArch and SuperDraStic | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
+| RetroArch | **Tap M** | Open or close the emulator menu. |
+| RetroArch | **M + R1** | Toggle fast-forward. |
+| RetroArch | **M + R2** | Save a state. |
+| RetroArch | **M + L1** | Load a state. |
+| RetroArch | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
 | RetroArch | **M + Y** | Toggle the FPS display. |
 | RetroArch | **M + D-pad Left / Right** | Select the previous or next save-state slot. |
 | RetroArch | **M + L2** | Rewind when enabled and supported by the core. |
-| SuperDraStic | **M + Select** | Swap the DS screens. |
+| BananaDS | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
 | Bslap Gen 4 and 5 | **M + Start twice** | Exit the multiplayer game. Save in-game first to keep your progress. |
 
 The RetroArch rows apply when **Autoconfigure RetroArch Hotkeys** is enabled.
