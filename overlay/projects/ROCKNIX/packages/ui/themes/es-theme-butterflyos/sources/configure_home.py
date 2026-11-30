@@ -14,16 +14,6 @@ def configure(systems_path, settings_path=None):
             command.text = command.text.replace("/usr/bin/runemu.sh", "/usr/bin/butterflyos-run-game")
         if system.findtext("hardware") != "System" and system.find("group") is None:
             ET.SubElement(system, "group").text = "games"
-        if system.findtext("name") == "nds":
-            emulators = system.find("emulators")
-            if emulators is not None and emulators.find("emulator[@name='superdrastic']") is None:
-                emulator = ET.SubElement(emulators, "emulator", name="superdrastic")
-                ET.SubElement(ET.SubElement(emulator, "cores"), "core").text = "superdrastic-sa"
-            if emulators is not None:
-                for emulator in emulators.findall("emulator"):
-                    for core in emulator.findall("cores/core"):
-                        selected = emulator.get("name") == "superdrastic" and core.text == "superdrastic-sa"
-                        core.set("default", "true" if selected else "false")
         if system.findtext("name") == "mplayer":
             system.find("fullname").text = "Media"
             system.find("path").text = "/storage/media"

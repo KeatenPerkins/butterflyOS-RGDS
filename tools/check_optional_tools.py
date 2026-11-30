@@ -33,6 +33,25 @@ def check(root):
                 raise ValueError('Optional Btool appears in default Tools metadata')
 
 
+def check_ds_backend(root):
+    forbidden = ('usr/config/drastic', 'usr/lib/superdrastic',
+                 'usr/bin/start_drastic.sh', 'usr/bin/start_superdrastic.sh')
+    for name in forbidden:
+        if (root / name).exists() or (root / name).is_symlink():
+            raise ValueError('Excluded DS component in image: ' + name)
+    if not (root / 'usr/bin/bananads').is_file():
+        raise ValueError('Missing BananaDS executable')
+    systems = ET.parse(root / 'usr/config/emulationstation/es_systems.cfg')
+    nds = next(system for system in systems.findall('system') if system.findtext('name') == 'nds')
+    emulators = nds.findall('emulators/emulator')
+    defaults = [(emulator.get('name'), core.text) for emulator in emulators
+                for core in emulator.findall('cores/core') if core.get('default') == 'true']
+    if defaults != [('bananads', 'bananads-sa')]:
+        raise ValueError('Unexpected default DS emulator: ' + repr(defaults))
+    if any(emulator.get('name') in {'drastic', 'superdrastic'} for emulator in emulators):
+        raise ValueError('Excluded DS emulator still appears in Games')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('root', type=Path)

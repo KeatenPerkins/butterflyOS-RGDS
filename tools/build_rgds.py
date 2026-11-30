@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 from stage_theme import stage
-from check_optional_tools import check as check_optional_tools
+from check_optional_tools import check as check_optional_tools, check_ds_backend
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "source/rocknix"
@@ -83,6 +83,8 @@ def main():
         if result.returncode == 0:
             check_optional_tools(SOURCE / "build.ROCKNIX-RK3566.aarch64/image/system")
             state["optional_tools_check"] = "passed"
+            check_ds_backend(SOURCE / "build.ROCKNIX-RK3566.aarch64/image/system")
+            state["ds_backend_check"] = "passed"
         state.update(status="built" if result.returncode == 0 else "failed", exit_code=result.returncode)
     except BaseException as error:
         state.update(status="interrupted", error=str(error))
