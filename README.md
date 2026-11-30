@@ -8,12 +8,13 @@ optional tools as you need them.
 
 ## Download ButterflyOS
 
-**[Download the latest RG DS Plus image](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/latest)**
+**[Download ButterflyOS for RG DS Plus](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases)**
 
 On the release page, use the **Fresh install** links at the top to get the
 `.img.gz` image and its matching SHA-256 checksum. Preview builds marked as
 prereleases appear on the [Releases page](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases).
-Public downloads will appear when the preview is published.
+For the first public preview, use the release marked **Public Preview 1**.
+This image is for the **RG DS Plus**.
 
 ## Get started
 
