@@ -158,6 +158,11 @@ states and [Bdex's own backup](docs/BDEX.md) for your Pokémon collection. See
 the [Controller and Game Panel guide](docs/GAME_CONTROL_PANEL.md) for the
 lower-screen controls.
 
+## Licenses and credits
+
+See [Licenses and credits](docs/LICENSES_AND_CREDITS.md) for upstream credits,
+component license notices, and release source information.
+
 ## Development
 
 ButterflyOS is based on [ROCKNIX](https://github.com/ROCKNIX/distribution).
