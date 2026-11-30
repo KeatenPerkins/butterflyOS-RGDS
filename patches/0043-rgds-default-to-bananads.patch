@@ -1,0 +1,50 @@
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -13,7 +13,7 @@
+           ppsspp-sa scummvm-sa touchhle-sa vice-sa"
+ 
+ if [ "${DEVICE}" = "RK3566" ]; then
+-  PKG_EMUS+=" superdrastic-sa"
++  PKG_EMUS+=" bananads-sa"
+ else
+   PKG_EMUS+=" duckstation-sa wine"
+ fi
+@@ -55,7 +55,7 @@
+     ;;
+   RK3399)
+     [ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="box86 desmume-lr gpsp-lr pcsx_rearmed-lr yabadabadoo-lr"
+-    PKG_EMUS+=" armsx2-sa dolphin-sa drastic-sa mednafen melonds-sa nanoboyadvance-sa"
++    PKG_EMUS+=" armsx2-sa dolphin-sa mednafen melonds-sa nanoboyadvance-sa"
+     LIBRETRO_CORES+=" beetle-psx-lr bsnes-lr bsnes-hd-lr dolphin-lr uae4arm-lr"
+     ;;
+   RK3566|RK3576)
+@@ -971,7 +971,11 @@
+       add_emu_core nds dsperate dsperate-sa false
+       ;;
+     RK3399|RK3566|RK3576|RK3588|SM6115)
+-      add_emu_core nds drastic drastic-sa true
++      if [ "${DEVICE}" = "RK3566" ]; then
++        add_emu_core nds bananads bananads-sa true
++      else
++        add_emu_core nds drastic drastic-sa true
++      fi
+       add_emu_core nds retroarch melonds false
+       add_emu_core nds retroarch melondsds false
+       add_emu_core nds melonds melonds-sa false
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
+@@ -179,6 +179,14 @@
+     LOG=true
+   ;;
+ esac
++
++# Existing per-game settings may still select a removed DS emulator.
++if [ "${PLATFORM}" = "nds" ] && [ -x /usr/bin/bananads ] &&
++   { [ "${EMULATOR}" = "drastic" ] || [ "${EMULATOR}" = "superdrastic" ] ||
++     [ "${CORE}" = "drastic-sa" ] || [ "${CORE}" = "superdrastic-sa" ]; }; then
++  EMULATOR=bananads
++  CORE=bananads-sa
++fi
+ 
+ ### Prepare to load our emulator and game.
+ loginit "$1" "$2" "$3" "$4"
