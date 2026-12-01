@@ -5,7 +5,7 @@ PKG_SHA256="6ca676f77cd6fcdeaa34a0463fcf5e297a144831722aaed12ae49814cacff61e"
 PKG_LICENSE="GPL-3.0-or-later"
 PKG_SITE="https://github.com/JorreFog/SuperDrastic"
 PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
-PKG_DEPENDS_TARGET="toolchain SDL2 melonds-sa Python3"
+PKG_DEPENDS_TARGET="toolchain SDL2 SDL2_ttf melonds-sa Python3"
 PKG_TOOLCHAIN="cmake"
 PKG_LONGDESC="BananaDS standalone dual-screen Nintendo DS emulator"
 
