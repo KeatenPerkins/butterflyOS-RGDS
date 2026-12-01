@@ -1,0 +1,12 @@
+diff --git a/packages/network/rpcbind/package.mk b/packages/network/rpcbind/package.mk
+index 7eb72d7..0ee1471 100644
+--- a/packages/network/rpcbind/package.mk
++++ b/packages/network/rpcbind/package.mk
+@@ -18,7 +18,3 @@ PKG_CONFIGURE_OPTS_TARGET="ac_cv_header_rpcsvc_mount_h=no \
+                            --enable-rmtcalls \
+                            --with-statedir=/tmp \
+                            --with-rpcuser=root"
+-
+-post_install() {
+-  enable_service rpcbind.service
+-}
