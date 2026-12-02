@@ -1,0 +1,104 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -519,7 +520,7 @@
+     {
+         page->addGroup(_("OPTIONAL - EARN ACHIEVEMENTS IN SUPPORTED GAMES."));
+         page->addEntry(_("RETROACHIEVEMENTS LOGIN"), true, [window] {
+-            window->pushGui(new GuiRetroAchievementsSettings(window));
++            window->pushGui(new GuiRetroAchievementsSettings(window, true));
+         });
+         page->addGroup(_("NEW ACCOUNT? CHOOSE SIGN UP AT retroachievements.org."));
+     }
+--- a/es-app/src/guis/GuiRetroAchievementsSettings.h
++++ b/es-app/src/guis/GuiRetroAchievementsSettings.h
+@@ -7,5 +7,5 @@
+ class GuiRetroAchievementsSettings : public GuiSettings
+ {
+ public:
+-	GuiRetroAchievementsSettings(Window* window);
++	GuiRetroAchievementsSettings(Window* window, bool onboarding = false);
+ };
+--- a/es-app/src/guis/GuiRetroAchievementsSettings.cpp
++++ b/es-app/src/guis/GuiRetroAchievementsSettings.cpp
+@@ -10,7 +10,8 @@
+ #include "components/SwitchComponent.h"
+ #include "components/OptionListComponent.h"
++#include "renderers/Renderer.h"
+ 
+-GuiRetroAchievementsSettings::GuiRetroAchievementsSettings(Window* window) : GuiSettings(window, _("RETROACHIEVEMENTS SETTINGS").c_str())
++GuiRetroAchievementsSettings::GuiRetroAchievementsSettings(Window* window, bool onboarding) : GuiSettings(window, _("RETROACHIEVEMENTS SETTINGS").c_str())
+ {
+ 	addGroup(_("SETTINGS"));
+ 
+@@ -20,12 +21,26 @@
+ 
+ 	// retroachievements_enable
+ 	auto retroachievements_enabled = std::make_shared<SwitchComponent>(mWindow);
+-	retroachievements_enabled->setState(retroachievementsEnabled);
++	retroachievements_enabled->setState(onboarding || retroachievementsEnabled);
+ 	addWithLabel(_("RETROACHIEVEMENTS"), retroachievements_enabled);
+ 	
+ 	// retroachievements, username, password
+-	addInputTextConfigRow(_("USERNAME"), "global.retroachievements.username", false);
+-	addInputTextConfigRow(_("PASSWORD"), "global.retroachievements.password", true);
++	auto enteredUsername = std::make_shared<std::string>(username);
++	auto enteredPassword = std::make_shared<std::string>(password);
++	if (onboarding)
++	{
++		const float rowHeight = Renderer::getScreenHeight() * 0.11f;
++		addInputTextRow(_("USERNAME"), username, false, nullptr,
++			[enteredUsername](std::string value) { *enteredUsername = value; }, rowHeight);
++		addInputTextRow(_("PASSWORD"), password, true, nullptr,
++			[enteredPassword](std::string value) { *enteredPassword = value; }, rowHeight);
++		addGroup(_("CLOSE THIS MENU TO VERIFY YOUR SIGN-IN."));
++	}
++	else
++	{
++		addInputTextConfigRow(_("USERNAME"), "global.retroachievements.username", false);
++		addInputTextConfigRow(_("PASSWORD"), "global.retroachievements.password", true);
++	}
+ 
+ 	addGroup(_("OPTIONS"));
+ 
+@@ -85,25 +100,36 @@
+ 		});
+ 	}
+ 
+-	addSaveFunc([retroachievementsEnabled, retroachievements_enabled, username, password, window]
++	addSaveFunc([retroachievementsEnabled, retroachievements_enabled, username, password, window, onboarding, enteredUsername, enteredPassword]
+ 	{
+ 		bool newState = retroachievements_enabled->getState();
+-		std::string newUsername = SystemConf::getInstance()->get("global.retroachievements.username");
+-		std::string newPassword = SystemConf::getInstance()->get("global.retroachievements.password");
++		std::string newUsername = onboarding ? *enteredUsername : SystemConf::getInstance()->get("global.retroachievements.username");
++		std::string newPassword = onboarding ? *enteredPassword : SystemConf::getInstance()->get("global.retroachievements.password");
+ 		std::string token = SystemConf::getInstance()->get("global.retroachievements.token");
++
++		if (onboarding && newState && newUsername.empty() && newPassword.empty())
++			return;
+ 
+ 		if (newState && (!retroachievementsEnabled || username != newUsername || password != newPassword || token.empty()))
+ 		{
+ 			std::string tokenOrError;
+-			if (RetroAchievements::testAccount(newUsername, newPassword, tokenOrError))
++			if (RetroAchievements::testAccount(newUsername, newPassword, tokenOrError) && !tokenOrError.empty())
+ 			{
+ 				SystemConf::getInstance()->set("global.retroachievements.token", tokenOrError);
++				if (onboarding)
++				{
++					SystemConf::getInstance()->set("global.retroachievements.username", newUsername);
++					SystemConf::getInstance()->set("global.retroachievements.password", newPassword);
++					window->pushGui(new GuiMsgBox(window, _("RETROACHIEVEMENTS SIGN-IN VERIFIED."), _("OK")));
++				}
+ 			}
+ 			else
+ 			{
+-				SystemConf::getInstance()->set("global.retroachievements.token", "");
++				if (!onboarding)
++					SystemConf::getInstance()->set("global.retroachievements.token", "");
+ 
+ 				window->pushGui(new GuiMsgBox(window, _("UNABLE TO ACTIVATE RETROACHIEVEMENTS:") + "\n" + tokenOrError, _("OK"), nullptr, GuiMsgBoxIcon::ICON_ERROR));
++				if (onboarding) return;
+ 				retroachievements_enabled->setState(false);
+ 				newState = false;
+ 			}

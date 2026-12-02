@@ -16,3 +16,10 @@ to verify the download and flash the image.
 Use **System Settings → Update ButterflyOS**. See the
 [update instructions](https://github.com/KeatenPerkins/butterflyOS-RGDS#updates-and-backups)
 for channel and storage requirements.
+
+## RG DS Plus preview highlights
+
+- Built-in speaker audio uses the [nibOS tuning profile](LICENSES_AND_CREDITS.md).
+- BananaDS is the default standalone Nintendo DS emulator.
+- SSH and Samba start off, and SSH requires a custom password before it can be enabled.
+- The welcome wizard verifies RetroAchievements sign-in through the full settings menu.

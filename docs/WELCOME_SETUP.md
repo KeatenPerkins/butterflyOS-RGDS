@@ -6,24 +6,26 @@ The RG DS Plus setup wizard keeps ButterflyOS artwork, a welcome banner, and pag
 2. **Time zone** — choose a region, then a country, then a nearby city from its much shorter alphabetical list. Country names and zone memberships come from the installed IANA country/time-zone tables. Once a country is selected, all its time zones are available, including those spanning more than one region. Common US zones have labels such as Chicago - Central Time. The current zone remains selected, UTC is available, and additional ocean/Antarctic zones remain under Other Regions / Oceans. The actual installed time-zone identifier is saved so daylight-saving rules remain automatic.
 3. **Wi-Fi** — open the network picker, connect, and return to continue. Next allows offline setup; opening the picker enables the Wi-Fi radio.
 4. **Device name** — choose the network hostname. Names use 1–63 letters, numbers, or hyphens, with a letter or number at each end.
-5. **SSH password** — optionally set and confirm a new root password, and choose whether SSH is enabled. Leaving both fields empty keeps the current password. The password also applies to other root-authenticated services through the existing OS password utility.
+5. **SSH password** — optionally set a new root password and choose whether SSH is enabled. SSH requires a custom password. Leaving the field empty keeps the current password. The password also applies to other root-authenticated services through the existing OS password utility.
 
-The wizard opens automatically once, on the first frontend launch after a fresh installation. A device-specific first-boot hook creates `/storage/.config/butterflyos-welcome.pending` during initial storage setup, and the frontend consumes that marker before opening the wizard. Ordinary restarts and OS updates do not create it. Backing out also does not cause another automatic launch. Skip All on any page also marks setup complete and leaves unfinished fields unapplied; choices already saved on earlier pages stay in effect. The wizard remains available under **Settings → Welcome & Setup**. Back returns to the previous page; Back on the first page exits without marking setup complete; it can be reopened manually. The completion flag is `butterflyos.welcome.completed=1` in the ordinary system configuration.
+6. **RetroAchievements** — optionally open the full settings menu, enter a username and password, and close it with **B** to verify the sign-in online. Leave both fields blank to skip sign-in.
 
-Language, time zone, and device name are applied and saved when Next is selected on their page. Wi-Fi changes happen when the user chooses to connect. Password and SSH changes happen only when finishing the last page. Completed earlier steps remain saved if setup is interrupted. Password input is masked; confirmation and hostname errors keep the user on the current page. No shell command is assembled from the hostname or password, and password utility output is suppressed.
+The wizard opens automatically once, on the first frontend launch after a fresh installation. A device-specific first-boot hook creates `/storage/.config/butterflyos-welcome.pending` during initial storage setup, and the frontend consumes that marker before opening the wizard. Ordinary restarts and OS updates do not create it. Backing out also does not cause another automatic launch. Skip All on any page also marks setup complete and leaves unfinished fields unapplied; choices already saved on earlier pages stay in effect. The wizard can be reopened from **Settings → Welcome & Setup** after enabling Advanced Mode. Back returns to the previous page; Back on the first page exits without marking setup complete; it can be reopened manually. The completion flag is `butterflyos.welcome.completed=1` in the ordinary system configuration.
+
+Language, time zone, and device name are applied and saved when Next is selected on their page. Wi-Fi changes happen when the user chooses to connect. Password and SSH changes apply when leaving the SSH page with Next. Completed earlier steps remain saved if setup is interrupted. Password input is masked; password and hostname errors keep the user on the current page. No shell command is assembled from the hostname or password, and password utility output is suppressed.
 
 Normal settings and emulator menus remain on the lower screen. The dedicated upper-screen renderer belongs only to the active wizard, including while its keyboard or network picker is open. It stops when the wizard closes.
 
 ## Local qualification
 
 - Check the top banner and lower-screen page layout, including keyboard and network popups.
-- Test touch, D-pad, A/B, Next, Back, and Skip All across all five pages.
+- Test touch, D-pad, A/B, Next, Back, and Skip All across all six pages.
 - Keep defaults through the flow and confirm completion persists across a frontend restart.
 - Reopen setup and change the language/time zone, then verify the saved values.
 - Test Wi-Fi connection, failed connection, retry, and offline continuation.
-- Test invalid names, a valid unique name, password mismatch, and blank password preservation.
+- Test invalid names, a valid unique name, blank password preservation, and RetroAchievements sign-in success and failure.
 - With a deliberately chosen new password, verify a new SSH login succeeds. Existing SSH sessions need not reconnect automatically.
-- Check normal menu touch, navigation, and DraStic after leaving setup.
+- Check normal menu touch, navigation, and BananaDS after leaving setup.
 
 The earlier single-page hub was compiled and captured live on 2026-11-18. This guided flow supersedes that layout. Hardware qualification of the guided pages is recorded separately; building the frontend does not qualify every setup action.
 
