@@ -1,0 +1,16 @@
+diff --git a/projects/ROCKNIX/packages/linux-firmware/extra-firmware/package.mk b/projects/ROCKNIX/packages/linux-firmware/extra-firmware/package.mk
+index fbbfc16..53811fc 100644
+--- a/projects/ROCKNIX/packages/linux-firmware/extra-firmware/package.mk
++++ b/projects/ROCKNIX/packages/linux-firmware/extra-firmware/package.mk
+@@ -20,6 +20,10 @@ makeinstall_target() {
+     "SM8550") cp -a SM8550/* ${INSTALL}/$(get_full_firmware_dir) ;;
+     "SM8650") cp -a SM8650/* ${INSTALL}/$(get_full_firmware_dir) ;;
+     "SM8750") cp -a SM8750/* ${INSTALL}/$(get_full_firmware_dir) ;;
+-    "RK3566") cp -a RK3566/* ${INSTALL}/$(get_full_firmware_dir) ;;
++    "RK3566")
++      cp -a RK3566/* ${INSTALL}/$(get_full_firmware_dir)
++      # Test speaker and alternate audio outputs without the AW88166 firmware.
++      rm -f "${INSTALL}/$(get_full_firmware_dir)/aw88166_acf.bin"
++      ;;
+   esac
+ }
