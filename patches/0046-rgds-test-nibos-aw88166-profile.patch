@@ -1,0 +1,28 @@
+--- a/projects/ROCKNIX/packages/linux-firmware/extra-firmware/package.mk
++++ b/projects/ROCKNIX/packages/linux-firmware/extra-firmware/package.mk
+@@ -11,6 +11,7 @@
+ PKG_TOOLCHAIN="manual"
+ 
+ makeinstall_target() {
++  local nibos_source amp_profile
+   mkdir -p ${INSTALL}/$(get_full_firmware_dir)
+ 
+   case "${DEVICE}" in
+@@ -22,8 +23,15 @@
+     "SM8750") cp -a SM8750/* ${INSTALL}/$(get_full_firmware_dir) ;;
+     "RK3566")
+       cp -a RK3566/* ${INSTALL}/$(get_full_firmware_dir)
+-      # Test speaker and alternate audio outputs without the AW88166 firmware.
+-      rm -f "${INSTALL}/$(get_full_firmware_dir)/aw88166_acf.bin"
++      # Replace the vendor amp firmware with the nibOS DSP-bypass profile.
++      nibos_source="${PKG_DIR}/nibos"
++      amp_profile="${INSTALL}/$(get_full_firmware_dir)/aw88166_acf.bin"
++      rm -f "${amp_profile}"
++      python3 "${nibos_source}/aw88166-tuning.py" "${amp_profile}" || return 1
++      python3 "${nibos_source}/aw88166-tuning.py" --check "${amp_profile}" || return 1
++      install -d "${INSTALL}/usr/share/butterflyos/licenses/nibos-aw88166"
++      install -m 0644 "${nibos_source}/"{LICENSE,NOTICE,aw88166-tuning.py} \
++        "${INSTALL}/usr/share/butterflyos/licenses/nibos-aw88166/"
+       ;;
+   esac
+ }

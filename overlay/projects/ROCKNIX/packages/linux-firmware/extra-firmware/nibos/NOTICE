@@ -1,0 +1,6 @@
+nibOS AW88166 tuning generator
+Upstream: https://github.com/abradburne/nibos
+Commit: 2cb8642d9e066330275fe9c3c778fd3180b267eb
+Path: boards/rg-ds-plus/hw/aw88166-tuning.py
+License: GNU GPL version 3 (see LICENSE)
+The generator is included unmodified.
