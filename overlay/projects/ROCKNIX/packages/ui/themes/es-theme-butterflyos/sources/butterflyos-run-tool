@@ -1,6 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
 case "$1" in
+  "/storage/.config/modules/Start ScummVM.sh")
+    export SDL_TOUCH_MOUSE_EVENTS=1
+    secondary=/storage/.config/sway/butterflyos-touch/secondary
+    if [[ -n "${SWAYSOCK:-}" && -s "$secondary" ]]; then
+      swaymsg focus output "$(<"$secondary")" >/dev/null
+    fi
+    exec "$@"
+    ;;
   "/storage/.config/modules/Format 2nd SD Card.sh"|/storage/.config/modules/commander.sh|/storage/.config/modules/qterminal.sh|/storage/.config/modules/btools-pokedaisy.sh|\
   /storage/.config/modules/Blink.sh|/storage/.config/modules/Bdex.sh|/storage/.config/modules/Bslap.sh)
     exec "$@"
