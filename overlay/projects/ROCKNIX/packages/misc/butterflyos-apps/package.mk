@@ -4,6 +4,7 @@ PKG_VERSION="0.1.1"
 PKG_LICENSE="GPL-2.0-or-later"
 PKG_URL=""
 PKG_DEPENDS_TARGET="toolchain Python3 openssl SDL2 SDL2_ttf dejavu"
+PKG_NEED_UNPACK="${PROJECT_DIR}/${PROJECT}/packages/misc/butterflyos-pokemon/sources/images"
 PKG_TOOLCHAIN="manual"
 PKG_LONGDESC="Signed optional Tools catalog and atomic app updates"
 makeinstall_target() {
