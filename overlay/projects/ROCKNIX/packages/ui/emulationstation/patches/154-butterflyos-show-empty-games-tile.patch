@@ -1,0 +1,21 @@
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -516,6 +516,9 @@
+ 		map[sys->getSystemEnvData()->mGroup].push_back(sys);		
+ 	}
+ 
++	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++		map.try_emplace("games");
++
+ 	for (auto item : map)
+ 	{	
+ 		// Don't group if system count is only 1 		
+@@ -1381,7 +1384,7 @@
+ 
+ bool SystemData::isVisible()
+ {
+-	if (Settings::getInstance()->getBool("ButterflyDualScreen") && (getName() == "settings" || getName() == "mplayer"))
++	if (Settings::getInstance()->getBool("ButterflyDualScreen") && (getName() == "settings" || getName() == "mplayer" || (getName() == "games" && !mHidden)))
+ 		return true;
+ 	if (mIsCollectionSystem)
+ 	{
