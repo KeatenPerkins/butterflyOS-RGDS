@@ -1,0 +1,62 @@
+--- a/yabause/src/retro_arena/main.cpp
++++ b/yabause/src/retro_arena/main.cpp
+@@ -34,4 +34,6 @@
+ #include <sys/types.h>
+ #include <sys/stat.h>
++#include <sys/socket.h>
++#include <sys/un.h>
+ #include <unistd.h>
+ #if GCC_VERSION < 9
+@@ -735,4 +737,19 @@
+   //}
+   //setpriority( PRIO_PROCESS, 0, -8);
++  int hotkey_socket = -1;
++  sockaddr_un hotkey_address{};
++  const char *dual_menu = getenv("DEVICE_BUTTERFLY_DUAL_MENU");
++  if (dual_menu && std::string(dual_menu) == "true") {
++    hotkey_address.sun_family = AF_UNIX;
++    snprintf(hotkey_address.sun_path, sizeof(hotkey_address.sun_path),
++             "/run/butterflyos-saturn-%ld.sock", static_cast<long>(getpid()));
++    hotkey_socket = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
++    if (hotkey_socket >= 0 &&
++        bind(hotkey_socket, reinterpret_cast<sockaddr *>(&hotkey_address),
++             sizeof(hotkey_address)) != 0) {
++      close(hotkey_socket);
++      hotkey_socket = -1;
++    }
++  }
+   int frame_cont = 0;
+   int event_count = 0;
+@@ -740,7 +757,32 @@
+     SDL_Event e;
+     event_count = 0;
++    if (hotkey_socket >= 0) {
++      char message[32];
++      const auto length = recv(hotkey_socket, message, sizeof(message), 0);
++      if (length > 0) {
++        const std::string action(message, length);
++        SDL_Event command{};
++        if (action == "MENU_TOGGLE") {
++          command.type = evToggleMenu;
++        } else if (action == "QUIT") {
++          command.type = SDL_QUIT;
++        } else if (!menu_show && (action == "SAVE_STATE" || action == "LOAD_STATE")) {
++          // Pause through the native menu path so the renderer is quiescent.
++          SDL_Event pause{};
++          pause.type = evToggleMenu;
++          SDL_PushEvent(&pause);
++          command.type = action == "SAVE_STATE" ? evSaveState : evLoadState;
++          command.user.code = 0;
++        }
++        if (command.type) SDL_PushEvent(&command);
++      }
++    }
+     while(SDL_PollEvent(&e)) {
+       event_count++;
+       if(e.type == SDL_QUIT){
++        if (hotkey_socket >= 0) {
++          close(hotkey_socket);
++          unlink(hotkey_address.sun_path);
++        }
+         /* Only clear and swap when the main thread owns the GL context (menu open).
+            Otherwise the render thread holds it and touching EGL from here can crash on exit. */

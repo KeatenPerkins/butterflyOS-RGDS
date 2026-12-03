@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Configure external menu keys and provide local RetroArch controller shortcuts."""
+"""Configure external menu keys and provide local emulator controller shortcuts."""
 import hashlib
 import fcntl
 import json
@@ -135,7 +135,18 @@ def superdrastic_session():
     return None, None
 
 
-def send_superdrastic(endpoint, action):
+def saturn_session():
+    try:
+        for pid in subprocess.check_output(['pidof', 'yabasanshiro'], text=True).split():
+            endpoint = '/run/butterflyos-saturn-' + pid + '.sock'
+            if Path(endpoint).is_socket():
+                return 'saturn:' + pid, endpoint
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return None, None
+
+
+def send_emulator_command(endpoint, action):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as command:
             command.sendto(action.encode(), endpoint)
@@ -232,7 +243,7 @@ def daemon():
     readers = {}
     session = None
     refresh = 0
-    ds_endpoint = None
+    ds_endpoint = saturn_endpoint = None
     modifier = False
     try:
         while True:
@@ -242,6 +253,10 @@ def daemon():
                 ds_pid, ds_endpoint = superdrastic_session() if not current else (None, None)
                 if ds_pid:
                     current, full_hotkeys = 'ds:' + ds_pid, True
+                saturn_endpoint = None
+                if not current:
+                    current, saturn_endpoint = saturn_session()
+                    full_hotkeys = bool(saturn_endpoint)
                 wanted = {}
                 builtin = None
                 if current:
@@ -269,7 +284,7 @@ def daemon():
                             continue
                 if ds_endpoint:
                     modifier = any(item[2].armed for item in readers.values())
-                    send_superdrastic(ds_endpoint, 'MODIFIER ' + str(int(modifier)))
+                    send_emulator_command(ds_endpoint, 'MODIFIER ' + str(int(modifier)))
                 session = current
                 refresh = now + 2
             if not readers:
@@ -286,9 +301,12 @@ def daemon():
                             armed = any(item[2].armed for item in readers.values())
                             if armed != modifier:
                                 modifier = armed
-                                send_superdrastic(ds_endpoint, 'MODIFIER ' + str(int(modifier)))
+                                send_emulator_command(ds_endpoint, 'MODIFIER ' + str(int(modifier)))
                             if action:
-                                send_superdrastic(ds_endpoint, action)
+                                send_emulator_command(ds_endpoint, action)
+                        elif saturn_endpoint:
+                            if action in ('MENU_TOGGLE', 'SAVE_STATE', 'LOAD_STATE', 'QUIT'):
+                                send_emulator_command(saturn_endpoint, action)
                         elif action:
                             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as command:
                                 command.sendto((action + '\n').encode(), ('127.0.0.1', 55355))
