@@ -1,0 +1,13 @@
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -657,7 +657,9 @@
+ 			}
+ 		}
+ 
+-		if (root->getChildren().size() > 0 && !existingSystem)
++		const bool showEmptyGames = Settings::getInstance()->getBool("ButterflyDualScreen") &&
++			system->getName() == "games";
++		if ((!root->getChildren().empty() || showEmptyGames) && !existingSystem)
+ 		{
+ 			system->loadTheme();
+ 
