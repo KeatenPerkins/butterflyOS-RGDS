@@ -1,0 +1,17 @@
+--- a/es-app/src/guis/GuiBtools.h
++++ b/es-app/src/guis/GuiBtools.h
+@@ -231,12 +231,12 @@
+     }
+     static std::string iconPath(const rapidjson::Value& app, const std::string& id)
+     {
+-        std::string installedIcon = "/storage/.config/modules/images/btools-" + id + ".png";
+-        if (access(installedIcon.c_str(), R_OK) == 0) return installedIcon;
+         auto icon = text(app, "icon_path");
+         if (!icon.empty() && access(icon.c_str(), R_OK) == 0) return icon;
+         const auto preview = "/usr/share/butterflyos/apps/icons/" + id + ".png";
+         if (access(preview.c_str(), R_OK) == 0) return preview;
++        std::string installedIcon = "/storage/.config/modules/images/btools-" + id + ".png";
++        if (access(installedIcon.c_str(), R_OK) == 0) return installedIcon;
+         auto file = id == "blink" ? "butterfly-link.png" : id + ".png";
+         for (const auto& folder : {"/storage/.config/modules/images/", "/usr/config/modules/images/"})
+         {
