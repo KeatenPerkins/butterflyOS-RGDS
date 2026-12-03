@@ -1,0 +1,21 @@
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -720,14 +720,16 @@
+ 	VolumeControl::getInstance()->deinit();
+ 
+ 	const auto toolPath = gameToUpdate->getFullPath();
++	const bool mediaPlayback = system->getName() == "mplayer" &&
++		Utils::String::toLower(Utils::FileSystem::getExtension(toolPath)) != ".sh";
+ 	const bool keepMenu =
+ 		Settings::getInstance()->getBool("ButterflyDualScreen") &&
+-		(toolPath == "/storage/.config/modules/Blink.sh" ||
++		(mediaPlayback || toolPath == "/storage/.config/modules/Blink.sh" ||
+ 		 toolPath == "/storage/.config/modules/Bdex.sh" ||
+ 		 toolPath == "/storage/.config/modules/Bslap.sh" ||
+ 		 toolPath == "/storage/.config/modules/btools-pokedaisy.sh");
+ 	bool hideWindow = Settings::getInstance()->getBool("HideWindow");
+-	// These tools cover both screens with Wayland windows while EmulationStation waits.
++	// These launchers use Wayland windows while EmulationStation waits.
+ 	if (!keepMenu)
+ 		window->deinit(hideWindow);
+ 	

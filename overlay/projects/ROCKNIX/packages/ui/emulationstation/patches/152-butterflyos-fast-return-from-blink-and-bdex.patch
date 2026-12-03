@@ -1,0 +1,20 @@
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -719,11 +719,15 @@
+ 	AudioManager::getInstance()->deinit();
+ 	VolumeControl::getInstance()->deinit();
+ 
++	const auto toolPath = gameToUpdate->getFullPath();
+ 	const bool keepMenu =
+ 		Settings::getInstance()->getBool("ButterflyDualScreen") &&
+-		gameToUpdate->getFullPath() == "/storage/.config/modules/Bslap.sh";
++		(toolPath == "/storage/.config/modules/Blink.sh" ||
++		 toolPath == "/storage/.config/modules/Bdex.sh" ||
++		 toolPath == "/storage/.config/modules/Bslap.sh" ||
++		 toolPath == "/storage/.config/modules/btools-pokedaisy.sh");
+ 	bool hideWindow = Settings::getInstance()->getBool("HideWindow");
+-	// Bslap's Wayland windows cover the menu while EmulationStation waits.
++	// These tools cover both screens with Wayland windows while EmulationStation waits.
+ 	if (!keepMenu)
+ 		window->deinit(hideWindow);
+ 	
