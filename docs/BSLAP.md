@@ -13,6 +13,13 @@ need their own game and ordinary in-game save.
 4. Save in both games after the session. For Gen 4 and 5, hold **M** and tap
    **Start** twice to exit.
 
+## Sessions to try
+
+- **Ruby and Sapphire** can link for a Gen 3 trade or battle.
+- **Blue and Crystal** can trade through **Time Capsule** once it is unlocked
+  in Crystal. Use Pokémon and moves that Gen 1 supports.
+- **Platinum and Diamond** can use the Gen 4 Union Room on supported hardware.
+
 In Gen 3, have one player initiate leaving the room and let the other follow
 the game's prompt. If communication fails, check both saves before assuming
 a trade was recorded.

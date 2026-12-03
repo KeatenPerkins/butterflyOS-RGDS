@@ -6,6 +6,8 @@ ButterflyOS is a ROCKNIX-based system for the **Anbernic RG DS Plus**. Browse on
 the upper display, use touch or the controls on the lower display, and add
 optional tools as you need them.
 
+[M-button shortcuts](#m-button-hotkeys) · [Pokémon tools](#add-tools) · [Media and playlists](#music-video-and-playlists)
+
 ## Download ButterflyOS
 
 **[Download ButterflyOS for RG DS Plus](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases)**
@@ -20,8 +22,7 @@ This image is for the **RG DS Plus**.
 
 1. **Back up the microSD card you plan to use.** Flashing erases the selected card.
 2. Download the RG DS Plus `.img.gz` image and its matching checksum using
-   the download section above. Use the OTA archive to update an existing
-   ButterflyOS installation.
+   the download section above. Use an OTA update when your update channel offers a newer build.
 3. Verify the image against its matching SHA-256 checksum. Write the disk image
    with an image flasher, such as balenaEtcher, and safely eject the card.
 4. With the handheld powered off, insert the card into the OS slot and boot.
@@ -34,7 +35,7 @@ Flip. The two devices use separate images.
 ## Add games and ports
 
 Copy your own game files into the matching system folders under `roms` on the
-GAMES partition. Examples include `roms/nds` for Nintendo DS, `roms/gba` for
+STORAGE partition. Examples include `roms/nds` for Nintendo DS, `roms/gba` for
 Game Boy Advance and `roms/psx` for PlayStation. Put any firmware files required by
 your chosen emulator in `roms/bios`. Refresh the game list or restart
 EmulationStation after copying.
@@ -84,9 +85,9 @@ regular **Tools** menu. Return to Manage Tools for updates or removal.
 
 | Tool | What it does |
 | --- | --- |
-| [**Blink**](docs/BLINK.md) | Copy or swap boxed Pokémon between supported saves on the same device. Supported gifts and events vary by generation. |
-| [**Bdex**](docs/BDEX.md) | Import a collection from your saves, browse it, and export to supported games. |
-| [**Bslap**](docs/BSLAP.md) | Open a local multiplayer session in supported Pokémon games. Gen 5 multiplayer is experimental and may slow down or encounter communication errors over Wi-Fi. |
+| [**Blink**](docs/BLINK.md) | Copy or swap boxed Pokémon between local saves, trigger eligible trade evolutions, and add supported gifts and events. For example, carry a Pokémon from **Blue → Crystal → Emerald → Platinum** in three steps. |
+| [**Bdex**](docs/BDEX.md) | Build a collection from your saves, inspect sprites and stats, see where to find missing Pokémon in supported games, and export compatible Pokémon back to a PC box. For example, combine Red and Blue imports in one Gen 1 collection. |
+| [**Bslap**](docs/BSLAP.md) | Trade and battle in-game over your local network. For example, link Ruby with Sapphire or trade between Blue and Crystal through Time Capsule. **Gen 5 multiplayer is experimental** and may slow down or encounter communication errors over Wi-Fi. |
 | **PokéDaisy** | Show supported Pokémon game information on the lower display. Testing so far covers **Generations 1, 2 and 3**. |
 
 See the [Pokémon tools guide](docs/POKEMON_TOOLS.md) for game and save
@@ -109,7 +110,15 @@ Menu or Guide button for supported in-game shortcuts.
 | RetroArch | **M + Y** | Toggle the FPS display. |
 | RetroArch | **M + D-pad Left / Right** | Select the previous or next save-state slot. |
 | RetroArch | **M + L2** | Rewind when enabled and supported by the core. |
+| BananaDS | **Tap M** | Open or close the pause menu. |
+| BananaDS | **M + R1** | Toggle fast-forward. |
+| BananaDS | **M + R2** | Save a state to slot 1. |
+| BananaDS | **M + L1** | Load the state from slot 1. |
 | BananaDS | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
+| Saturn (standalone Yaba Sanshiro) | **Tap M** | Open or close the emulator menu. |
+| Saturn (standalone Yaba Sanshiro) | **M + R2** | Save a state to slot 0. |
+| Saturn (standalone Yaba Sanshiro) | **M + L1** | Load the state from slot 0 when Hardcore mode allows it. |
+| Saturn (standalone Yaba Sanshiro) | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
 | Bslap Gen 4 and 5 | **M + Start twice** | Exit the multiplayer game. Save in-game first to keep your progress. |
 
 The RetroArch rows apply when **Autoconfigure RetroArch Hotkeys** is enabled.
@@ -132,7 +141,7 @@ Use **Reset Controller Menu Button** in the same menu to clear the assignment.
 
 <img src="artwork/media/walkman-controls.png" alt="ButterflyOS Walkman playback controls" width="260">
 
-Copy music to `media/Music` and videos to `media/Videos` on the GAMES partition.
+Copy music to `media/Music` and videos to `media/Videos` on the STORAGE partition.
 Open **Media** to browse and play your files.
 
 - Play music from MP3, AAC/M4A, FLAC, Ogg, Opus, or WAV files.
@@ -152,7 +161,9 @@ practical target for the preview builds. The updater checks the exact
 requirement before downloading.
 
 Open **System Settings → Update Channel** and select the channel specified in
-the release notes. Choose **Update ButterflyOS**, wait for verification, and
+the release notes. GitHub prereleases outside the Development feed are installed
+from the flash image. When an update is available on your channel, choose
+**Update ButterflyOS**, wait for verification, and
 select **Restart to Apply Update**. Keep the charger and OS card in place until
 installation finishes.
 

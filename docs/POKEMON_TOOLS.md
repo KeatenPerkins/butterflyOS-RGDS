@@ -1,28 +1,19 @@
 # Blink, Bdex and Bslap on RG DS Plus
 
-The next development image offers the three tools through **Tools → Y Add Tools**.
-Select **Add Tools**, refresh the catalog, and add the desired app; it then appears
-in normal Tools. The tools are not preinstalled on a fresh card. Downloads come
-from the shared public [ButterflyOS-Tools feed](https://github.com/KeatenPerkins/ButterflyOS-Tools).
-They share the Flip application's save parsing, protected-write workflows and
-ROM-derived sprite caches. No Pokémon games, saves or sprite caches are bundled.
-The shared save tools support qualified Gen 1–3 retail releases. Blink on RG DS
-also has development support for English Gen 4 Mystery Gifts.
+Open **Tools → Y Add Tools** and select an app in **Manage Tools**. After
+installation it appears in the normal **Tools** menu. The optional apps come
+from the public [ButterflyOS-Tools feed](https://github.com/KeatenPerkins/ButterflyOS-Tools).
+Bring your own supported retail games and ordinary in-game saves.
 
-## Tools
-
-- **Blink:** local PC-box copies and swaps between saves on the same device, supported gifts and native
-  events, move/held-item names and sprite refresh.
-- **Bdex:** per-generation collection, imports/exports, duplicate filtering,
-  inspect/stat graph/acquisition information, trash/restore and sprite refresh.
-- **Bslap:** nearby in-game link sessions, Gen 1/2/3 and Time Capsule, using
-  dedicated emulator binaries rather than replacing ordinary game emulators.
-
-Menus use the lower display and existing ButterflyOS styling. A selects and B
-returns; D-pad navigates. The initial port retains controller navigation; touch
-controls for these applications are not yet qualified. Existing renderer output
-scaling remains in place, but RG DS external-display behavior needs hardware
-qualification.
+- [**Blink**](BLINK.md) copies and swaps boxed Pokémon between local saves and
+  offers supported gifts and events. The guide follows a Pokémon from Blue
+  through Crystal and Emerald into Platinum.
+- [**Bdex**](BDEX.md) builds a browsable collection from your saves, with
+  sprites, stat graphs, Where to Find information, and compatible exports.
+- [**Bslap**](BSLAP.md) opens nearby in-game link sessions for Gen 1–4 and
+  Time Capsule. **Gen 5 multiplayer is experimental.**
+- **PokéDaisy** shows Pokémon game information on the lower display. Testing
+  for this preview covers Generations 1–3.
 
 ## Experimental Gen 5 multiplayer in Bslap
 
@@ -119,36 +110,14 @@ delete Pokémon.
 
 ## Bslap compatibility boundary
 
-The RG DS packages include dedicated native link runtimes. Normal RetroArch and
-normal core selections are unchanged. Local integrity checks remain mandatory;
-peer compatibility uses explicitly qualified frontend/core profiles rather than
-assuming different devices must have identical executable hashes.
+Bslap uses dedicated link runtimes. Cross-device tests between the Miyoo Flip
+and RG DS Plus covered Gen 1 trading, Gen 2 trading and battling, and several
+Gen 3 game pairings. Use matching supported releases of Bslap on both devices.
+Gen 4 and experimental Gen 5 multiplayer are RG DS Plus features.
 
-Live Flip ↔ RG DS tests passed Gen 1 trades, Gen 2 trades and battles, and Gen 3
-checks across several game families. This is not an exhaustive game/revision/
-host-direction matrix. Repeat link regression from the downloaded Bslap package
-and qualify the fresh optional-only image. The Flip Add Tools interface and Flip
-catalog variants are separate pending work. See POKEMON_APP_PACKAGING.md.
+For Gen 3, have one player initiate leaving and let the other follow the
+game's prompt. Save in both games after leaving. If communication fails, check
+both saves to see whether the trade was recorded.
 
-For Gen 3, retain the existing room-exit advice: have one player initiate leaving
-and let the other follow the game's prompt. Save in both games after leaving.
-A communications failure does not establish whether both saves recorded a trade.
-
-## First rebuilt-image checks
-
-1. Verify all three tiles/artwork, lower-screen placement, A/B controls and exit
-   back to Tools with internal and Bluetooth controllers.
-2. Blink: identify a real save and matching raw/ZIP ROM, refresh sprites, inspect,
-   prepare/cancel and commit one copy using disposable saves.
-3. Bdex: import, repeat import without exact duplicates, inspect/filters,
-   trash/restore, export, database backup and sprite refresh.
-4. Enable the viewer; verify login, images and read-only behavior, then disable it.
-5. Bslap: check ROM selection, host lobby, cancellation and clean exit. Complete
-   cross-device link tests after the coordinated compatibility update.
-6. Reboot and verify collections/settings persist. Qualify sleep and HDMI paths
-   separately; do not mark them passed based on desktop fixture tests.
-
-For local Bslap links, Wi-Fi power saving is temporarily disabled on managed
-wireless interfaces during the emulator session. Its previous setting is restored
-when the session finishes, including handled launch failures. A setting already
-off remains off. This does not change lid sleep or a saved network preference.
+Bslap temporarily disables Wi-Fi power saving on managed wireless interfaces
+during a link session and restores the previous setting when it finishes.
