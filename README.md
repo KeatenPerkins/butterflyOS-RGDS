@@ -37,8 +37,14 @@ Flip. The two devices use separate images.
 Copy your own game files into the matching system folders under `roms` on the
 STORAGE partition. Examples include `roms/nds` for Nintendo DS, `roms/gba` for
 Game Boy Advance and `roms/psx` for PlayStation. Put any firmware files required by
-your chosen emulator in `roms/bios`. Refresh the game list or restart
-EmulationStation after copying.
+your chosen emulator in `roms/bios`.
+
+### Refresh the game and media lists
+
+1. After copying files, return to the ButterflyOS home screen.
+2. Press **Start** and choose **Game Settings → Update Gamelists**.
+3. Choose **Yes** and wait for the menu to reload. Open **Games** or **Media**
+   to find the files you added.
 
 Open **Tools → Files** to manage files on the handheld or use
 [Web File Transfer](docs/WEB_FILE_TRANSFER.md) from a computer on your local
@@ -50,8 +56,8 @@ personal ScreenScraper account. Compatible ports with launch scripts go in `roms
 ### Optional second game card
 
 Use the second microSD slot for a separate game library. Copy games into the
-matching system folders under `roms` on that card. Refresh the game list after
-adding files. The **Second Game Card** shortcut in Web File Transfer also
+matching system folders under `roms` on that card. After copying, follow the
+[refresh steps](#refresh-the-game-and-media-lists). The **Second Game Card** shortcut in Web File Transfer also
 appears when the card is mounted.
 
 To prepare a blank or reusable card on the device, choose **Tools → Format 2nd
@@ -142,7 +148,9 @@ Use **Reset Controller Menu Button** in the same menu to clear the assignment.
 <img src="artwork/media/walkman-controls.png" alt="ButterflyOS Walkman playback controls" width="260">
 
 Copy music to `media/Music` and videos to `media/Videos` on the STORAGE partition.
-Open **Media** to browse and play your files.
+After copying, press **Start → Game Settings → Update Gamelists**, then
+choose **Yes**. Once the menu reloads, open **Media** to browse and play your
+files.
 
 - Play music from MP3, AAC/M4A, FLAC, Ogg, Opus, or WAV files.
 - For video, start with **MP4 containing H.264 video and AAC audio at 480p or
