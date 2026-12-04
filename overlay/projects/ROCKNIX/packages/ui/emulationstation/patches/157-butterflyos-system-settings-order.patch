@@ -1,0 +1,66 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -2080,20 +2080,17 @@
+ 
+ 	s->addGroup(_("SYSTEM"));
+-	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
+-		s->addSwitch(_("ADVANCED MODE"), _("Show additional themes, layout controls, and standalone emulator launchers."),
+-			"ButterflyAdvancedMode", false, [s] {
+-				s->setVariable("reloadGuiMenu", true);
+-				s->setVariable("reloadAll", true);
+-				if (auto tools = SystemData::getSystem("tools"))
+-					ViewController::get()->reloadGameListView(tools);
+-			});
+-
+-
+-	// System informations
+-	s->addEntry(_("INFORMATION"), true, [this] { openSystemInformations(); });
+-
+ 	if (Utils::FileSystem::exists("/usr/share/butterflyos/update-device") &&
+         ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADE))
+     {
++        s->addEntry(GuiUpdate::state == GuiUpdateState::State::UPDATE_READY
++            ? _("RESTART TO APPLY UPDATE") : _("UPDATE BUTTERFLYOS"), true, [this] {
++            if (GuiUpdate::state == GuiUpdateState::State::UPDATE_READY)
++                Utils::Platform::quitES(Utils::Platform::QuitMode::REBOOT);
++            else if (GuiUpdate::state == GuiUpdateState::State::UPDATER_RUNNING)
++                mWindow->pushGui(new GuiMsgBox(mWindow, _("UPDATER IS ALREADY RUNNING")));
++            else
++                mWindow->pushGui(new GuiUpdate(mWindow));
++        });
++
+         auto channel = std::make_shared<OptionListComponent<std::string>>(window, _("UPDATE CHANNEL"), false);
+         const bool development = SystemConf::getInstance()->get("butterflyos.update.channel") == "development";
+@@ -2105,15 +2102,8 @@
+             SystemConf::getInstance()->saveSystemConf();
+         });
+-
+-        s->addEntry(GuiUpdate::state == GuiUpdateState::State::UPDATE_READY
+-            ? _("RESTART TO APPLY UPDATE") : _("UPDATE BUTTERFLYOS"), true, [this] {
+-            if (GuiUpdate::state == GuiUpdateState::State::UPDATE_READY)
+-                Utils::Platform::quitES(Utils::Platform::QuitMode::REBOOT);
+-            else if (GuiUpdate::state == GuiUpdateState::State::UPDATER_RUNNING)
+-                mWindow->pushGui(new GuiMsgBox(mWindow, _("UPDATER IS ALREADY RUNNING")));
+-            else
+-                mWindow->pushGui(new GuiUpdate(mWindow));
+-        });
+     }
++
++	// System informations
++	s->addEntry(_("INFORMATION"), true, [this] { openSystemInformations(); });
+ 
+ 	// language choice
+@@ -3729,4 +3719,13 @@
+ 		}
+ 	});
++
++	if (Settings::getInstance()->getBool("ButterflyDualScreen"))
++		s->addSwitch(_("ADVANCED MODE"), _("Show additional themes, layout controls, and standalone emulator launchers."),
++			"ButterflyAdvancedMode", false, [s] {
++				s->setVariable("reloadGuiMenu", true);
++				s->setVariable("reloadAll", true);
++				if (auto tools = SystemData::getSystem("tools"))
++					ViewController::get()->reloadGameListView(tools);
++			});
+ 
+ 	mWindow->pushGui(s);
