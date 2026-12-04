@@ -12,7 +12,8 @@ for argument in "$@"; do
     --emulator=*) emulator=${argument#--emulator=} ;;
   esac
 done
-if [ "$emulator" = "retroarch" ] && [ "$platform" != "nds" ] && [ "$platform" != "3ds" ]; then
+if [ "$emulator" = "bananads" ] ||
+   { [ "$emulator" = "retroarch" ] && [ "$platform" != "nds" ] && [ "$platform" != "3ds" ]; }; then
   touch_mode=menu
 fi
 if [ "$platform" = "mplayer" ]; then
