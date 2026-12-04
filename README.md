@@ -10,13 +10,13 @@ optional tools as you need them.
 
 ## Download ButterflyOS
 
-**[Download ButterflyOS for RG DS Plus](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases)**
+**[Download the latest Stable release for RG DS Plus](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/latest)**
 
-On the release page, use the **Fresh install** links at the top to get the
-`.img.gz` image and its matching SHA-256 checksum. Preview builds marked as
-prereleases appear on the [Releases page](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases).
-For the first public preview, use the release marked **Public Preview 1**.
-This image is for the **RG DS Plus**.
+For a fresh install, download the `.img.gz` image and its matching SHA-256
+checksum. For an existing ButterflyOS installation, use **System Settings →
+Update Channel → Stable**, then choose **Update ButterflyOS**. Browse
+[all releases](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases) for
+previous versions and Development builds. These images are for the **RG DS Plus**.
 
 ## Get started
 
@@ -165,7 +165,7 @@ files.
 
 Charge the battery to **at least 50%**, connect the charger, and leave room on
 the OS card for both the download and the unpacked update. **3 GB free** is a
-practical target for the preview builds. The updater checks the exact
+practical target for current builds. The updater checks the exact
 requirement before downloading.
 
 Open **System Settings → Update Channel** and select the channel specified in
