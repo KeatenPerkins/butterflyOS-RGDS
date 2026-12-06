@@ -7,7 +7,7 @@ runtime="${BTOOLS_ROOT:?Launch PokéDaisy through Manage Tools}/runtime"
 mkdir -p "$data/roms" "$data/saves" "$data/states"
 
 rom_dirs=
-for system in gb gbc gba nds; do
+for system in gb gbc gba; do
   directory="/storage/roms/$system"
   if [ -d "$directory" ]; then
     rom_dirs="${rom_dirs}${rom_dirs:+:}$directory"
