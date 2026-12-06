@@ -1,0 +1,68 @@
+--- a/projects/ROCKNIX/packages/emulators/standalone/azahar-sa/package.mk
++++ b/projects/ROCKNIX/packages/emulators/standalone/azahar-sa/package.mk
+@@ -8,6 +8,10 @@
+ PKG_URL="${PKG_SITE}.git"
+ PKG_DEPENDS_TARGET="toolchain ffmpeg mesa SDL2 boost zlib libusb zstd control-gen spirv-tools qt6"
+ PKG_LONGDESC="Azahar - Nintendo 3DS emulator"
++
++if [ "${DEVICE}" = "RK3566" ]; then
++  PKG_DEPENDS_TARGET+=" malisx2"
++fi
+ 
+ if [ ! "${OPENGL}" = "no" ]; then
+   PKG_DEPENDS_TARGET+=" ${OPENGL} glu libglvnd"
+--- a/projects/ROCKNIX/packages/emulators/standalone/azahar-sa/scripts/start_azahar.sh
++++ b/projects/ROCKNIX/packages/emulators/standalone/azahar-sa/scripts/start_azahar.sh
+@@ -266,5 +266,21 @@
+   ${GPTOKEYB} azahar -c /tmp/azahar.gptk &
+ fi
+ 
+-${EMUPERF} /usr/bin/azahar "${1}"
++if [ "${RENDERER}" = "malisx2" ]; then
++  driver_dir=/usr/lib/butterflyos/azahar-vulkan
++  if [ -c /dev/mali0 ] && [ -r "${driver_dir}/malisx2_icd.json" ]; then
++    # Restrict the driver and Wayland presentation layer to this process.
++    env -u VK_ADD_DRIVER_FILES -u DISABLE_WSI_LAYER \
++      VK_DRIVER_FILES="${driver_dir}/malisx2_icd.json" \
++      VK_ICD_FILENAMES="${driver_dir}/malisx2_icd.json" \
++      VK_LAYER_PATH="${driver_dir}" \
++      VK_INSTANCE_LAYERS=VK_LAYER_window_system_integration \
++      ${EMUPERF} /usr/bin/azahar "${1}"
++  else
++    echo "MaliSX2 requires the Mali kbase kernel driver. Using system Vulkan." >&2
++    ${EMUPERF} /usr/bin/azahar "${1}"
++  fi
++else
++  ${EMUPERF} /usr/bin/azahar "${1}"
++fi
+ kill -9 $(pidof gptokeyb)
+--- a/projects/ROCKNIX/packages/graphics/vulkan-wsi-layer/package.mk
++++ b/projects/ROCKNIX/packages/graphics/vulkan-wsi-layer/package.mk
+@@ -42,6 +42,17 @@
+ }
+ 
+ makeinstall_target() {
++  if [ "${DEVICE}" = "RK3566" ]; then
++    # Keep the layer out of the system Vulkan loader's search paths.
++    local private_dir="${INSTALL}/usr/lib/butterflyos/azahar-vulkan"
++    install -Dm755 "${PKG_BUILD}/.${TARGET_NAME}/libVkLayer_window_system_integration.so" \
++      "${private_dir}/libVkLayer_window_system_integration.so" || return 1
++    sed '/"library_path"/s|"libVkLayer_window_system_integration.so"|"./libVkLayer_window_system_integration.so"|' \
++      "${PKG_BUILD}/.${TARGET_NAME}/VkLayer_window_system_integration.json" \
++      > "${private_dir}/VkLayer_window_system_integration.json"
++    return
++  fi
++
+   # Install to arch libdirs using a bare soname manifest.
+   mkdir -p ${INSTALL}/usr/lib
+   cp -r ${PKG_BUILD}/.${TARGET_NAME}/libVkLayer_window_system_integration.so ${INSTALL}/usr/lib/
+--- a/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_features.cfg
++++ b/projects/ROCKNIX/packages/ui/emulationstation/config/common/es_features.cfg
+@@ -1166,6 +1166,7 @@
+       <feature name="graphics backend">
+         <choice name="opengl" value="1"/>
+         <choice name="vulkan" value="2"/>
++        <choice name="vulkan (malisx2 experimental)" value="malisx2"/>
+       </feature>
+       <feature name="cache shaders">
+         <choice name="on" value="1"/>
