@@ -804,7 +804,7 @@
  // PixelIcons.male / female.
 @@ -840,7 +844,13 @@
      uint32_t text=p?p->text:SLOT_TEXT, shadow=p?p->shadow:SLOT_TEXT_SHADOW;
- 
+
      // The Poke Ball, then the icon over it, resting 4 px up.
 -    if(!p || !p->hideBall)char_bitmap(c, BALL, 20, x + geo.fx - 6 * u, y + geo.fy - 4 * u, u, "KRHW", p ? p->ball : PP->ball);
 +    if (!p || !p->hideBall) {
@@ -816,11 +816,11 @@
 +    }
      party_icon(ui, c, g, m, x + geo.fx - 8 * u, y + geo.fy - 4 * u, u, false);
      if (m->heldItem) held_mark(c, x + geo.fx + 13 * u, y + geo.fy + 15 * u);
- 
+
 @@ -1084,11 +1094,16 @@
      }
  }
- 
+
 -static void summary_chip(struct pd_canvas* c, int x, int y, int width, int type, const char* label) {
 -    static const uint32_t colors[] = {0xa8a878,0xc03028,0xa890f0,0xa040a0,0xe0c068,0xb8a038,
 -        0xa8b820,0x705898,0xb8b8d0,0x68a090,0xf08030,0x6890f0,0x78c850,0xf8d030,0xf85888,0x98d8d8,0x7038f8,0x705848};
@@ -838,16 +838,76 @@
      const unsigned light = 3 * (color >> 16) + 6 * ((color >> 8) & 255) + (color & 255);
      pd_round_rect(c, x, y, width, 13, 2, color);
      pd_text_fit(c, x + 3, y - 1, width - 6, label, light >= 1220 ? 0x141820 : 0xffffff, PD_NO_SHADOW);
-@@ -1214,16 +1229,22 @@
-     pd_text(c, 49, 28, line, PD_VALUE, PD_VALUE_SHADOW);
-     pd_text_right(c, side + 7, 28, v->hp ? pd_status_label(v->status) : "FNT", PD_VALUE, PD_VALUE_SHADOW);
+@@ -1199,50 +1214,99 @@
+     ui_scroll_bar(c, x + w - 2, 32, bottom - 32, first * 17, list->count * 17, PD_MUTED);
+ }
+
++// Draw a centered Pokédex portrait, preserving the sprite's aspect and pixel edges.
++static bool summary_portrait(struct pd_canvas* c, const struct pd_summary_view* v, int x, int y) {
++    enum { BOX = 48, PAD = 5 };
++    uint32_t pixels[PD_SPRITE * PD_SPRITE];
++    if (!v->game || !v->portraitSpecies) return false;
++    const bool available = v->shinyPortrait ? pd_dex_shiny_sprite(v->game, v->portraitSpecies, pixels)
++                                           : pd_dex_sprite(v->game, v->portraitSpecies, pixels);
++    if (!available) return false;
++    int left = PD_SPRITE, top = PD_SPRITE, right = 0, bottom = 0;
++    for (int py = 0; py < PD_SPRITE; py++)
++        for (int px = 0; px < PD_SPRITE; px++) {
++            if (pixels[py * PD_SPRITE + px] == 0xFF000000u) continue;
++            if (px < left) left = px;
++            if (py < top) top = py;
++            if (px + 1 > right) right = px + 1;
++            if (py + 1 > bottom) bottom = py + 1;
++        }
++    if (left >= right || top >= bottom) return false;
++    const int width = right - left, height = bottom - top;
++    const int longest = width > height ? width : height;
++    const int outW = (width * BOX + longest - 1) / longest;
++    const int outH = (height * BOX + longest - 1) / longest;
++    pd_list_box(c, x, y, BOX + 2 * PAD, BOX + 2 * PAD);
++    if (pd_dark && v->gen1) pd_fill(c, x + 1, y + 1, BOX + 2 * PAD - 2, BOX + 2 * PAD - 2, 0xFFFFFF);
++    x += PAD + (BOX - outW) / 2;
++    y += PAD + (BOX - outH) / 2;
++    for (int py = 0; py < outH; py++)
++        for (int px = 0; px < outW; px++) {
++            const uint32_t color = pixels[(top + py * height / outH) * PD_SPRITE + left + px * width / outW];
++            if (color != 0xFF000000u) pd_fill(c, x + px, y + py, 1, 1, color);
++        }
++    return true;
++}
++
+ void pd_ui_summary_page(struct pd_canvas* c, const struct pd_summary_view* v, enum pd_summary_page page) {
+     const int w = c->w - 8, h = c->h - 32, side = w * 46 / 100, rx = side + 16, rw = c->w - rx - 12;
+     pd_title_box(c, 4, 4, w, h, PD_TITLE_FILL);
+-    pd_list_box(c, 11, 13, 34, 34);
+-    v->icon(v->ctx, c, v->selected, 12, 14, false);
+-    pd_text_fit(c, 49, 12, side - 40, v->name, PD_LABEL, PD_LABEL_SHADOW);
++    const bool portrait = page == PD_SUMMARY_MOVES && h >= 128 && side >= 105 &&
++                          summary_portrait(c, v, 11, 26);
++    if (!portrait) {
++        pd_list_box(c, 11, 13, 34, 34);
++        v->icon(v->ctx, c, v->selected, 12, 14, false);
++    }
++    pd_text_fit(c, portrait ? 13 : 49, 12, portrait ? side - 7 : side - 40,
++                v->name, PD_LABEL, PD_LABEL_SHADOW);
+     if (v->egg) {
+         pd_text(c, 14, 58, "It will hatch in time.", PD_MUTED, PD_MUTED_SHADOW);
+         return;
+     }
+     char line[48];
+     snprintf(line, sizeof line, "Lv%d", v->level);
+-    pd_text(c, 49, 28, line, PD_VALUE, PD_VALUE_SHADOW);
+-    pd_text_right(c, side + 7, 28, v->hp ? pd_status_label(v->status) : "FNT", PD_VALUE, PD_VALUE_SHADOW);
++    pd_text(c, portrait ? 73 : 49, portrait ? 31 : 28, line, PD_VALUE, PD_VALUE_SHADOW);
++    pd_text_right(c, side + 7, portrait ? 46 : 28, v->hp ? pd_status_label(v->status) : "FNT",
++                  PD_VALUE, PD_VALUE_SHADOW);
      const int types[] = {v->type1, v->type2};
 -    int x = 49;
 +    const bool compactTypes = c->w < 320;
 +    const int typeFont = pd_font_size_small();
 +    if (compactTypes) pd_font_size_set(1);
-+    int x = compactTypes ? 13 : 49;
-+    const int badgeY = compactTypes ? 48 : 45;
++    int x = portrait || compactTypes ? 13 : 49;
++    const int badgeY = portrait ? 86 : compactTypes ? 48 : 45;
      for (int i = 0; i < 2; i++) {
          if (types[i] < 0 || (i && types[i] == types[0])) continue;
          const char* label = pd_type_name(v->game, types[i]);
@@ -863,9 +923,43 @@
      }
 +    pd_font_size_set(typeFont);
      pd_fill(c, side + 11, 12, 1, h - 16, PD_DIVIDER);
-     const int bar = side - 4;
-     pd_text(c, 13, 60, "HP", PD_MUTED, PD_MUTED_SHADOW);
-@@ -1267,7 +1288,7 @@
+-    const int bar = side - 4;
+-    pd_text(c, 13, 60, "HP", PD_MUTED, PD_MUTED_SHADOW);
++    const int bar = side - 4, infoShift = portrait ? 40 : 0;
++    pd_text(c, 13, 60 + infoShift, "HP", PD_MUTED, PD_MUTED_SHADOW);
+     snprintf(line, sizeof line, "%d/%d", v->hp, v->maxHp);
+-    pd_text_right(c, side + 8, 60, line, PD_LABEL, PD_LABEL_SHADOW);
++    pd_text_right(c, side + 8, 60 + infoShift, line, PD_LABEL, PD_LABEL_SHADOW);
+     const uint32_t color = v->hp * 5 <= v->maxHp ? 0xDA4A48 : v->hp * 2 <= v->maxHp ? 0xD8A52E : 0x4D9A58;
+-    pd_fill(c, 13, 75, bar, 5, PD_DIVIDER);
+-    if (v->maxHp > 0) pd_fill(c, 13, 75, bar * (v->hp < v->maxHp ? v->hp : v->maxHp) / v->maxHp, 5, color);
+-    int y = 85;
++    pd_fill(c, 13, 75 + infoShift, bar, 5, PD_DIVIDER);
++    if (v->maxHp > 0) pd_fill(c, 13, 75 + infoShift, bar * (v->hp < v->maxHp ? v->hp : v->maxHp) / v->maxHp, 5, color);
++    int y = 85 + infoShift;
+     if (v->hasExperience) {
+-        pd_text(c, 13, 82, "EXP", PD_MUTED, PD_MUTED_SHADOW);
+-        if (v->expPercent >= 0) {
++        pd_text(c, portrait ? 73 : 13, portrait ? 58 : 82, "EXP", PD_MUTED, PD_MUTED_SHADOW);
++        if (v->expPercent >= 0 && !portrait) {
+             if (v->level >= 100) snprintf(line, sizeof line, "MAX");
+             else snprintf(line, sizeof line, "NEXT %lu", (unsigned long)v->toNext);
+-            pd_fill(c, 13, 97, bar, 5, PD_DIVIDER);
+-            pd_fill(c, 13, 97, v->expPercent * bar / 100, 5, 0x5883BF);
++            pd_fill(c, 13, 97 + infoShift, bar, 5, PD_DIVIDER);
++            pd_fill(c, 13, 97 + infoShift, v->expPercent * bar / 100, 5, 0x5883BF);
+         } else snprintf(line, sizeof line, "%lu", (unsigned long)v->experience);
+-        pd_text_right(c, side + 8, 82, line, PD_VALUE, PD_VALUE_SHADOW);
+-        y = 107;
++        if (portrait)
++            pd_text_fit(c, 73, 69, side - 66, line, PD_VALUE, PD_VALUE_SHADOW);
++        else
++            pd_text_right(c, side + 8, 82, line, PD_VALUE, PD_VALUE_SHADOW);
++        y = 107 + infoShift;
+     }
+     if (page == PD_SUMMARY_STATS) {
+         summary_stats_left(c, v, bar, y, h);
+@@ -1267,7 +1331,7 @@
              const int chip = pd_text_width(line) + 6;
              if (x + chip > side + 9) { x = 14; y += 14; }
              if (y + 13 > h) break;
@@ -874,7 +968,7 @@
              x += chip + 3;
          }
          if (x != 13) y += 14;
-@@ -1276,23 +1297,30 @@
+@@ -1276,23 +1340,30 @@
          summary_learn(c, v, rx, rw, h);
          return;
      }
@@ -902,18 +996,19 @@
 -        int chip = rw - pd_text_width(line) - 8, need = pd_text_width(label) + 6;
 -        if (*label) summary_chip(c, rx, top + 15, chip < need ? chip : need, move->type, label);
 -        if (i != PD_NUM_MOVES - 1) pd_fill(c, rx, top + step - 4, rw, 1, PD_DIVIDER);
+-    }
 +        const int meta = top + (compact ? 10 : 15);
 +        const int room = rw - pd_text_width(line) - 7;
 +        pd_text_right(c, rx + rw - 3, meta, line, PD_VALUE, PD_NO_SHADOW);
 +        if (*label && room > 0)
 +            pd_text_fit(c, rx, meta, room, label, summary_type_color(label), PD_NO_SHADOW);
 +        if (i != PD_NUM_MOVES - 1) pd_fill(c, rx, top + step + (compact ? 1 : -2), rw - 3, 1, PD_DIVIDER);
-     }
++    }
 +    pd_font_size_set(previousFont);
  }
- 
+
  static void summary_control(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w, const char* label, int hit) {
-@@ -1350,9 +1378,23 @@
+@@ -1350,9 +1421,23 @@
  static bool native_summary_icon(void* ctx, struct pd_canvas* c, int slot, int x, int y, bool small) {
      const struct native_summary* source = ctx;
      const struct pd_mon* mon = &source->snapshot->party[slot];
@@ -938,7 +1033,15 @@
      for (int row = 0; row < 16; row++)
          for (int col = 0; col < 16; col++) {
              uint32_t px = icon[row * 2 * PD_ICON + col * 2];
-@@ -1760,8 +1802,7 @@
+@@ -1437,6 +1522,7 @@
+         .level = m->level, .hp = m->hp, .maxHp = m->maxHp, .status = m->status,
+         .experience = m->experience, .expPercent = -1, .hasExperience = m->hasExperience,
+         .egg = party_egg(ui, m),
++        .portraitSpecies = party_egg(ui, m) ? 0 : m->species, .shinyPortrait = m->shiny,
+     };
+     pd_species_type_pair(g, m->species, &view.type1, &view.type2);
+     struct pd_exp exp;
+@@ -1760,8 +1846,7 @@
  // The party's Poke Ball, 20x20 at 1x: what the HUD draws where a game has no item icons (Ruby / Sapphire; the
  // app's PixelIcons.pokeBall in FieldHud).
  void pd_draw_party_ball(struct pd_canvas* c, int x, int y) {
@@ -946,7 +1049,7 @@
 -    char_bitmap(c, BALL, 20, x, y, 1, "KRHW", RED_WHITE);
 +    char_bitmap(c, BALL, 20, x, y, 1, "KRHW", RED_WHITE_BALL);
  }
- 
+
  void pd_ui_party_view(struct pd_ui* ui,struct pd_canvas* c,const struct pd_game* g,
 --- a/app/src/main/cpp/pk_wide_gb.c
 +++ b/app/src/main/cpp/pk_wide_gb.c
@@ -1116,7 +1219,17 @@
      }
 --- a/3ds/core/pd_ui.h
 +++ b/3ds/core/pd_ui.h
-@@ -439,6 +439,7 @@
+@@ -319,7 +319,8 @@
+     const struct pd_mon_stats* stats;
+     bool dvs, gen1;
+     const struct pd_summary_learn* learn;
+-    int selected, count, level, hp, maxHp, type1, type2;
++    int selected, count, level, hp, maxHp, type1, type2, portraitSpecies;
++    bool shinyPortrait;
+     uint32_t status, experience, toNext;
+     int expPercent; // -1 when only the current EXP is known
+     bool egg, hasExperience;
+@@ -439,6 +440,7 @@
      bool keepBackdrop;
      bool bagDetails;
      bool handheldDex, handheldParty;
@@ -1124,139 +1237,6 @@
      bool shoulderTabs; // handheld tab cycle includes More, without D-pad tab focus
      bool hudLayoutFixed; // the host draws one HUD layout: the HUD page's LAYOUT row is N/A (the DS core)
      const struct pd_party_source* partySource;
---- /dev/null
-+++ b/3ds/core/pd_gb_machines.h
-@@ -0,0 +1,130 @@
-+/* Retail Game Boy TM and HM data, cross-checked against pret/pokered and
-+ * pret/pokecrystal item_constants.asm and data/moves/moves.asm. */
-+#ifndef PD_GB_MACHINES_H
-+#define PD_GB_MACHINES_H
-+
-+struct pd_gb_machine {
-+    unsigned short move;
-+    unsigned char power, pp;
-+    const char* type;
-+};
-+
-+static const struct pd_gb_machine gen1_machines[256] = {
-+    [0xc4] = {15, 50, 30, "NORMAL"},
-+    [0xc5] = {19, 70, 15, "FLYING"},
-+    [0xc6] = {57, 95, 15, "WATER"},
-+    [0xc7] = {70, 80, 15, "NORMAL"},
-+    [0xc8] = {148, 0, 20, "NORMAL"},
-+    [0xc9] = {5, 80, 20, "NORMAL"},
-+    [0xca] = {13, 80, 10, "NORMAL"},
-+    [0xcb] = {14, 0, 30, "NORMAL"},
-+    [0xcc] = {18, 0, 20, "NORMAL"},
-+    [0xcd] = {25, 120, 5, "NORMAL"},
-+    [0xce] = {92, 0, 10, "POISON"},
-+    [0xcf] = {32, 1, 5, "NORMAL"},
-+    [0xd0] = {34, 85, 15, "NORMAL"},
-+    [0xd1] = {36, 90, 20, "NORMAL"},
-+    [0xd2] = {38, 100, 15, "NORMAL"},
-+    [0xd3] = {61, 65, 20, "WATER"},
-+    [0xd4] = {55, 40, 25, "WATER"},
-+    [0xd5] = {58, 95, 10, "ICE"},
-+    [0xd6] = {59, 120, 5, "ICE"},
-+    [0xd7] = {63, 150, 5, "NORMAL"},
-+    [0xd8] = {6, 40, 20, "NORMAL"},
-+    [0xd9] = {66, 80, 25, "FIGHTING"},
-+    [0xda] = {68, 1, 20, "FIGHTING"},
-+    [0xdb] = {69, 1, 20, "FIGHTING"},
-+    [0xdc] = {99, 20, 20, "NORMAL"},
-+    [0xdd] = {72, 40, 10, "GRASS"},
-+    [0xde] = {76, 120, 10, "GRASS"},
-+    [0xdf] = {82, 1, 10, "DRAGON"},
-+    [0xe0] = {85, 95, 15, "ELECTRIC"},
-+    [0xe1] = {87, 120, 10, "ELECTRIC"},
-+    [0xe2] = {89, 100, 10, "GROUND"},
-+    [0xe3] = {90, 1, 5, "GROUND"},
-+    [0xe4] = {91, 100, 10, "GROUND"},
-+    [0xe5] = {94, 90, 10, "PSYCHIC"},
-+    [0xe6] = {100, 0, 20, "PSYCHIC"},
-+    [0xe7] = {102, 0, 10, "NORMAL"},
-+    [0xe8] = {104, 0, 15, "NORMAL"},
-+    [0xe9] = {115, 0, 20, "PSYCHIC"},
-+    [0xea] = {117, 0, 10, "NORMAL"},
-+    [0xeb] = {118, 0, 10, "NORMAL"},
-+    [0xec] = {120, 130, 5, "NORMAL"},
-+    [0xed] = {121, 100, 10, "NORMAL"},
-+    [0xee] = {126, 120, 5, "FIRE"},
-+    [0xef] = {129, 60, 20, "NORMAL"},
-+    [0xf0] = {130, 100, 15, "NORMAL"},
-+    [0xf1] = {135, 0, 10, "NORMAL"},
-+    [0xf2] = {138, 100, 15, "PSYCHIC"},
-+    [0xf3] = {143, 140, 5, "FLYING"},
-+    [0xf4] = {156, 0, 10, "PSYCHIC"},
-+    [0xf5] = {86, 0, 20, "ELECTRIC"},
-+    [0xf6] = {149, 1, 15, "PSYCHIC"},
-+    [0xf7] = {153, 170, 5, "NORMAL"},
-+    [0xf8] = {157, 75, 10, "ROCK"},
-+    [0xf9] = {161, 80, 10, "NORMAL"},
-+    [0xfa] = {164, 0, 10, "NORMAL"},
-+};
-+
-+static const struct pd_gb_machine gen2_machines[256] = {
-+    [0xbf] = {223, 100, 5, "FIGHTING"},
-+    [0xc0] = {29, 70, 15, "NORMAL"},
-+    [0xc1] = {174, 0, 10, "CURSE"},
-+    [0xc2] = {205, 30, 20, "ROCK"},
-+    [0xc4] = {46, 0, 20, "NORMAL"},
-+    [0xc5] = {92, 0, 10, "POISON"},
-+    [0xc6] = {192, 100, 5, "ELECTRIC"},
-+    [0xc7] = {249, 20, 15, "FIGHTING"},
-+    [0xc8] = {244, 0, 10, "NORMAL"},
-+    [0xc9] = {237, 1, 15, "NORMAL"},
-+    [0xca] = {241, 0, 5, "FIRE"},
-+    [0xcb] = {230, 0, 20, "NORMAL"},
-+    [0xcc] = {173, 40, 15, "NORMAL"},
-+    [0xcd] = {59, 120, 5, "ICE"},
-+    [0xce] = {63, 150, 5, "NORMAL"},
-+    [0xcf] = {196, 55, 15, "ICE"},
-+    [0xd0] = {182, 0, 10, "NORMAL"},
-+    [0xd1] = {240, 0, 5, "WATER"},
-+    [0xd2] = {202, 60, 5, "GRASS"},
-+    [0xd3] = {203, 0, 10, "NORMAL"},
-+    [0xd4] = {218, 1, 20, "NORMAL"},
-+    [0xd5] = {76, 120, 10, "GRASS"},
-+    [0xd6] = {231, 100, 15, "STEEL"},
-+    [0xd7] = {225, 60, 20, "DRAGON"},
-+    [0xd8] = {87, 120, 10, "ELECTRIC"},
-+    [0xd9] = {89, 100, 10, "GROUND"},
-+    [0xda] = {216, 1, 20, "NORMAL"},
-+    [0xdb] = {91, 60, 10, "GROUND"},
-+    [0xdd] = {94, 90, 10, "PSYCHIC"},
-+    [0xde] = {247, 80, 15, "GHOST"},
-+    [0xdf] = {189, 20, 10, "GROUND"},
-+    [0xe0] = {104, 0, 15, "NORMAL"},
-+    [0xe1] = {8, 75, 15, "ICE"},
-+    [0xe2] = {207, 0, 15, "NORMAL"},
-+    [0xe3] = {214, 0, 10, "NORMAL"},
-+    [0xe4] = {188, 90, 10, "POISON"},
-+    [0xe5] = {201, 0, 10, "ROCK"},
-+    [0xe6] = {126, 120, 5, "FIRE"},
-+    [0xe7] = {129, 60, 20, "NORMAL"},
-+    [0xe8] = {111, 0, 40, "NORMAL"},
-+    [0xe9] = {9, 75, 15, "ELECTRIC"},
-+    [0xea] = {138, 100, 15, "PSYCHIC"},
-+    [0xeb] = {197, 0, 5, "FIGHTING"},
-+    [0xec] = {156, 0, 10, "PSYCHIC"},
-+    [0xed] = {213, 0, 15, "NORMAL"},
-+    [0xee] = {168, 40, 10, "DARK"},
-+    [0xef] = {211, 70, 25, "STEEL"},
-+    [0xf0] = {7, 75, 15, "FIRE"},
-+    [0xf1] = {210, 10, 20, "BUG"},
-+    [0xf2] = {171, 0, 15, "GHOST"},
-+    [0xf3] = {15, 50, 30, "NORMAL"},
-+    [0xf4] = {19, 70, 15, "FLYING"},
-+    [0xf5] = {57, 95, 15, "WATER"},
-+    [0xf6] = {70, 80, 15, "NORMAL"},
-+    [0xf7] = {148, 0, 20, "NORMAL"},
-+    [0xf8] = {250, 15, 15, "WATER"},
-+    [0xf9] = {127, 80, 15, "WATER"},
-+};
-+
-+#endif
 --- a/3ds/core/pd_ui_dex.c
 +++ b/3ds/core/pd_ui_dex.c
 @@ -103,13 +103,17 @@
@@ -1402,3 +1382,131 @@
 +        guide_focus(c, ui->guideNoticeConfirm ? x + w - 140 : x, y, ui->guideNoticeConfirm ? 140 : 120, buttonH);
 +    pd_font_size_set(previousFont);
  }
+--- a/3ds/core/pd_dex.c
++++ b/3ds/core/pd_dex.c
+@@ -368,12 +368,28 @@
+     return true;
+ }
+
+-bool pd_dex_sprite(const struct pd_game* g, int species, uint32_t* out) {
+-    const struct pd_config* cfg = g->cfg;
+-    if (cfg && cfg->gb) return pd_gb_dex_sprite(g, species, out);
++// Verified English retail GBA layouts, including shifted revisions of the same tables.
++static uint32_t shiny_palette_table(const struct pd_game* g) {
++    if (!g->entry || strncmp(g->entry->file, "Pokemon - ", 10)) return 0;
++    switch (g->cfg->palettes) {
++        case 0x081EA5B4: case 0x081EA5CC: case 0x081EA55C: // Ruby and Sapphire
++        case 0x0823730C: case 0x0823737C:                 // FireRed
++        case 0x082372E8: case 0x08237358:                 // LeafGreen
++        case 0x08303678:                                 // Emerald
++            return g->cfg->palettes + 440 * 8;
++        default:
++            return 0;
++    }
++}
++
++static bool dex_sprite(const struct pd_game* g, int species, bool shiny, uint32_t* out) {
++    const struct pd_config* cfg = g->cfg;
++    if (cfg && cfg->gb)
++        return shiny ? pd_gb2_dex_shiny_sprite(g, species, out) : pd_gb_dex_sprite(g, species, out);
+     if (!pd_dex_available(g) || species < 1 || species >= species_count(cfg)) return false;
+     uint32_t picPtr, palPtr;
+     if (cfg->expansion) {
++        if (shiny) return false;
+         // The pointers sit in the species' own gSpeciesInfo entry.
+         const struct pd_dex_x* x = cfg->expansion;
+         const uint8_t* info = pd_rom_at(g, cfg->speciesInfo + (uint32_t) species * (uint32_t) x->stride, (size_t) x->stride);
+@@ -382,7 +398,9 @@
+         palPtr = u32(info + x->paletteOff);
+     } else {
+         const uint8_t* pic = pd_rom_at(g, cfg->frontPics + (uint32_t) species * 8, 8);
+-        const uint8_t* pal = pd_rom_at(g, cfg->palettes + (uint32_t) species * 8, 8);
++        const uint32_t palettes = shiny ? shiny_palette_table(g) : cfg->palettes;
++        if (!palettes || (shiny && species >= 440)) return false;
++        const uint8_t* pal = pd_rom_at(g, palettes + (uint32_t) species * 8, 8);
+         if (!pic || !pal) return false;
+         picPtr = u32(pic);
+         palPtr = u32(pal);
+@@ -426,6 +444,14 @@
+     return true;
+ }
+
++bool pd_dex_sprite(const struct pd_game* g, int species, uint32_t* out) {
++    return dex_sprite(g, species, false, out);
++}
++
++bool pd_dex_shiny_sprite(const struct pd_game* g, int species, uint32_t* out) {
++    return dex_sprite(g, species, true, out);
++}
++
+ void pd_dex_height(int dm, char* buf, int len) {
+     long inches = 10000L * dm / 254;
+     if (inches % 10 >= 5) inches += 10;
+--- a/3ds/core/pd_dex.h
++++ b/3ds/core/pd_dex.h
+@@ -41,6 +41,7 @@
+ // The front sprite, 64x64 0xRRGGBB with PD_MAP_CLEAR-style see-through
+ // (0xFF000000); false if it can't be decoded.
+ bool pd_dex_sprite(const struct pd_game* g, int species, uint32_t* out);
++bool pd_dex_shiny_sprite(const struct pd_game* g, int species, uint32_t* out);
+ struct pd_dex_evolution { int from, to, method, parameter; };
+ // Stock Gen 3 direct family links. -1 means the cartridge table is unavailable.
+ int pd_dex_evolutions(const struct pd_game*, int species, struct pd_dex_evolution*, int capacity);
+--- a/3ds/core/pd_gb_dex.c
++++ b/3ds/core/pd_gb_dex.c
+@@ -750,11 +750,12 @@
+     return true;
+ }
+
+-static bool gen2_sprite(const struct pd_game* g, int species, uint32_t* out) {
++static bool gen2_sprite(const struct pd_game* g, int species, bool shiny, uint32_t* out) {
+     const struct pd_gb_dex* d = pd_gb2_dex(g);
+     if (pd_gb2_dex_number(g, species) == 0) return false;
+     static uint8_t tiles[0x4000];
+     if (d->polished) {
++        if (shiny) return false; // The hack uses its own indexed art layout.
+         // PokemonPicPointers' {bank, front, back, frames} by index, its size a nybble of PokemonPicSizes (the first of
+         // a byte's two in its high half), its LZ its own, coloured from PokemonPalettes (index + 1).
+         int i = species - 1;
+@@ -787,12 +788,18 @@
+         bank = u8(g, d->picsBanks + (uint32_t) (u8(g, ptrs) - (u8(g, d->picsBanks) - PICS_FIX)));
+     }
+     int have = pd_gb_lz(g->rom, g->romSize, off(bank, u16(g, ptrs + 1)), tiles, sizeof(tiles), false);
+-    return have > 0 && place_pic(g, tiles, have, size, d->palettes + 8u * (uint32_t) species, out);
++    const uint32_t pal = d->palettes + 8u * (uint32_t) species + (shiny ? 4u : 0u);
++    return have > 0 && d->palettes && pal + 4 <= g->romSize && place_pic(g, tiles, have, size, pal, out);
+ }
+
+ bool pd_gb2_dex_sprite(const struct pd_game* g, int species, uint32_t* out) {
+     if (!pd_gb2_dex(g) || !g->rom) return false;
+-    return g->cfg->gb->gen == 1 ? gen1_sprite(g, species, out) : gen2_sprite(g, species, out);
++    return g->cfg->gb->gen == 1 ? gen1_sprite(g, species, out) : gen2_sprite(g, species, false, out);
++}
++
++bool pd_gb2_dex_shiny_sprite(const struct pd_game* g, int species, uint32_t* out) {
++    if (!pd_gb2_dex(g) || !g->rom || g->cfg->gb->gen != 2) return false;
++    return gen2_sprite(g, species, true, out);
+ }
+
+ // --- pret's LZ ---
+--- a/3ds/core/pd_gb.h
++++ b/3ds/core/pd_gb.h
+@@ -161,6 +161,7 @@
+ int pd_gb2_dex_number(const struct pd_game* g, int species);
+ bool pd_gb2_dex_entry(const struct pd_game* g, int dex, struct pd_dex_entry* out);
+ bool pd_gb2_dex_sprite(const struct pd_game* g, int species, uint32_t* out);
++bool pd_gb2_dex_shiny_sprite(const struct pd_game* g, int species, uint32_t* out);
+ // The cart's Gen 2 dex tables (its pd_games_gen.c entry's), NULL where there are none.
+ const struct pd_gb_dex* pd_gb2_dex(const struct pd_game* g);
+ // The cart's own art where the core's tables don't cover it (its entry's gbArt): Gen 2 Polished / Prism / Crystal Clear,
+--- a/3ds/core/pd_gb.c
++++ b/3ds/core/pd_gb.c
+@@ -374,6 +374,8 @@
+     } else {
+         if (species < 1 || species > g->speciesCount) return false;
+         m->gender = egg ? PD_GENDER_NONE : gen2_gender(g, species, raw + 21, false, false);
++        // Retail Gen 2 derives shininess from the four packed DVs.
++        m->shiny = !egg && (raw[21] & 0x2f) == 0x2a && raw[22] == 0xaa;
+         for (int i = 0; i < 4; i++) m->pp[i] = raw[23 + i] & 0x3F;
+         m->personality = ((uint32_t) raw[6] << 24) | (raw[7] << 16) | (raw[21] << 8) | raw[22];
+     }
