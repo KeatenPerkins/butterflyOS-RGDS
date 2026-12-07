@@ -12,6 +12,8 @@ Each component retains its own license and copyright notices.
 | nibOS and abradburne | The RG DS Plus built-in speakers use the [nibOS AW88166 tuning generator](https://github.com/abradburne/nibos/blob/2cb8642d9e066330275fe9c3c778fd3180b267eb/boards/rg-ds-plus/hw/aw88166-tuning.py). The image includes the [unmodified source, attribution, and GPLv3 license](../overlay/projects/ROCKNIX/packages/linux-firmware/extra-firmware/nibos). The generated low-gain profile bypasses the DSP and replaces the vendor speaker blob. |
 | lidor30 and PokéDaisy contributors | The optional Pokémon companion tool. The [ButterflyOS Tools releases](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases) carry the PokéDaisy notices and corresponding source archives for our builds, including the RG DS changes and upstream source pins. See [PokéDaisy](https://github.com/lidor30/pokedaisy). |
 | PortMaster and port maintainers | Port installation and game compatibility. Individual ports and any required game files have their own terms. See [PortMaster](https://portmaster.games/). |
+| Azahar, bmdhacks, Mesa contributors, and ginkage | [Azahar](https://github.com/Azahar-Emu/Azahar) offers an experimental Vulkan backend using [MaliSX2 v0.6.2](https://github.com/bmdhacks/malisx2/tree/v0.6.2) and the [Vulkan WSI layer](https://github.com/ginkage/vulkan-wsi-layer/tree/40cfec09d0e2d42c5e1f2642cf4cba11e7008112). The release notices include the MaliSX2 manifest and license texts. |
+| whovian64, fearkov, and Pocket Native contributors | The [Pocket Native kit](https://github.com/whovian64/pocket-native) is a separate download. Its PC-generated ports use their own runtime. |
 
 ## ButterflyOS software and artwork
 

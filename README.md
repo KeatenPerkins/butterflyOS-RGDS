@@ -53,6 +53,49 @@ core. See [Artwork Scraping](docs/SCRAPING.md) to fetch box art and set up a
 personal ScreenScraper account. Compatible ports with launch scripts go in `roms/ports` and appear under
 **Ports**. Available emulators and performance vary by game.
 
+### Pocket Native on RG DS Plus
+
+1. Build your own Nintendo 3DS game dump on a PC with the
+   [Pocket Native kit](https://github.com/whovian64/pocket-native/blob/master/START_HERE.md).
+2. Copy the entire generated `Pocket Native` folder into `roms/ports`. Keep
+   its original launcher scripts and the `pocket-native` runtime together.
+3. Follow the [refresh steps](#refresh-the-game-and-media-lists) and look under
+   **Games → Ports**.
+
+If Ports or the game is missing after refreshing, add a launcher directly in
+`roms/ports` that calls the generated script. For example, save this as
+`roms/ports/Pokémon Alpha Sapphire.sh`, matching the filename inside your
+`Pocket Native` folder. On Linux, make the new script executable with
+`chmod +x`, then refresh again.
+
+```bash
+#!/bin/bash
+exec "$(dirname "$0")/Pocket Native/Pokémon Alpha Sapphire.sh" "$@"
+```
+
+Tested on the RG DS Plus with the stock **Pocket Native v0.6.6** kit and
+**Pokémon Alpha Sapphire (USA)**. Tap **M** to open Pocket Native's pause menu.
+Under **Display → Render resolution**, use **1×** for native 3DS resolution
+or try a higher setting if the game runs smoothly.
+
+| Hotkey | Action |
+| --- | --- |
+| **Tap M** | Open the pause menu (confirmed on ButterflyOS). |
+| **M + Start** | Quit Pocket Native. |
+| **Tap L2** or **M + L1** | Swap the screens. |
+| **M + R1** | Switch between the two-screen and single-screen layouts. |
+| **M + Select** | Cycle the D-pad between D-pad, Circle Pad, and touch cursor. |
+
+Pocket Native documents these combinations using **FN**, which corresponds to
+**M** on the tested unit. The combinations other than opening the pause menu
+have yet to be verified on ButterflyOS. The upstream **L3 + R2** menu shortcut
+didn't respond on the tested unit.
+
+Pocket Native includes its own runtime and uses the system Mali-G52 OpenGL ES
+driver on the RG DS Plus. For original 3DS game dumps in `roms/3ds`, Azahar
+offers **Vulkan (MaliSX2 Experimental)** under its graphics backend options.
+That driver option applies to Azahar.
+
 ### Optional second game card
 
 Use the second microSD slot for a separate game library. Copy games into the
@@ -181,6 +224,15 @@ cards. Use the [Save State Manager](docs/SAVE_STATE_MANAGER.md) for emulator
 states and [Bdex's own backup](docs/BDEX.md) for your Pokémon collection. See
 the [Controller and Game Panel guide](docs/GAME_CONTROL_PANEL.md) for the
 lower-screen controls.
+
+## Troubleshooting
+
+**Lower screen looks distorted after waking from lid sleep.** In one report,
+parts of the lower screen looked unlit even after exiting the game. A full
+shutdown and power-on restored the display. If this happens, save your progress
+if possible, shut down normally, and turn the device back on. If it recurs,
+include a phone photo, your ButterflyOS build, and what was running when you
+closed the lid. An on-device screenshot may still look normal.
 
 ## Licenses and credits
 
