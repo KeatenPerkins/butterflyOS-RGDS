@@ -1,0 +1,43 @@
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -35,4 +35,7 @@
+                 snes9x2010-lr stella-lr supersnes9x-lr swanstation-lr tgbdual-lr theodore-lr tic80-lr uzem-lr vba-next-lr               \
+                 vbam-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr xmil-lr wasm4-lr yabasanshiro-lr"
++if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
++  LIBRETRO_CORES+=" arqgba-lr arqnes-lr arqsnes-lr arqn64-lr ludicrousn64-lr"
++fi
+
+ if [ "${DEVICE}" != "RK3566" ]; then
+@@ -521,4 +524,7 @@
+   ### Nintendo GameBoy Advance
+   add_emu_core gba retroarch mgba true
++  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
++    add_emu_core gba retroarch arq_gba false
++  fi
+   add_emu_core gba retroarch armgba false
+   add_emu_core gba retroarch vbam false
+@@ -933,4 +939,8 @@
+   ### Nintendo 64
+   add_emu_core n64 retroarch mupen64plus_next true
++  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
++    add_emu_core n64 retroarch arq_n64 false
++    add_emu_core n64 retroarch km_ludicrousn64_2k24_xtreme_amped false
++  fi
+   add_emu_core n64 retroarch parallel_n64 false
+   add_emu_core n64 mupen64plus mupen64plus-sa false
+@@ -1055,4 +1065,7 @@
+   ### Nintendo NES
+   add_emu_core nes retroarch nestopia true
++  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
++    add_emu_core nes retroarch arq_nes false
++  fi
+   add_emu_core nes retroarch fceumm false
+   add_emu_core nes retroarch quicknes false
+@@ -1455,4 +1468,7 @@
+   ### Nintendo SNES
+   add_emu_core snes retroarch snes9x true
++  if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
++    add_emu_core snes retroarch arq_snes false
++  fi
+   add_emu_core snes retroarch snes9x2010 false
+   add_emu_core snes retroarch snes9x2002 false
