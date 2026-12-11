@@ -110,6 +110,9 @@ you want to keep before confirming.
 
 ### Emulator settings and RetroAchievements
 
+See [Systems, emulator cores, and smoke-test results](docs/SYSTEMS_AND_CORES.md)
+for the full inventory in the Stable image.
+
 BananaDS is the default for Nintendo DS. It loads `.nds` files and ZIPs
 with one DS game. Existing compatible DraStic in-game saves are copied to a
 BananaDS `.sav` on first launch if one does not exist. Save states are
