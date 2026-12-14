@@ -22,7 +22,7 @@ def row(labels, start):
 
 ROWS = (
     [('Esc', 1, 1), *row([f'F{i}' for i in range(1, 11)], 59), ('F11', 87, 1), ('F12', 88, 1)],
-    [('Grave', 41, 1), *row('1234567890-=', 2), ('Delete', 111, 1.3)],
+    [('`', 41, 1), *row('1234567890-=', 2), ('Delete', 111, 1.3)],
     [('Tab', 15, 1.3), *row('QWERTYUIOP[]', 16), ('\\', 43, 1)],
     [('Caps', 58, 1.4), *row("ASDFGHJKL;'", 30), ('Enter', 28, 1.7)],
     [('Shift', 42, 1.7), *row('ZXCVBNM,./', 44), ('Backspace', 14, 1.9)],
@@ -33,17 +33,17 @@ ROWS = (
 )
 MODIFIERS = {29, 42, 56}
 SHIFT_LABELS = dict(zip('1234567890-=[];', '!@#$%^&*()_+{}:'))
-SHIFT_LABELS.update({"Grave": "~", "'": '"', '\\': '|', ',': '<', '.': '>', '/': '?'})
+SHIFT_LABELS.update({"`": "~", "'": '"', '\\': '|', ',': '<', '.': '>', '/': '?'})
 
 
 def keys():
     for i, items in enumerate(ROWS):
         total = sum(weight for _, _, weight in items)
-        unit = min(964 / total, 100)
+        unit = min(1000 / total, 120)
         left = (1024 - total * unit) / 2
         for label, code, weight in items:
             width = weight * unit
-            yield label, code, (round(left), 116 + i * 79, round(width) - 5, 69)
+            yield label, code, (round(left), 84 + i * 96, round(left + width) - round(left) - 5, 90)
             left += width
 
 

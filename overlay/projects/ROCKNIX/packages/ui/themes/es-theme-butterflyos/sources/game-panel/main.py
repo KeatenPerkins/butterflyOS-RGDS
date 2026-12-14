@@ -307,6 +307,7 @@ class Panel:
         self.text('Keyboard', 32, 28, 32)
         self.fill(KEYBOARD_BACK, PANEL)
         self.text('Game controls', 0, 32, 21, center=897)
+        self.text(self.message, 0, 34, 21, MUTED, center=512)
         for label, code, rect in KEYS:
             left, top, width, height = rect
             active = code in self.keyboard_modifiers or code == self.pressed
@@ -314,7 +315,6 @@ class Panel:
             label = SHIFT_LABELS.get(label, label) if 42 in self.keyboard_modifiers else label
             self.text(label, 0, top + (height - 21) // 2, 21, BG if active else TEXT,
                       center=left + width // 2)
-        self.text(self.message[:85], 32, 710, 21, MUTED)
         sdl.RenderPresent(self.renderer)
 
     def draw(self):

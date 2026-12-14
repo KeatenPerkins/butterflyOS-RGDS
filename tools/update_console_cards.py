@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build labeled console cards while preserving original console artwork."""
 from pathlib import Path
+import argparse
 import subprocess
 import base64
 import textwrap
@@ -10,18 +11,46 @@ from xml.sax.saxutils import escape
 ROOT=Path(__file__).resolve().parents[1]
 PACKAGE=ROOT/'overlay/projects/ROCKNIX/packages/ui/themes/es-theme-butterflyos'
 systems=ET.parse(ROOT/'source/rocknix/build.ROCKNIX-RK3566.aarch64/image/system/usr/config/emulationstation/es_systems.cfg')
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('systems', nargs='*', help='Generate only these theme keys')
+selected = set(parser.parse_args().systems)
+available = {system.findtext('theme') or system.findtext('name')
+             for system in systems.getroot().findall('system') if system.findtext('group') == 'games'}
+if selected - available:
+    parser.error('Unknown game theme key: ' + ', '.join(sorted(selected - available)))
+# Separate shelves can share a physical device without sharing the card label.
+ART_ALIASES = {
+    'gbh': 'gb', 'gbch': 'gbc', 'gbah': 'gba', 'ggh': 'gamegear',
+    'genh': 'genesis', 'megadriveh': 'megadrive', 'nesh': 'nes', 'snesh': 'snes',
+    'ios': 'phone', 'j2me': 'phone',
+    'megacd': 'segacd', 'megadrivejp': 'megadrive', 'snes-msu1': 'snes',
+    'videopac': 'odyssey2', 'wiiware': 'wii',
+    'pc': 'retro-pc', 'pc88': 'retro-pc', 'pc98': 'retro-pc', 'x68000': 'retro-pc',
+    'atari800': 'keyboard-computer', 'bbcmicro': 'keyboard-computer',
+    'bk': 'keyboard-computer', 'moto': 'keyboard-computer',
+    'msx2': 'keyboard-computer', 'x1': 'keyboard-computer',
+    'c16': 'commodore-keyboard', 'vic20': 'commodore-keyboard',
+    'chip-8': 'virtual-platform', 'tic80': 'virtual-platform',
+    'vircon32': 'virtual-platform', 'wasm4': 'virtual-platform',
+    'idtech': 'game-engine', 'zmachine': 'game-engine',
+}
+TOOL_ART = {
+    'scummvm': PACKAGE.parents[2]/'misc/modules/sources/images/scummvm.png',
+}
 assets=PACKAGE/'files/assets'
 out=assets/'console-cards';out.mkdir(exist_ok=True)
 seen=set()
 for system in systems.getroot().findall('system'):
  if system.findtext('group')!='games':continue
  key=system.findtext('theme') or system.findtext('name')
- if key in seen:continue
+ if key in seen or (selected and key not in selected):continue
  seen.add(key)
  title=system.findtext('fullname') or key
- art=assets/'systems/_default.png'
- for name in (f'systems/{key}.png',f'menu/{key}.svg',f'menu/{key}.png',f'menu/{key}-card.png'):
+ art=assets/'systems'/('arcade.png' if system.findtext('hardware') == 'arcade' else '_default.png')
+ art_key = ART_ALIASES.get(key, key)
+ for name in (f'systems/{art_key}.png',f'menu/{art_key}.svg',f'menu/{art_key}.png',f'menu/{art_key}-card.png'):
   if (assets/name).is_file():art=assets/name
+ art = TOOL_ART.get(key, art)
  mime='image/svg+xml' if art.suffix=='.svg' else 'image/png'
  relative='data:'+mime+';base64,'+base64.b64encode(art.read_bytes()).decode('ascii')
  lines=textwrap.wrap(title,width=24,break_long_words=False) if len(title)>24 else [title]
