@@ -81,11 +81,30 @@ the game. The non-DS profile uses **M + R1** fast-forward toggle, **M + L1** loa
    | Configure source directory | CMake target | Output for staging |
    | --- | --- | --- |
    | `linux/` | `pokedaisy-linux` | `pokedaisy-linux` |
+   | `linux/` | `pokedaisy-ev-editor` | `pokedaisy-ev-editor` |
    | `libretro/` | `pokedaisy_gbc_libretro` | `pokedaisy_gbc_libretro.so` |
    | `libretro/armgba/` | `pokedaisy_gba_libretro` | `pokedaisy_gba_libretro.so` |
 
+   Copy [the EV editor source](../pokedaisy-ev-editor.c) to `linux/ev_editor.c`
+   before configuring the Linux targets. **Edit EVs** occupies the first list
+   row when the sibling editor executable is installed. The package includes
+   the Gen 4 and Gen 5 save helpers, trainer names and a black-backed copy of
+   the PokéDaisy icon for the top display. To stage the logo using Pillow:
+
+   ```sh
+   python3 - tools/btools/assets/pokedaisy.png ARM64_STAGE/pokedaisy-ev-logo.bmp <<'PYCODE'
+   from PIL import Image
+   import sys
+
+   icon = Image.open(sys.argv[1]).convert("RGBA")
+   background = Image.new("RGBA", icon.size, "black")
+   background.alpha_composite(icon)
+   background.convert("RGB").save(sys.argv[2])
+   PYCODE
+   ```
+
    Use separate build directories. Check the ELF architecture and exported
-   libretro entry points before staging. Keep all three outputs from the same
+   libretro entry points before staging. Keep all four outputs from the same
    patched revision. Temporary build paths and test binaries are disposable.
 4. Update the upstream tag, commit, and asset checksum in the packager together.
    Stage the rebuilt outputs together and choose a numeric three-part package

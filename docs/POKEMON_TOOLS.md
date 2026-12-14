@@ -121,3 +121,13 @@ both saves to see whether the trade was recorded.
 
 Bslap temporarily disables Wi-Fi power saving on managed wireless interfaces
 during a link session and restores the previous setting when it finishes.
+
+
+## PokéDaisy EV editor
+
+On RG DS Plus, open **Tools → PokéDaisy → Edit EVs**. The editor is the first
+entry in the game library. Choose Gen 3, 4, or 5, then choose the save by its
+trainer name and filename. Use the touch sliders to edit EVs for a party or
+PC Box Pokémon. **Apply** checks the limits and keeps an original backup
+beside the save. Close the game before editing. If the editor cannot verify
+a Pokémon’s party stats, move that Pokémon to a PC Box and save in-game first.

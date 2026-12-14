@@ -150,7 +150,7 @@ def check_gen5_block(save, block):
         raise ValueError('A Gen 5 party or PC box failed its checksum.')
 
 
-def records(save, profile, gen4, gen5):
+def records(save, profile, gen4, gen5, *, skip_bad_eggs=False):
     generation, game, family = profile
     save = battery(save)
     if generation == 4:
@@ -188,6 +188,8 @@ def records(save, profile, gen4, gen5):
     result = []
     for kind, box, slot, offset in slots:
         raw = save[offset:offset + RECORD_SIZE]
+        if skip_bad_eggs and struct.unpack_from('<H', raw, 4)[0] == 4:
+            continue
         decoded = decode_record(raw)
         if decoded is None:
             continue

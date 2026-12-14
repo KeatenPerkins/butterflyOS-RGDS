@@ -388,7 +388,15 @@
    core.deinit();
    dlclose(core.dl);
    memset(&core, 0, sizeof core);
-@@ -1915,6 +2092,27 @@
+@@ -1851,6 +2028,7 @@
+ }
+ int main(int argc, char **argv) {
+   const char *rom = NULL, *shot = NULL;
++  bool editEvs = false;
+   int frames = 0;
+   for (int i = 1; i < argc; i++) {
+     if (!strcmp(argv[i], "--data") && i + 1 < argc)
+@@ -1915,6 +2093,27 @@
    SDL_RendererInfo rendererInfo;
    if (!SDL_GetRendererInfo(renderer, &rendererInfo))
      fprintf(stderr, "Video backend: %s\n", rendererInfo.name);
@@ -416,7 +424,16 @@
    SDL_ShowCursor(SDL_DISABLE);
    // SDL starts text input with the window, and Steam answers it with its on-screen keyboard: the host reads keys,
    // never text.
-@@ -1947,10 +2145,9 @@
+@@ -1937,7 +2136,7 @@
+     /* DATA/roms, then the folders POCKET_ROM_DIRS names (colon-separated: the PortMaster launcher passes the
+      * firmware's own gba / gb / gbc / nds folders), by file name. */
+     static char *paths[1024];
+-    static const char *names[1024];
++    static const char *names[1025];
+     int count = 0;
+     char dirs[4096];
+     snprintf(dirs, sizeof dirs, "%s/roms%s%s", root, getenv("POCKET_ROM_DIRS") ? ":" : "",
+@@ -1947,19 +2146,22 @@
        DIR *d = opendir(dir);
        struct dirent *e;
        while (d && (e = readdir(d)) && count < 1024) {
@@ -429,16 +446,36 @@
        }
        if (d)
          closedir(d);
-@@ -1959,7 +2156,7 @@
+     }
+     qsort(paths, count, sizeof(*paths), cmp);
++    char editor[PATH_MAX + 24];
++    snprintf(editor, sizeof editor, "%s/pokedaisy-ev-editor", exeDir);
++    const int hasEditor = access(editor, X_OK) == 0;
++    if (hasEditor) names[0] = "Edit EVs";
      for (int i = 0; i < count; i++)
-       names[i] = base_name(paths[i]);
+-      names[i] = base_name(paths[i]);
++      names[i + hasEditor] = base_name(paths[i]);
      struct pd_menu list;
 -    pd_menu_init(&list, "PokeDaisy Linux", names, count);
-+    pd_menu_init(&list, count ? "PokeDaisy Linux" : "No Pokemon ROMs found", names, count);
++    pd_menu_init(&list, count ? "PokeDaisy Linux" : "No Pokemon ROMs found", names, count + hasEditor);
      int ticks = 0;
      while (running) {
        events();
-@@ -2000,6 +2197,12 @@
+@@ -1970,8 +2172,12 @@
+         pd_menu_move(&list, -1);
+       if (down(DOWN))
+         pd_menu_move(&list, 1);
++      if (down(A) && hasEditor && list.selected == 0) {
++        editEvs = true;
++        break;
++      }
+       if (down(A) && count)
+-        appError = 0, run_game(paths[list.selected], 0, NULL, true); // the last game's result is the exit status
++        appError = 0, run_game(paths[list.selected - hasEditor], 0, NULL, true); // the last game's result is the exit status
+       SDL_RenderClear(renderer);
+       overlay_begin();
+       pd_menu_draw(&list, &overlay);
+@@ -2000,8 +2206,22 @@
      SDL_DestroyTexture(overlayTexture);
    if (lcdTexture)
      SDL_DestroyTexture(lcdTexture);
@@ -451,6 +488,16 @@
    SDL_DestroyRenderer(renderer);
    SDL_DestroyWindow(window);
    SDL_Quit();
++  if (editEvs) {
++    char editor[PATH_MAX + 24], launcher[PATH_MAX + 24];
++    snprintf(editor, sizeof editor, "%s/pokedaisy-ev-editor", exeDir);
++    snprintf(launcher, sizeof launcher, "%s/pokedaisy-linux", exeDir);
++    execl(editor, editor, launcher, root, (char *)NULL);
++    perror(editor);
++    return 1;
++  }
+   return appError;
+ }
 --- a/libretro/pd_libretro.c
 +++ b/libretro/pd_libretro.c
 @@ -1,3 +1,4 @@
@@ -838,13 +885,32 @@
      const unsigned light = 3 * (color >> 16) + 6 * ((color >> 8) & 255) + (color & 255);
      pd_round_rect(c, x, y, width, 13, 2, color);
      pd_text_fit(c, x + 3, y - 1, width - 6, label, light >= 1220 ? 0x141820 : 0xffffff, PD_NO_SHADOW);
-@@ -1199,50 +1214,99 @@
+@@ -1127,13 +1142,16 @@
+     static const char* const labels[] = {"HP","ATK","DEF","SP. ATK","SP. DEF","SPEED"};
+     static const char* const gen1Labels[] = {"HP","ATK","DEF","SPECIAL","SPEED"};
+     const int ev = x + w - 3, iv = ev - (s->hasEvs ? 30 : 0), stat = iv - (s->hasIvs ? 29 : 0);
+-    const int top = 33, row = 16;
++    const int n = v->gen1 ? 5 : 6;
++    const int top = bottom < 145 ? 29 : 33;
++    const int lastRow = n + (s->hasEvs ? 1 : 0);
++    const int availableRow = (bottom - top - 13) / lastRow;
++    const int row = availableRow < 16 ? availableRow : 16;
+     pd_text_right(c, stat, top, "STAT", PD_MUTED, PD_MUTED_SHADOW);
+     if (s->hasIvs) pd_text_right(c, iv, top, v->dvs ? "DV" : "IV", PD_MUTED, PD_MUTED_SHADOW);
+     if (s->hasEvs) pd_text_right(c, ev, top, "EV", PD_MUTED, PD_MUTED_SHADOW);
+     const int raised = s->hasNature ? pd_nature_raises(s->nature) : -1;
+     const int lowered = s->hasNature ? pd_nature_lowers(s->nature) : -1;
+-    const int n = v->gen1 ? 5 : 6;
+     int total = 0;
+     for (int j = 0; j < n; j++) {
+         const int i = v->gen1 ? gen1Order[j] : order[j], y = top + (j + 1) * row;
+@@ -1199,50 +1217,103 @@
      ui_scroll_bar(c, x + w - 2, 32, bottom - 32, first * 17, list->count * 17, PD_MUTED);
  }
 
 +// Draw a centered Pokédex portrait, preserving the sprite's aspect and pixel edges.
 +static bool summary_portrait(struct pd_canvas* c, const struct pd_summary_view* v, int x, int y) {
-+    enum { BOX = 48, PAD = 5 };
++    enum { BOX = 56, PAD = 3 };
 +    uint32_t pixels[PD_SPRITE * PD_SPRITE];
 +    if (!v->game || !v->portraitSpecies) return false;
 +    const bool available = v->shinyPortrait ? pd_dex_shiny_sprite(v->game, v->portraitSpecies, pixels)
@@ -864,13 +930,17 @@
 +    const int longest = width > height ? width : height;
 +    const int outW = (width * BOX + longest - 1) / longest;
 +    const int outH = (height * BOX + longest - 1) / longest;
-+    pd_list_box(c, x, y, BOX + 2 * PAD, BOX + 2 * PAD);
-+    if (pd_dark && v->gen1) pd_fill(c, x + 1, y + 1, BOX + 2 * PAD - 2, BOX + 2 * PAD - 2, 0xFFFFFF);
++    // Use a flat backing with padding so the sprite never overlaps a border.
++    const int backing = BOX + 2 * PAD;
++    pd_fill(c, x, y, backing, backing, pd_dark ? 0xEBEDF0 : 0xFFFFFF);
++    // Crystal and the other Gen 2 games mirror front sprites on their status screen.
++    const bool mirror = v->game->cfg && v->game->cfg->gb && v->game->cfg->gb->gen == 2;
 +    x += PAD + (BOX - outW) / 2;
 +    y += PAD + (BOX - outH) / 2;
 +    for (int py = 0; py < outH; py++)
 +        for (int px = 0; px < outW; px++) {
-+            const uint32_t color = pixels[(top + py * height / outH) * PD_SPRITE + left + px * width / outW];
++            const int column = mirror ? outW - 1 - px : px;
++            const uint32_t color = pixels[(top + py * height / outH) * PD_SPRITE + left + column * width / outW];
 +            if (color != 0xFF000000u) pd_fill(c, x + px, y + py, 1, 1, color);
 +        }
 +    return true;
@@ -883,12 +953,12 @@
 -    v->icon(v->ctx, c, v->selected, 12, 14, false);
 -    pd_text_fit(c, 49, 12, side - 40, v->name, PD_LABEL, PD_LABEL_SHADOW);
 +    const bool portrait = page == PD_SUMMARY_MOVES && h >= 128 && side >= 105 &&
-+                          summary_portrait(c, v, 11, 26);
++                          summary_portrait(c, v, 11, 23);
 +    if (!portrait) {
 +        pd_list_box(c, 11, 13, 34, 34);
 +        v->icon(v->ctx, c, v->selected, 12, 14, false);
 +    }
-+    pd_text_fit(c, portrait ? 13 : 49, 12, portrait ? side - 7 : side - 40,
++    pd_text_fit(c, portrait ? 13 : 49, portrait ? 10 : 12, portrait ? side - 7 : side - 40,
 +                v->name, PD_LABEL, PD_LABEL_SHADOW);
      if (v->egg) {
          pd_text(c, 14, 58, "It will hatch in time.", PD_MUTED, PD_MUTED_SHADOW);
@@ -959,7 +1029,7 @@
      }
      if (page == PD_SUMMARY_STATS) {
          summary_stats_left(c, v, bar, y, h);
-@@ -1267,7 +1331,7 @@
+@@ -1267,7 +1338,7 @@
              const int chip = pd_text_width(line) + 6;
              if (x + chip > side + 9) { x = 14; y += 14; }
              if (y + 13 > h) break;
@@ -968,7 +1038,7 @@
              x += chip + 3;
          }
          if (x != 13) y += 14;
-@@ -1276,23 +1340,30 @@
+@@ -1276,23 +1347,30 @@
          summary_learn(c, v, rx, rw, h);
          return;
      }
@@ -1008,7 +1078,7 @@
  }
 
  static void summary_control(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w, const char* label, int hit) {
-@@ -1350,9 +1421,23 @@
+@@ -1350,9 +1428,23 @@
  static bool native_summary_icon(void* ctx, struct pd_canvas* c, int slot, int x, int y, bool small) {
      const struct native_summary* source = ctx;
      const struct pd_mon* mon = &source->snapshot->party[slot];
@@ -1033,7 +1103,7 @@
      for (int row = 0; row < 16; row++)
          for (int col = 0; col < 16; col++) {
              uint32_t px = icon[row * 2 * PD_ICON + col * 2];
-@@ -1437,6 +1522,7 @@
+@@ -1437,6 +1529,7 @@
          .level = m->level, .hp = m->hp, .maxHp = m->maxHp, .status = m->status,
          .experience = m->experience, .expPercent = -1, .hasExperience = m->hasExperience,
          .egg = party_egg(ui, m),
@@ -1041,7 +1111,7 @@
      };
      pd_species_type_pair(g, m->species, &view.type1, &view.type2);
      struct pd_exp exp;
-@@ -1760,8 +1846,7 @@
+@@ -1760,8 +1853,7 @@
  // The party's Poke Ball, 20x20 at 1x: what the HUD draws where a game has no item icons (Ruby / Sapphire; the
  // app's PixelIcons.pokeBall in FieldHud).
  void pd_draw_party_ball(struct pd_canvas* c, int x, int y) {
@@ -1060,7 +1130,7 @@
 +#ifndef PK_WIDE_GB_BLACK_BORDERS
 +#define PK_WIDE_GB_BLACK_BORDERS 0
 +#endif
- 
+
  // Past the screen's edges, wherever the scene is not drawn (menus, rewind, fast-forward) the window is a glow spread from
  // the frame's own edge pixels, the same one pk_wide.c gives a Game Boy Advance game: each pixel takes its colour from the
 @@ -1421,13 +1424,13 @@
@@ -1510,3 +1580,12 @@
          for (int i = 0; i < 4; i++) m->pp[i] = raw[23 + i] & 0x3F;
          m->personality = ((uint32_t) raw[6] << 24) | (raw[7] << 16) | (raw[21] << 8) | raw[22];
      }
+--- a/linux/CMakeLists.txt
++++ b/linux/CMakeLists.txt
+@@ -78 +78,6 @@
+ endif()
++
++add_executable(pokedaisy-ev-editor ev_editor.c)
++target_include_directories(pokedaisy-ev-editor PRIVATE ${SDL2_INCLUDE_DIR})
++target_compile_options(pokedaisy-ev-editor PRIVATE -Wall -Wextra -Werror)
++target_link_libraries(pokedaisy-ev-editor PRIVATE pd_host_ui ${SDL2_LIBRARY} m ${CMAKE_DL_LIBS})
