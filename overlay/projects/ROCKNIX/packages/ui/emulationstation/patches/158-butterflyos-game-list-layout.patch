@@ -1,0 +1,38 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -5723,6 +5723,19 @@
+
+ 	s->addGroup(_("APPEARANCE"));
+
++	if (presetOnly)
++	{
++		auto layout = std::make_shared<OptionListComponent<std::string>>(mWindow, _("GAME LIST LAYOUT"), false);
++		const bool list = Settings::getInstance()->getBool("ButterflyGameListAsList");
++		layout->add(_("GRID"), "grid", !list);
++		layout->add(_("LIST"), "basic", list);
++		s->addWithDescription(_("GAME LIST LAYOUT"), _("Choose tiles or a text list inside game systems and Favorites."), layout);
++		s->addSaveFunc([s, layout] {
++			if (Settings::getInstance()->setBool("ButterflyGameListAsList", layout->getSelected() == "basic"))
++				s->setVariable("reloadAll", true);
++		});
++	}
++
+ 	if (system != nullptr && !themeSets.empty())
+ 	{		
+ 		auto selectedSet = themeSets.find(Settings::getInstance()->getString("ThemeSet"));
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -742,7 +742,12 @@
+
+ 	if (ButterflyAppearance::restricted() && system->getTheme()->hasView("grid"))
+ 	{
+-		viewPreference = "grid";
++		const auto& name = system->getName();
++		const bool games = name == "favorites" || name == "auto-favorites" ||
++			(system->isGameSystem() && !system->isGroupSystem() && name != "games" &&
++				name != "tools" && name != "mplayer" && name != "settings");
++		viewPreference = games && Settings::getInstance()->getBool("ButterflyGameListAsList") &&
++			system->getTheme()->hasView("basic") ? "basic" : "grid";
+ 		gridSizeOverride = Vector2f(0, 0);
+ 		forceView = true;
+ 	}

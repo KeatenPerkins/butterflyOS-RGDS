@@ -20,7 +20,7 @@ makeinstall_target() {
   install -m 0644 ${PKG_DIR}/sources/files/*.py ${INSTALL}/usr/share/butterflyos/files/
   install -m 0644 ${PKG_DIR}/sources/files/walkman-controls.png ${INSTALL}/usr/share/butterflyos/files/
   mkdir -p ${INSTALL}/usr/share/butterflyos/game-panel
-  install -m 0644 ${PKG_DIR}/sources/game-panel/main.py ${INSTALL}/usr/share/butterflyos/game-panel/
+  install -m 0644 ${PKG_DIR}/sources/game-panel/*.py ${INSTALL}/usr/share/butterflyos/game-panel/
   mkdir -p ${INSTALL}/usr/bin
   install -m 0755 ${PKG_DIR}/sources/butterflyos-menu-hotkey ${PKG_DIR}/sources/butterflyos-files ${PKG_DIR}/sources/butterflyos-run-tool ${PKG_DIR}/sources/butterflyos-qterminal ${PKG_DIR}/sources/butterflyos-playlists ${INSTALL}/usr/bin/
   mkdir -p ${INSTALL}/usr/lib/systemd/system

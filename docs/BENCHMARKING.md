@@ -29,3 +29,14 @@ The logger does not measure emulator FPS, emulation speed, audio underruns, touc
 First sessions: 120 seconds at an untouched main menu; then 300 seconds of a familiar DS game at native resolution. Do not change settings midway. Keep the original stock card untouched for future comparisons and back it up before flashing any card.
 
 The logger runs for a bounded duration. It does not install a startup service. Capture physical lid/suspend behavior separately; a software suspend alone does not qualify the lid sensor.
+
+## C64 keyboard regression check
+
+The RG DS Plus defaults to VICE x64 in RetroArch, and a user reported full
+speed with the existing image. On the next build, compare the same C64 game
+and scene with Game controls and Keyboard on the lower panel. Record audio
+continuity, VICE speed if available, and CPU use from the benchmark logger.
+Check both PAL and NTSC content where possible, since 50 FPS can represent full
+speed for PAL. The keyboard view reduces panel queries to game focus only.
+Keep the core and timing defaults unless a repeatable slowdown shows a reason
+to change them.

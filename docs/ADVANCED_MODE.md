@@ -20,3 +20,10 @@ is enabled. This affects only the manual shortcut. The first-boot pending marker
 and automatic `openWelcome(true)` startup call are unchanged and do not depend
 on Advanced Mode. Changing the toggle refreshes the Settings menu as well as
 Tools when System Settings closes.
+
+## Game list layout
+
+With Advanced Mode off, open **Settings → User Interface Settings → Game List
+Layout**. Choose **List** for a text list inside consoles and Favorites, or
+**Grid** for tiles. The Games system picker, Tools, and Media keep their
+existing layouts. Grid is the default.

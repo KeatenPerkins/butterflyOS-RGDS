@@ -36,3 +36,19 @@ The live systemd unit is butterflyos-game-panel-live.service; the automatic next
 launch uses vertical-check. Local test files are under
 /storage/.config/butterflyos-tests/game-panel and
 /storage/.config/butterflyos/game-panel. These changes have not been released.
+
+## Touch keyboard
+
+The panel opens the keyboard automatically for C64, Amstrad CPC, ZX Spectrum,
+DOS, and other recognized computer systems when they run in RetroArch. In any
+game with the panel, tap **Keyboard** to open it and **Game controls** to return.
+Shift, Ctrl, and Alt latch for the next key. Shift also shows the shifted
+punctuation on the keycaps. The keyboard temporarily directs keys to the game
+through RetroArch's Game Focus mode and restores the previous focus mode when
+you return to the controls.
+
+For the next image check, type at the C64 BASIC prompt, enter a command in
+Spectrum or CPC, then check a DOS game for punctuation, arrows, and a modifier
+chord. Return to Game controls and verify the normal shortcuts and game exit.
+Use an ordinary console game to check that its panel still starts with Game
+controls.

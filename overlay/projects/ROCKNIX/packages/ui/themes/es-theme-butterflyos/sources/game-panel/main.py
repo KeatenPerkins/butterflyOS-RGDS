@@ -15,12 +15,17 @@ import time
 sys.path.insert(0, '/usr/share/lowerdeck')
 import sdl2 as sdl
 
+from keyboard import MODIFIERS, SHIFT_LABELS, VirtualKeyboard, computer_keyboard, keys
+
 WIDTH, HEIGHT = 1024, 768
 BG = (8, 19, 38, 255)
 PANEL = (18, 41, 72, 255)
 ACCENT = (16, 217, 255, 255)
 TEXT = (235, 242, 255, 255)
 MUTED = (160, 184, 212, 255)
+KEYS = tuple(keys())
+KEYBOARD_TAB = (650, 697, 150, 52)
+KEYBOARD_BACK = (802, 20, 190, 53)
 BUTTONS = [('Menu', 'M', 'MENU_TOGGLE'), ('Fast-forward', 'M + R1', 'FAST_FORWARD'),
            ('FPS counter', 'M + X', 'FPS_TOGGLE'), ('Save state', 'M + R2', 'SAVE_STATE'),
            ('Load state', 'M + L1', 'LOAD_STATE'), ('Rewind step', 'M + L2', 'REWIND'),
@@ -32,7 +37,18 @@ def button_rect(index):
     return (32 + index % 3 * 326, 216 + index // 3 * 158, 308, 140)
 
 
-def hit(x, y):
+def contains(rect, x, y):
+    left, top, width, height = rect
+    return left <= x < left + width and top <= y < top + height
+
+
+def hit(x, y, keyboard=False):
+    if keyboard:
+        if contains(KEYBOARD_BACK, x, y):
+            return 'controls'
+        return next((code for _, code, rect in KEYS if contains(rect, x, y)), None)
+    if contains(KEYBOARD_TAB, x, y):
+        return 'keyboard'
     for index in range(len(BUTTONS)):
         left, top, width, height = button_rect(index)
         if left <= x < left + width and top <= y < top + height:
@@ -53,6 +69,7 @@ class Status:
         self.pid = pid
         self.values = {}
         self.fps = None
+        self.keyboard = False
         self.commands = queue.Queue()
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -90,32 +107,40 @@ class Status:
                     sock.sendto((action + '\n').encode(), ('127.0.0.1', 55355))
                     if action == 'QUIT' and not self.stop.wait(.15) and alive(self.pid):
                         sock.sendto(b'QUIT\n', ('127.0.0.1', 55355))
-                keys = ['frame_count', 'state_slot', 'fast_forward', 'fps']
-                keys += [key for key in ('content', 'savestate_directory') if key not in self.values]
+                keys = ['game_focus'] if self.keyboard else ['frame_count', 'state_slot', 'fast_forward', 'fps', 'game_focus']
+                if not self.keyboard:
+                    keys += [key for key in ('content', 'savestate_directory') if key not in self.values]
                 update = dict(self.values)
                 for key in keys:
                     value = self.query(sock, key)
                     if value is not None:
                         update[key] = value
                 now = time.monotonic()
-                try:
-                    frames = int(update.get('frame_count', ''))
-                    if previous and frames >= previous[0]:
-                        self.fps = (frames - previous[0]) / (now - previous[1])
-                    previous = (frames, now)
-                except ValueError:
-                    pass
+                if self.keyboard:
+                    previous = None
+                else:
+                    try:
+                        frames = int(update.get('frame_count', ''))
+                        if previous and frames >= previous[0]:
+                            self.fps = (frames - previous[0]) / (now - previous[1])
+                        previous = (frames, now)
+                    except ValueError:
+                        pass
                 self.values = update
                 self.stop.wait(.5)
 
 
 class Panel:
-    def __init__(self, pid, rom):
+    def __init__(self, pid, rom, keyboard_default=False):
         self.pid, self.rom = pid, rom
         self.status = Status(pid)
         self.pending = None
         self.message = 'Load, replace and quit require a second tap.'
         self.pressed = None
+        self.keyboard_mode = False
+        self.keyboard_device = None
+        self.keyboard_modifiers = set()
+        self.restore_focus = False
         self.running = True
         self.cache = {}
         self.thumbnail = None
@@ -150,6 +175,8 @@ class Panel:
         if not fonts:
             raise RuntimeError('No panel font available')
         self.fonts = {size: sdl.TTF_OpenFont(str(fonts[0]).encode(), size) for size in (21, 27, 32)}
+        if keyboard_default:
+            self.open_keyboard()
 
     def fill(self, rect, color):
         sdl.SetRenderDrawColor(self.renderer, *color)
@@ -232,7 +259,68 @@ class Panel:
             self.status.commands.put((action, slot))
             self.message = BUTTONS[index][0] + ' requested'
 
+    def focus_game(self):
+        return subprocess.run(['swaymsg', '[pid=' + str(self.pid) + ']', 'focus'],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+    def open_keyboard(self):
+        self.keyboard_mode = self.status.keyboard = True
+        self.pending = None
+        self.message = 'Preparing keyboard input…'
+
+    def close_keyboard(self):
+        self.keyboard_mode = self.status.keyboard = False
+        self.keyboard_modifiers.clear()
+        if self.restore_focus:
+            self.status.commands.put(('SET_OPTION game_focus off', 0))
+            self.restore_focus = False
+        self.message = 'Load, replace and quit require a second tap.'
+
+    def keyboard_key(self, code):
+        if code in MODIFIERS:
+            self.keyboard_modifiers.symmetric_difference_update({code})
+            return
+        game_focus = self.status.values.get('game_focus')
+        if game_focus != 'true':
+            if game_focus == 'false':
+                self.status.commands.put(('SET_OPTION game_focus on', 0))
+                self.restore_focus = True
+                self.message = 'Enabling keyboard input. Tap the key again.'
+            else:
+                self.message = 'Waiting for RetroArch keyboard input.'
+            return
+        try:
+            if not self.focus_game() or not alive(self.pid):
+                self.message = 'The game window is unavailable.'
+                return
+            if self.keyboard_device is None:
+                self.keyboard_device = VirtualKeyboard()
+            self.keyboard_device.press(code, self.keyboard_modifiers)
+            self.message = 'Shift, Ctrl and Alt apply to the next key.'
+        except OSError:
+            self.message = 'The touch keyboard is unavailable.'
+        finally:
+            self.keyboard_modifiers.clear()
+
+    def draw_keyboard(self):
+        self.fill((0, 0, WIDTH, HEIGHT), BG)
+        self.text('Keyboard', 32, 28, 32)
+        self.fill(KEYBOARD_BACK, PANEL)
+        self.text('Game controls', 0, 32, 21, center=897)
+        for label, code, rect in KEYS:
+            left, top, width, height = rect
+            active = code in self.keyboard_modifiers or code == self.pressed
+            self.fill(rect, ACCENT if active else PANEL)
+            label = SHIFT_LABELS.get(label, label) if 42 in self.keyboard_modifiers else label
+            self.text(label, 0, top + (height - 21) // 2, 21, BG if active else TEXT,
+                      center=left + width // 2)
+        self.text(self.message[:85], 32, 710, 21, MUTED)
+        sdl.RenderPresent(self.renderer)
+
     def draw(self):
+        if self.keyboard_mode:
+            self.draw_keyboard()
+            return
         self.fill((0, 0, WIDTH, HEIGHT), BG)
         name = Path(self.status.values.get('content') or self.rom).name
         width, height = ctypes.c_int(), ctypes.c_int()
@@ -267,7 +355,9 @@ class Panel:
             self.fill((left + 2, top + 2, width - 4, height - 4), (25, 74, 106, 255) if index == self.pressed else PANEL)
             self.text(label, 0, top + 32, 27, TEXT, center=left + width // 2)
             self.text(hint, 0, top + 80, 21, MUTED, center=left + width // 2)
-        self.text(self.message[:85], 32, 711, 21, MUTED)
+        self.text(self.message[:65], 32, 711, 21, MUTED)
+        self.fill(KEYBOARD_TAB, PANEL)
+        self.text('Keyboard', 0, 711, 21, center=725)
         sdl.RenderPresent(self.renderer)
 
     def run(self):
@@ -282,29 +372,46 @@ class Panel:
                         mouse = ctypes.cast(ctypes.byref(event), ctypes.POINTER(sdl.MouseButtonEvent)).contents
                         if mouse.button != 1:
                             continue
-                        index = hit(mouse.x, mouse.y)
+                        index = hit(mouse.x, mouse.y, self.keyboard_mode)
                         if event.type == sdl.EVENT_MOUSEBUTTONDOWN:
                             self.pressed = index
                         else:
                             if index is not None and index == self.pressed:
-                                self.activate(index)
+                                if index == 'controls':
+                                    self.close_keyboard()
+                                elif index == 'keyboard':
+                                    self.open_keyboard()
+                                elif self.keyboard_mode:
+                                    self.keyboard_key(index)
+                                else:
+                                    self.activate(index)
                             self.pressed = None
-                            subprocess.run(['swaymsg', '[pid=' + str(self.pid) + ']', 'focus'],
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                try:
-                    self.preview()
-                except OSError:
-                    self.next_preview = time.monotonic() + 1
+                            if not self.keyboard_mode:
+                                self.focus_game()
+                if not self.keyboard_mode:
+                    try:
+                        self.preview()
+                    except OSError:
+                        self.next_preview = time.monotonic() + 1
+                elif self.message == 'Preparing keyboard input…' and self.status.values.get('game_focus') is not None:
+                    if self.status.values['game_focus'] == 'false':
+                        self.status.commands.put(('SET_OPTION game_focus on', 0))
+                        self.restore_focus = True
+                    self.message = 'Shift, Ctrl and Alt apply to the next key.'
                 state = (repr(self.status.values), None if self.status.fps is None else round(self.status.fps, 1),
-                         self.pressed, self.message, self.thumbnail_key)
+                         self.pressed, self.message, self.thumbnail_key, self.keyboard_mode, tuple(sorted(self.keyboard_modifiers)))
                 if state != last:
                     self.draw()
                     if last is None:
-                        subprocess.run(['swaymsg', '[pid=' + str(self.pid) + ']', 'focus'],
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        self.focus_game()
                     last = state
                 time.sleep(.02)
         finally:
+            if self.keyboard_device:
+                self.keyboard_device.close()
+            if self.restore_focus and alive(self.pid):
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                    sock.sendto(b'SET_OPTION game_focus off\n', ('127.0.0.1', 55355))
             self.status.stop.set()
             self.status.thread.join(timeout=2)
             for texture, _, _ in self.cache.values():
@@ -329,7 +436,7 @@ def main():
     args = parser.parse_args()
     if args.platform == 'nds' or args.ra_pid <= 0 or not alive(args.ra_pid):
         return
-    panel = Panel(args.ra_pid, args.rom)
+    panel = Panel(args.ra_pid, args.rom, computer_keyboard(args.platform, args.core))
     signal.signal(signal.SIGTERM, lambda *_: setattr(panel, 'running', False))
     signal.signal(signal.SIGINT, lambda *_: setattr(panel, 'running', False))
     panel.run()
