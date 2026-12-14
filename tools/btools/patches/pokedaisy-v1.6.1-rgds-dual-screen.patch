@@ -534,7 +534,7 @@
    direct565 = false;
    repeatedFrame = false;
  }
-@@ -606,6 +611,33 @@
+@@ -606,6 +611,69 @@
 
  static struct pd_game game;
  static struct pd_settings settings;
@@ -564,11 +564,47 @@
 +  tmApplied = enabled;
 +  return true;
 +}
++#else
++/* Retail English Gen 1/2 ROMs. The Gen 1 tail call removes the used TM;
++ * Gen 2 calls a dedicated decrement routine. RET skips only consumption. */
++static const struct {
++  const char *sha1;
++  uint32_t offset;
++  uint8_t original;
++} gbTmPatches[] = {
++  {"ea9bcae617fdf159b045185467ae58b2e4a48b9a", 0xe54c, 0xc3}, /* Red */
++  {"d7037c83e1ae5b39bde3c30787637ba1d4c48ce2", 0xe54c, 0xc3}, /* Blue */
++  {"cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1", 0xe480, 0xc3}, /* Yellow */
++  {"d8b8a3600a465308c9953dfa04f0081c05bdcb94", 0x2c911, 0xcd}, /* Gold */
++  {"49b163f7e57702bc939d642a18f591de55d92dae", 0x2c911, 0xcd}, /* Silver */
++  {"f2f52230b536214ef7c9924f483392993e226cfb", 0x2cb0c, 0xcd}, /* Crystal Rev A */
++};
++static int gbTmPatch;
++static bool tmApplied;
++
++static bool sync_reusable_tms(void) {
++  if (gbTmPatch < 0 || settings.reusableTms == tmApplied)
++    return true;
++  const unsigned offset = gbTmPatches[gbTmPatch].offset;
++  const unsigned address = 0x4000u + (offset & 0x3fffu);
++  const int bank = offset >> 14;
++  const uint8_t original = gbTmPatches[gbTmPatch].original;
++  const uint8_t expected = tmApplied ? 0xc9 : original;
++  const uint8_t replacement = settings.reusableTms ? 0xc9 : original;
++  if (core->rawRead8(core, address, bank) != expected)
++    return false;
++  core->rawWrite8(core, address, bank, replacement);
++  _setupMaps(core); // Refresh frontend pointers after the Game Boy core copies the ROM.
++  if (core->rawRead8(core, address, bank) != replacement)
++    return false;
++  tmApplied = settings.reusableTms;
++  return true;
++}
 +#endif
  static struct pd_ui ui;
  static struct pd_snapshot snap;
  static struct pd_host_info host;
-@@ -1019,6 +1051,10 @@
+@@ -1019,6 +1087,10 @@
      panelW = panelH = 0;
    menuW = CW = CWMAX;
    menuH = CH = CHMAX;
@@ -579,7 +615,7 @@
    canvasScale = 1;
    if (PD_BE_IS_GBA()) {
      CWMAX = CANVAS_MAX_W;
-@@ -1028,7 +1064,7 @@
+@@ -1028,7 +1100,7 @@
 
  /* Keep GBA Quick Menu on the selected gameplay canvas. Companion has its own layout. */
  static int want_canvas(void) {
@@ -588,7 +624,7 @@
      return CANVAS_MENU;
    if (settings.aspect == PD_ASPECT_ORIGINAL)
      return PD_BE_IS_GBA() ? CANVAS_EXPAND : CANVAS_ZOOM;
-@@ -1153,7 +1189,8 @@
+@@ -1153,7 +1225,8 @@
      *pdDir = 0;
      snprintf(settingsPath, sizeof settingsPath, "pokedaisy-settings.ini");
    }
@@ -598,7 +634,7 @@
    pd_look_apply(&game, &settings); // DARK MODE (pd_game_detect applied the game's windows with no settings)
    autoRunFlip = 0;
    // A resident frontend loads the core again in the same process: nothing of the last game may survive.
-@@ -1234,6 +1271,13 @@
+@@ -1234,6 +1307,28 @@
      ui.battleInput = &polishedInput;
    }
    memset(&host, 0, sizeof host);
@@ -608,11 +644,26 @@
 +  if (tmCount && !sync_reusable_tms())
 +    tmCount = 0;
 +  host.tmsSupported = tmCount ? 1 : 0;
++#else
++  gbTmPatch = -1;
++  tmApplied = false;
++  if (PD_BE_IS_GB()) {
++    for (unsigned i = 0; i < sizeof gbTmPatches / sizeof *gbTmPatches; ++i) {
++      if (!strcmp(game.sha1, gbTmPatches[i].sha1) && gbTmPatches[i].offset < len &&
++          rom[gbTmPatches[i].offset] == gbTmPatches[i].original) {
++        gbTmPatch = (int)i;
++        break;
++      }
++    }
++  }
++  if (!sync_reusable_tms())
++    gbTmPatch = -1;
++  host.tmsSupported = gbTmPatch >= 0 ? 1 : 0;
 +#endif
    host.hideScreenMode = true;
    host.hasQuickMenu = true;
    host.hasButtonRows = true;
-@@ -1403,17 +1447,22 @@
+@@ -1403,17 +1498,22 @@
  static int quick_width(void) { int w, h; quick_size(&w, &h); return w; }
  static int quick_height(void) { int w, h; quick_size(&w, &h); return h; }
 
@@ -640,7 +691,7 @@
    if (!touchWas) {
      touchX0 = touchX;
      touchY0 = touchY;
-@@ -1441,6 +1490,61 @@
+@@ -1441,6 +1541,61 @@
                           : (fieldFlags & PK_FIELD_KNOWN) && !(fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE)) &&
                                 (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD) && flyStage == 0;
    hudFieldFrames = field ? hudFieldFrames + 1 : 0;
@@ -702,7 +753,7 @@
  }
 
  RETRO_API void retro_run(void) {
-@@ -1473,14 +1577,15 @@
+@@ -1473,14 +1628,15 @@
    const bool airborne = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
    if (inputRunning || airborne)
      pressedKeys = 0;
@@ -720,7 +771,7 @@
      const int x = touchX * quick_width() / CW, y = touchY * quick_height() / CH;
      int i = (flyList || repelList) ? quick_list_hit(x, y) : quick_hit(x, y);
      if (i >= 0) {
-@@ -1493,7 +1598,7 @@
+@@ -1493,7 +1649,7 @@
        pressedKeys |= 1u << A;
      } else
        pressedKeys |= 1u << B;
@@ -729,7 +780,7 @@
      int id = hud_hit_at(touchX0, touchY0);
      if (id >= 0 && id == hud_hit_at(touchX, touchY)) {
        hudFocus = false;
-@@ -1502,7 +1607,7 @@
+@@ -1502,7 +1658,7 @@
      }
    }
    bool wasCompanion = companion;
@@ -738,7 +789,7 @@
      companion = !companion;
      quickOpen = flyList = repelList = false;
      flyAsk = 0;
-@@ -1512,7 +1617,7 @@
+@@ -1512,7 +1668,7 @@
      hudFocus = false;
      hudState.focus = -1;
    }
@@ -747,7 +798,7 @@
      if (hudFocus || !hudShown || !hudHits.n) {
        if (!hudFocus)
          notice("No HUD on screen");
-@@ -1721,14 +1826,24 @@
+@@ -1721,14 +1877,24 @@
      }
    }
 
@@ -776,7 +827,7 @@
      const bool backing = down(B);
      const bool shoulder = down(L) || down(R);
      bool closeMap = false;
-@@ -1844,6 +1959,13 @@
+@@ -1844,6 +2010,13 @@
          }
        }
      }
@@ -790,20 +841,18 @@
      switch (pd_ui_take_action(&ui)) {
      case PD_ACTION_ITEM_PICK:
        if (polishedActions && polished_potion(ui.itemId) && !ui.itemGive) {
-@@ -1878,6 +2000,12 @@
+@@ -1878,6 +2051,10 @@
        }
        break;
      case PD_ACTION_SETTINGS_CHANGED:
-+#ifdef PD_ARMGBA
 +      if (!sync_reusable_tms()) {
 +        settings.reusableTms = tmApplied;
 +        notice("Reusable TMs could not be changed");
 +      }
-+#endif
        pd_settings_save(&settings, settingsPath);
        pd_look_apply(&game, &settings); // DARK MODE, or every setting after RESET SETTINGS
        pd_flight_area_resend(); // FLIGHT AREA may have flipped
-@@ -1911,7 +2039,7 @@
+@@ -1911,7 +2088,7 @@
      companion = false; // The native battle / Bag / party resumes with the selected action.
    bool paused = companion || hudFocus || (quickOpen && !flyAsk);
    const bool expanded = wideSupported && settings.aspect != PD_ASPECT_ORIGINAL;
@@ -812,7 +861,7 @@
                        (!ff || (expanded && !repeatedFrame));
    maskGame = paused;
    shortcutExclusive = false;
-@@ -2164,33 +2292,12 @@
+@@ -2164,33 +2341,12 @@
      return;
    }
    PF_T(td0);
@@ -852,7 +901,7 @@
    } else if (quickOpen && ovPixels) {
      if (polishedActions && wideReady && settings.aspect != PD_ASPECT_ORIGINAL)
        draw_wide_quick_background();
-@@ -2220,7 +2327,7 @@
+@@ -2220,7 +2376,7 @@
        draw_game();
      const bool gb = PD_BE_IS_GB();
      hud_field_tick();
@@ -861,7 +910,7 @@
        int steps = polishedActions ? polished_byte(PD_PC_REPEL_STEPS) : gb ? 0 : repel_steps(core, game.cfg);
        if (steps <= 0)
          hudState.repelFull = 0;
-@@ -2236,7 +2343,11 @@
+@@ -2236,7 +2392,11 @@
    }
    PF_T(td1);
    pf_add(PF_DRAW, td1 - td0);
