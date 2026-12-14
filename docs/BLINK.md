@@ -20,7 +20,7 @@ Pokémon in a PC box before each step and leave space in each destination box.
 
 1. In **Blink → Local Transfer → Time Capsule**, transfer a boxed Pokémon from
    **Blue** to **Crystal**.
-2. Open **Gen 2 → Gen 3** and copy that Pokémon from **Crystal** to **Emerald**.
+2. Open **Gen 2 → Gen 3** and copy that Pokémon from **Crystal** to **Emerald**. Choose a Nature and one of the Abilities from the verified destination ROM before confirming. Blink preserves shininess and fills the first empty slot in the selected Gen 3 box.
 3. Open **Gen 3 → Gen 4** and copy it from **Emerald** to **Platinum**. Open
    Platinum and check the receiving PC box.
 
