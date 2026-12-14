@@ -534,7 +534,41 @@
    direct565 = false;
    repeatedFrame = false;
  }
-@@ -1019,6 +1024,10 @@
+@@ -606,6 +611,33 @@
+
+ static struct pd_game game;
+ static struct pd_settings settings;
++#ifdef PD_ARMGBA
++#include "../3ds/host/pd_rom_options.h"
++#include "cpu/jit.h"
++static struct pd_rom_write tmWrites[PD_TM_SITES_MAX];
++static int tmCount;
++static bool tmApplied;
++
++static bool sync_reusable_tms(void) {
++  const bool enabled = settings.reusableTms;
++  if (!tmCount || enabled == tmApplied)
++    return true;
++  for (int i = 0; i < tmCount; ++i) {
++    const struct pd_rom_write *write = &tmWrites[i];
++    const uint8_t *rom = gba->rom + (write->addr - 0x08000000u);
++    if (memcmp(rom, tmApplied ? write->value : write->expect, write->len))
++      return false;
++  }
++  for (int i = 0; i < tmCount; ++i) {
++    const struct pd_rom_write *write = &tmWrites[i];
++    uint8_t *rom = gba->rom + (write->addr - 0x08000000u);
++    memcpy(rom, enabled ? write->value : write->expect, write->len);
++    jitInvalidate(gba, write->addr, write->len);
++  }
++  tmApplied = enabled;
++  return true;
++}
++#endif
+ static struct pd_ui ui;
+ static struct pd_snapshot snap;
+ static struct pd_host_info host;
+@@ -1019,6 +1051,10 @@
      panelW = panelH = 0;
    menuW = CW = CWMAX;
    menuH = CH = CHMAX;
@@ -545,8 +579,8 @@
    canvasScale = 1;
    if (PD_BE_IS_GBA()) {
      CWMAX = CANVAS_MAX_W;
-@@ -1028,7 +1037,7 @@
- 
+@@ -1028,7 +1064,7 @@
+
  /* Keep GBA Quick Menu on the selected gameplay canvas. Companion has its own layout. */
  static int want_canvas(void) {
 -  if (companion || (quickOpen && !PD_BE_IS_GBA()))
@@ -554,7 +588,7 @@
      return CANVAS_MENU;
    if (settings.aspect == PD_ASPECT_ORIGINAL)
      return PD_BE_IS_GBA() ? CANVAS_EXPAND : CANVAS_ZOOM;
-@@ -1153,7 +1162,8 @@
+@@ -1153,7 +1189,8 @@
      *pdDir = 0;
      snprintf(settingsPath, sizeof settingsPath, "pokedaisy-settings.ini");
    }
@@ -564,10 +598,24 @@
    pd_look_apply(&game, &settings); // DARK MODE (pd_game_detect applied the game's windows with no settings)
    autoRunFlip = 0;
    // A resident frontend loads the core again in the same process: nothing of the last game may survive.
-@@ -1403,17 +1413,22 @@
+@@ -1234,6 +1271,13 @@
+     ui.battleInput = &polishedInput;
+   }
+   memset(&host, 0, sizeof host);
++#ifdef PD_ARMGBA
++  tmCount = game.cfg && !game.unsupported ? pd_reusable_tm_find(rom, len, tmWrites) : 0;
++  tmApplied = false;
++  if (tmCount && !sync_reusable_tms())
++    tmCount = 0;
++  host.tmsSupported = tmCount ? 1 : 0;
++#endif
+   host.hideScreenMode = true;
+   host.hasQuickMenu = true;
+   host.hasButtonRows = true;
+@@ -1403,17 +1447,22 @@
  static int quick_width(void) { int w, h; quick_size(&w, &h); return w; }
  static int quick_height(void) { int w, h; quick_size(&w, &h); return h; }
- 
+
 -static void touch_poll(void) {
 +static bool split_companion(void) {
 +  return game.cfg && realEnv && realEnv(PD_ENVIRONMENT_COMPANION_AVAILABLE, NULL);
@@ -592,10 +640,12 @@
    if (!touchWas) {
      touchX0 = touchX;
      touchY0 = touchY;
-@@ -1443,6 +1458,61 @@
+@@ -1441,6 +1490,61 @@
+                          : (fieldFlags & PK_FIELD_KNOWN) && !(fieldFlags & (PK_FIELD_LOCKED | PK_FIELD_BATTLE)) &&
+                                (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD) && flyStage == 0;
    hudFieldFrames = field ? hudFieldFrames + 1 : 0;
- }
- 
++}
++
 +static void draw_companion(void) {
 +  ui.hideMapShortcuts = split_companion();
 +  pd_ui_update(&ui, &snap);
@@ -649,12 +699,10 @@
 +  CW = gameCanvasW;
 +  CH = gameCanvasH;
 +  return sent;
-+}
-+
+ }
+
  RETRO_API void retro_run(void) {
-   if (!haveGame) {
-     mgba_retro_run();
-@@ -1473,14 +1543,15 @@
+@@ -1473,14 +1577,15 @@
    const bool airborne = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
    if (inputRunning || airborne)
      pressedKeys = 0;
@@ -672,7 +720,7 @@
      const int x = touchX * quick_width() / CW, y = touchY * quick_height() / CH;
      int i = (flyList || repelList) ? quick_list_hit(x, y) : quick_hit(x, y);
      if (i >= 0) {
-@@ -1493,7 +1564,7 @@
+@@ -1493,7 +1598,7 @@
        pressedKeys |= 1u << A;
      } else
        pressedKeys |= 1u << B;
@@ -681,7 +729,7 @@
      int id = hud_hit_at(touchX0, touchY0);
      if (id >= 0 && id == hud_hit_at(touchX, touchY)) {
        hudFocus = false;
-@@ -1502,7 +1573,7 @@
+@@ -1502,7 +1607,7 @@
      }
    }
    bool wasCompanion = companion;
@@ -690,7 +738,7 @@
      companion = !companion;
      quickOpen = flyList = repelList = false;
      flyAsk = 0;
-@@ -1512,7 +1583,7 @@
+@@ -1512,7 +1617,7 @@
      hudFocus = false;
      hudState.focus = -1;
    }
@@ -699,26 +747,26 @@
      if (hudFocus || !hudShown || !hudHits.n) {
        if (!hudFocus)
          notice("No HUD on screen");
-@@ -1721,14 +1792,24 @@
+@@ -1721,14 +1826,24 @@
      }
    }
- 
--  if (companion) {
--    if (ui.tab != PD_TAB_BAG || ui.overlay != PD_OVERLAY_NONE)
--      ui.bagTabs = false; // the pocket tab bar's cursor lives only on the bag
--    // The finger over the companion, as the 3DS's stylus: down every frame it's held (drags scroll), then up.
+
 +  if (separate && !companion && !quickOpen && !hudFocus) {
-     if (touchDown)
-       pd_ui_touch(&ui, touchX, touchY, true);
-     else if (touchWas)
-       pd_ui_touch(&ui, 0, 0, false);
++    if (touchDown)
++      pd_ui_touch(&ui, touchX, touchY, true);
++    else if (touchWas)
++      pd_ui_touch(&ui, 0, 0, false);
 +    companion = ui.tab == PD_TAB_SETTINGS;
 +  }
 +
-+  if (companion) {
-+    if (ui.tab != PD_TAB_BAG || ui.overlay != PD_OVERLAY_NONE)
-+      ui.bagTabs = false; // the pocket tab bar's cursor lives only on the bag
-+    // The finger over the companion, as the 3DS's stylus: down every frame it's held (drags scroll), then up.
+   if (companion) {
+     if (ui.tab != PD_TAB_BAG || ui.overlay != PD_OVERLAY_NONE)
+       ui.bagTabs = false; // the pocket tab bar's cursor lives only on the bag
+     // The finger over the companion, as the 3DS's stylus: down every frame it's held (drags scroll), then up.
+-    if (touchDown)
+-      pd_ui_touch(&ui, touchX, touchY, true);
+-    else if (touchWas)
+-      pd_ui_touch(&ui, 0, 0, false);
 +    if (!separate || wasCompanion) {
 +      if (touchDown)
 +        pd_ui_touch(&ui, touchX, touchY, true);
@@ -728,7 +776,7 @@
      const bool backing = down(B);
      const bool shoulder = down(L) || down(R);
      bool closeMap = false;
-@@ -1844,6 +1925,13 @@
+@@ -1844,6 +1959,13 @@
          }
        }
      }
@@ -742,7 +790,20 @@
      switch (pd_ui_take_action(&ui)) {
      case PD_ACTION_ITEM_PICK:
        if (polishedActions && polished_potion(ui.itemId) && !ui.itemGive) {
-@@ -1911,7 +1999,7 @@
+@@ -1878,6 +2000,12 @@
+       }
+       break;
+     case PD_ACTION_SETTINGS_CHANGED:
++#ifdef PD_ARMGBA
++      if (!sync_reusable_tms()) {
++        settings.reusableTms = tmApplied;
++        notice("Reusable TMs could not be changed");
++      }
++#endif
+       pd_settings_save(&settings, settingsPath);
+       pd_look_apply(&game, &settings); // DARK MODE, or every setting after RESET SETTINGS
+       pd_flight_area_resend(); // FLIGHT AREA may have flipped
+@@ -1911,7 +2039,7 @@
      companion = false; // The native battle / Bag / party resumes with the selected action.
    bool paused = companion || hudFocus || (quickOpen && !flyAsk);
    const bool expanded = wideSupported && settings.aspect != PD_ASPECT_ORIGINAL;
@@ -751,7 +812,7 @@
                        (!ff || (expanded && !repeatedFrame));
    maskGame = paused;
    shortcutExclusive = false;
-@@ -2164,33 +2252,12 @@
+@@ -2164,33 +2292,12 @@
      return;
    }
    PF_T(td0);
@@ -791,7 +852,7 @@
    } else if (quickOpen && ovPixels) {
      if (polishedActions && wideReady && settings.aspect != PD_ASPECT_ORIGINAL)
        draw_wide_quick_background();
-@@ -2220,7 +2287,7 @@
+@@ -2220,7 +2327,7 @@
        draw_game();
      const bool gb = PD_BE_IS_GB();
      hud_field_tick();
@@ -800,7 +861,7 @@
        int steps = polishedActions ? polished_byte(PD_PC_REPEL_STEPS) : gb ? 0 : repel_steps(core, game.cfg);
        if (steps <= 0)
          hudState.repelFull = 0;
-@@ -2236,7 +2303,11 @@
+@@ -2236,7 +2343,11 @@
    }
    PF_T(td1);
    pf_add(PF_DRAW, td1 - td0);
@@ -813,25 +874,6 @@
    haveGameFrame = !companion && !quickOpen && !hudFocus;
    PF_T(td2);
    pf_add(PF_PRESENT, td2 - td1);
---- /dev/null
-+++ b/linux/rgds_companion_video.h
-@@ -0,0 +1,16 @@
-+#ifndef PD_RGDS_COMPANION_VIDEO_H
-+#define PD_RGDS_COMPANION_VIDEO_H
-+
-+#include <stddef.h>
-+
-+#define PD_ENVIRONMENT_COMPANION_VIDEO 0x50444744u
-+#define PD_ENVIRONMENT_COMPANION_AVAILABLE 0x50444745u
-+
-+/* Borrowed RGB565 pixels, valid for the duration of the environment call. */
-+struct pd_companion_video {
-+  const void *pixels;
-+  unsigned width, height;
-+  size_t pitch;
-+};
-+
-+#endif
 --- a/3ds/core/pd_ui_party.c
 +++ b/3ds/core/pd_ui_party.c
 @@ -1,3 +1,4 @@
@@ -1354,6 +1396,15 @@
  
 --- a/libretro/armgba/CMakeLists.txt
 +++ b/libretro/armgba/CMakeLists.txt
+@@ -55,7 +55,7 @@
+ set(APP ${PD}/../app/src/main/cpp)
+ file(GLOB PD_CORE CONFIGURE_DEPENDS ${PD}/../3ds/core/*.c)
+ add_library(pokedaisy_gba_libretro SHARED ${AG_GLUE}
+-  ${PD}/pd_libretro.c ${PD}/pd_flight_area.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
++  ${PD}/pd_libretro.c ${PD}/../3ds/host/pd_rom_options.c ${PD}/pd_flight_area.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
+   ${PD}/../linux/hud.c ${PD}/../linux/quick_menu.c ${PD}/../linux/wild.c)
+ set_source_files_properties(${PD}/pd_libretro.c PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
+ # pk_wide.c is the app's own file, written against mGBA's headers: shim/ gives it the view's types under mGBA's names.
 @@ -68,6 +68,7 @@
    ${CMAKE_CURRENT_SOURCE_DIR}/shim ${ARMGBA}/libretro ${ARMGBA}/src ${ARMGBA}/libretro/deps/libretro-common/include
    ${PD} ${PD}/../3ds/core ${PD}/../linux ${APP})
@@ -1589,3 +1640,16 @@
 +target_include_directories(pokedaisy-ev-editor PRIVATE ${SDL2_INCLUDE_DIR})
 +target_compile_options(pokedaisy-ev-editor PRIVATE -Wall -Wextra -Werror)
 +target_link_libraries(pokedaisy-ev-editor PRIVATE pd_host_ui ${SDL2_LIBRARY} m ${CMAKE_DL_LIBS})
+--- a/3ds/core/pd_ui_settings.c
++++ b/3ds/core/pd_ui_settings.c
+@@ -399,6 +399,10 @@
+     snprintf(buf, sizeof(buf), "%d TABS", ui_bar_count(ui));
+     setting(ui, c, ix, &y, iw, SETTING_TAB_BAR, "TAB BAR", buf);
+     if (!full && host && host->hasCoreRows) setting(ui, c, ix, &y, iw, SETTING_RESET, "RESET SETTINGS", "...");
++    if (!full && host && host->tmsSupported == 1) {
++        group(c, ix, &y, "CHEATS");
++        setting(ui, c, ix, &y, iw, SETTING_REUSABLE_TMS, "REUSABLE TMS", st->reusableTms ? "ON" : "OFF");
++    }
+     if (full) {
+         y += 3;
+         pd_fill(c, ix, y, iw, 1, PD_DIVIDER);
