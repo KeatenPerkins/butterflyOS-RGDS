@@ -131,3 +131,16 @@ trainer name and filename. Use the touch sliders to edit EVs for a party or
 PC Box Pokémon. **Apply** checks the limits and keeps an original backup
 beside the save. Close the game before editing. If the editor cannot verify
 a Pokémon’s party stats, move that Pokémon to a PC Box and save in-game first.
+
+
+### Reusable TMs
+
+While playing a supported Gen 1, 2, or 3 game in PokéDaisy, open
+**Settings → Cheats → Reusable TMs**. The toggle keeps the TM in the bag
+after you teach its move. It starts off for a fresh configuration and applies
+only while playing in PokéDaisy. The app checks the loaded ROM before showing
+the toggle and applies changes in memory.
+
+The verified Gen 1 and 2 releases are English Red, Blue, Yellow, Gold, Silver,
+and Crystal Rev A. Gen 3 support covers compatible Ruby, Sapphire, Emerald,
+FireRed, and LeafGreen ROMs. Gen 5 games already retain TMs in normal gameplay.
