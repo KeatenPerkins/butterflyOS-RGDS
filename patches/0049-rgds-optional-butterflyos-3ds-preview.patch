@@ -1,0 +1,90 @@
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -8,6 +8,13 @@
+ PKG_LONGDESC="Emulation metapackage."
+ PKG_TOOLCHAIN="manual"
+ PKG_DEPENDS_TARGET+=" es-theme-butterflyos"
++
++BUTTERFLYOS_3DS_PREVIEW=false
++if [ "${DEVICE}" = "RK3566" ] && [ "${ARCH}" = "aarch64" ] &&
++   [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/libretro/butterflyos-3ds-lr/sources/azahar_libretro.so" ]; then
++  BUTTERFLYOS_3DS_PREVIEW=true
++  PKG_VERSION="butterflyos-3ds-preview"
++fi
+ 
+ PKG_EMUS="amiberry flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
+           ppsspp-sa scummvm-sa touchhle-sa vice-sa"
+@@ -36,6 +43,10 @@
+                 vbam-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr xmil-lr wasm4-lr yabasanshiro-lr"
+ if [ "${ARCH}" = "aarch64" ] && [ "${DEVICE}" = "RK3566" ]; then
+   LIBRETRO_CORES+=" arqgba-lr arqnes-lr arqsnes-lr arqn64-lr ludicrousn64-lr"
++fi
++
++if [ "${BUTTERFLYOS_3DS_PREVIEW}" = "true" ]; then
++  LIBRETRO_CORES+=" butterflyos-3ds-lr"
+ fi
+ 
+ if [ "${DEVICE}" != "RK3566" ]; then
+@@ -191,6 +202,9 @@
+   case ${DEVICE} in
+     RK3576|RK3566|SM8250|SM8550|SM8650|SM8750|S922X|RK3588|SM4450|SM6115|AMD64|SDM845)
+       add_emu_core 3ds azahar azahar-sa true
++      if [ "${BUTTERFLYOS_3DS_PREVIEW}" = "true" ]; then
++        add_emu_core 3ds retroarch butterflyos_3ds false
++      fi
+       add_es_system 3ds
+       install_script "Start Azahar.sh"
+     ;;
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/vertical-check
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/vertical-check
+@@ -54,6 +54,11 @@
+ IS_VERTICAL=false
+ 
+ case "${CURRENT_CORE}" in
++    butterflyos_3ds)
++        if [ "${QUIRK_DEVICE}" = "Anbernic RG DS Plus" ] && [ "${EXTERNAL_DISPLAY_CONNECTED}" = "false" ]; then
++            IS_VERTICAL=true
++        fi
++        ;;
+     # Unconditionally vertical
+     melonds*|desmume|vecx)
+         IS_VERTICAL=true
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
+@@ -253,6 +253,14 @@
+ 
+     ### Configure specific emulator requirements
+     case ${CORE} in
++      butterflyos_3ds)
++        # Keep test saves and core options separate from standalone Azahar.
++        BUTTERFLYOS_3DS_DATA=/storage/.config/butterflyos/3ds
++        mkdir -p "${BUTTERFLYOS_3DS_DATA}/saves" "${BUTTERFLYOS_3DS_DATA}/states"
++        if [ ! -f "${BUTTERFLYOS_3DS_DATA}/core-options.cfg" ]; then
++          cp /usr/config/butterflyos-3ds/core-options.cfg "${BUTTERFLYOS_3DS_DATA}/core-options.cfg"
++        fi
++        ;;
+       freej2me*)
+         ${VERBOSE} && log $0 "Setup freej2me requirements."
+         /usr/bin/freej2me.sh
+@@ -341,6 +349,21 @@
+           sleep 0.1
+         done
+       fi
++    fi
++
++    if [ "${CORE}" = "butterflyos_3ds" ]; then
++      # The r29 core requests GLES3. The stacked layout spans both panels.
++      {
++        echo 'video_driver = "gl"'
++        echo 'video_aspect_ratio_auto = "true"'
++        echo 'video_shader_enable = "false"'
++        echo 'input_overlay_enable = "false"'
++        echo 'sort_savefiles_enable = "false"'
++        echo 'sort_savestates_enable = "false"'
++        printf 'savefile_directory = "%s/saves"\n' "${BUTTERFLYOS_3DS_DATA}"
++        printf 'savestate_directory = "%s/states"\n' "${BUTTERFLYOS_3DS_DATA}"
++        printf 'core_options_path = "%s/core-options.cfg"\n' "${BUTTERFLYOS_3DS_DATA}"
++      } >> "${RETROARCH_APPEND_CONFIG}"
+     fi
+ 
+     ### If setsettings wrote data in the background, grab it and assign it to EXTRAOPTS

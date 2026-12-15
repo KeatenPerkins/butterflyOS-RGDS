@@ -1,0 +1,7 @@
+display_name = "Nintendo - 3DS (ButterflyOS 3DS - Experimental)"
+authors = "Citra, Azahar, Azahar RF, and Peel 3DS contributors"
+supported_extensions = "3ds|3dsx|z3dsx|elf|axf|cci|zcci|cxi|zcxi|app|bcci|bcxi"
+corename = "ButterflyOS 3DS"
+license = "GPLv3"
+systemname = "Nintendo 3DS"
+systemid = "nintendo_3ds"
