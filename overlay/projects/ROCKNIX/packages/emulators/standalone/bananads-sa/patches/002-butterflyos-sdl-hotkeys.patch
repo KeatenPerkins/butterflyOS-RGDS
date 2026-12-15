@@ -91,14 +91,14 @@
                  auto now = std::chrono::steady_clock::now();
                  if (due > now) std::this_thread::sleep_until(due);
                  else if (now - due > frame * 4) due = now;  // too far behind: don't run to catch up
-@@ -233,14 +276,32 @@
+@@ -233,14 +276,31 @@
          });
      }
  
 -    bool previous_start = false;
 +    bool previous_guide = false, used_chord = false;
 +    uint32_t previous_buttons = 0;
-     Uint32 first_start = 0;
+-    Uint32 first_start = 0;
 +    const SDL_JoystickID pad_id = pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
      while (!quit && !emu.stopped() && (!queued || run.load())) {
 +        uint32_t chord_events = 0;
@@ -125,7 +125,7 @@
              else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
                  bool down = e.type == SDL_KEYDOWN;
                  SDL_Keycode k = e.key.keysym.sym;
-@@ -289,23 +350,73 @@
+@@ -289,23 +350,70 @@
                  SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
                  SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X,
              };
@@ -145,9 +145,7 @@
 +            pad_keys &= ~(1u << 12);
 +            if (guide && !previous_guide) used_chord = false;
 +            if (chords & (1u << 3)) {
-+                const Uint32 now = SDL_GetTicks();
-+                if (first_start && now - first_start <= 2000) quit = true;
-+                first_start = now;
++                quit = true;
 +                used_chord = true;
 +            }
 +            if (!paused) {
@@ -170,7 +168,7 @@
 +                        if (queued) in_touch = -1; else emu.release_touch();
 +                    }
 +                }
-                 first_start = 0;
+-                first_start = 0;
 -            if (guide && start && !previous_start) {
 -                const Uint32 now = SDL_GetTicks();
 -                if (first_start && now - first_start <= 2000)

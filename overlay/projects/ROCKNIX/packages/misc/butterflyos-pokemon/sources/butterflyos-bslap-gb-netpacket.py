@@ -30,7 +30,7 @@ NOTICE = ('Gen 1/2 single-instance test: each device runs its own Game Boy. '
           'Only link-cable messages cross your local network; ROMs and saves are '
           'not exchanged. This backend is not yet release-qualified.\n\n'
           'Save normally on BOTH games after leaving the Cable Club. '
-          'Menu + Start twice exits. A validated local save returns after a clean '
+          'Menu + Start exits. A validated local save returns after a clean '
           'exit. Original save and clock backups remain in the session folder.')
 rom_code, digest, validate_save = dual.rom_code, dual.digest, dual.validate_save
 

@@ -1,0 +1,234 @@
+--- a/es-app/src/views/ViewController.h
++++ b/es-app/src/views/ViewController.h
+@@ -8,6 +8,8 @@
+ #include <vector>
+ #include <functional>
+ 
++class ImageComponent;
++class TextComponent;
+ class IGameListView;
+ class ISimpleGameListView;
+ class SystemData;
+@@ -127,6 +129,16 @@
+ 
+ 	std::shared_ptr<GuiComponent> mCurrentView;
+ 	std::map< SystemData*, std::shared_ptr<IGameListView> > mGameListViews;
++	void renderListPreview(const Transform4x4f& transform, SystemData* section, IGameListView* list);
++	float mListPreviewFade = 0.0f;
++	std::string mListPreviewImagePath;
++	std::string mListPreviewThemePath;
++	Vector2f mListPreviewSize = Vector2f::Zero();
++	FileData* mListPreviewCursor = nullptr;
++	SystemData* mListPreviewSection = nullptr;
++	std::unique_ptr<ImageComponent> mListPreviewImage;
++	std::vector<std::unique_ptr<ImageComponent>> mListPreviewFooter;
++	std::vector<std::unique_ptr<TextComponent>> mListPreviewText;
+ 	std::shared_ptr<SystemView> mSystemListView;
+ 	
+ 	Transform4x4f mCamera;
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -1,6 +1,10 @@
+ #include "views/ViewController.h"
+ 
+ #include "animations/Animation.h"
++#include "components/ImageComponent.h"
++#include "components/TextComponent.h"
++#include "resources/ResourceManager.h"
++#include "utils/FileSystemUtil.h"
+ #include "animations/LambdaAnimation.h"
+ #include "animations/LaunchAnimation.h"
+ #include "animations/MoveCameraAnimation.h"
+@@ -1006,6 +1010,8 @@
+ 	return false;
+ }
+ 
++static bool usesListPreview(SystemData* section);
++
+ void ViewController::update(int deltaTime)
+ {
+ 	if (Settings::getInstance()->getBool("ButterflyDualScreen") && mState.viewing == SYSTEM_SELECT && mWindow->peekGui() == this)
+@@ -1017,6 +1023,11 @@
+ 			mWindow->pushGui(new GuiMenu(mWindow, false, true));
+ 		}
+ 	}
++	const bool preview = Settings::getInstance()->getBool("ButterflyDualScreen") &&
++		mSystemListView && (mState.viewing == SYSTEM_SELECT || mState.viewing == GAME_LIST) &&
++		usesListPreview(getSelectedSystem());
++	const float step = deltaTime / 120.0f;
++	mListPreviewFade = std::max(0.0f, std::min(1.0f, mListPreviewFade + (preview ? step : -step)));
+ 	mSize = Vector2f(Renderer::getScreenWidth(), Renderer::getScreenHeight());
+ 
+ 	if (mCurrentView)
+@@ -1043,6 +1054,131 @@
+ 	}
+ }
+ 
++static bool usesListPreview(SystemData* section)
++{
++	if (!section || !ButterflyAppearance::restricted() ||
++		!Settings::getInstance()->getBool("ButterflyGameListAsList"))
++		return false;
++	const auto& name = section->getName();
++	return name == "games" || name == "favorites" || name == "auto-favorites";
++}
++
++void ViewController::renderListPreview(const Transform4x4f& transform, SystemData* section, IGameListView* list)
++{
++	const float width = Renderer::getScreenWidth();
++	const float height = Renderer::getScreenHeight();
++	const auto alpha = static_cast<unsigned char>(255.0f * mListPreviewFade);
++	auto cursor = list ? list->getCursor() : nullptr;
++	if (section && (section != mListPreviewSection || cursor != mListPreviewCursor))
++	{
++		mListPreviewSection = section;
++		mListPreviewCursor = cursor;
++		if (!mListPreviewImage)
++			mListPreviewImage = std::make_unique<ImageComponent>(mWindow);
++		if (mListPreviewText.empty())
++			for (int i = 0; i < 4; ++i)
++				mListPreviewText.emplace_back(std::make_unique<TextComponent>(mWindow));
++
++		if (mListPreviewThemePath.empty())
++			mListPreviewThemePath = Utils::FileSystem::getParent(ThemeData::getThemeFromCurrentSet("")) +
++				"/assets/";
++
++		auto source = cursor ? cursor->getSourceFileData() : nullptr;
++		const bool game = source && source->getType() == GAME;
++		std::string path = game ? source->getThumbnailPath(false) : "";
++		if (game && path.empty())
++			path = source->getImagePath();
++		if (path.empty() && source && source->getSystem() && !source->isPlaceHolder())
++		{
++			auto card = mListPreviewThemePath + "console-cards/" + source->getSystem()->getThemeFolder() + ".png";
++			if (ResourceManager::getInstance()->fileExists(card))
++				path = card;
++		}
++		if (mListPreviewImagePath != path)
++		{
++			mListPreviewImagePath = path;
++			mListPreviewImage->setImage(path, false);
++		}
++
++		auto sections = mSystemListView->getObjects();
++		const auto index = mSystemListView->getCursorIndex();
++		auto neighbor = [&](int step) -> std::string {
++			const int count = static_cast<int>(sections.size());
++			if (count < 2 || index < 0 || index >= count)
++				return "";
++			return sections[(index + step + count) % count]->getFullName();
++		};
++		const std::string left = neighbor(-1);
++		const std::string right = neighbor(1);
++		const std::string title = cursor && !cursor->isPlaceHolder() &&
++			(game || path.empty()) ? cursor->getName() : "";
++		const std::string labels[] = {title, left, section->getFullName(), right};
++		for (size_t i = 0; i < mListPreviewText.size(); ++i)
++			if (mListPreviewText[i]->getText() != labels[i])
++				mListPreviewText[i]->setText(labels[i]);
++	}
++
++	Renderer::setMatrix(transform);
++	Renderer::drawRect(0, 0, width, height, 0x08142600 | alpha);
++	const Vector2f screenSize(width, height);
++	const bool resize = screenSize != mListPreviewSize;
++	if (mListPreviewFooter.empty() && !mListPreviewThemePath.empty())
++	{
++		for (const char* asset : {"help-strip.svg", "button_l1.png", "button_r1.png"})
++		{
++			auto image = std::make_unique<ImageComponent>(mWindow);
++			image->setImage(mListPreviewThemePath + asset);
++			mListPreviewFooter.emplace_back(std::move(image));
++		}
++	}
++	if (mListPreviewFooter.size() == 3 && resize)
++	{
++		mListPreviewFooter[0]->setPosition(width * .035f, height * .887f);
++		mListPreviewFooter[0]->setResize(width * .93f, height * .085f);
++		mListPreviewFooter[1]->setPosition(width * .052f, height * .907f);
++		mListPreviewFooter[2]->setPosition(width * .893f, height * .907f);
++		for (size_t i = 1; i < 3; ++i)
++			mListPreviewFooter[i]->setMaxSize(width * .055f, height * .045f);
++	}
++	for (auto& image : mListPreviewFooter)
++	{
++		image->setOpacity(alpha);
++		image->render(transform);
++	}
++
++	if (mListPreviewImage && resize)
++	{
++		mListPreviewImage->setOrigin(.5f, .5f);
++		mListPreviewImage->setPosition(width * .5f, height * .42f);
++		mListPreviewImage->setMaxSize(width * .77f, height * .69f);
++	}
++	if (mListPreviewImage && !mListPreviewImagePath.empty())
++	{
++		mListPreviewImage->setOpacity(alpha);
++		mListPreviewImage->render(transform);
++	}
++
++	const float positions[] = {.04f, .12f, .36f, .65f};
++	const float widths[] = {.92f, .23f, .28f, .23f};
++	for (size_t i = 0; i < mListPreviewText.size(); ++i)
++	{
++		auto& text = mListPreviewText[i];
++		if (resize)
++		{
++			auto font = Font::get(static_cast<int>(height * (i == 1 || i == 3 ? .027f : .037f)));
++			text->setFont(font);
++			text->setSize(width * widths[i], font->getHeight());
++			text->setHorizontalAlignment(ALIGN_CENTER);
++			text->setPosition(width * positions[i], height * (i == 0 ? .785f : (i == 2 ? .908f : .917f)));
++			text->setColor(i == 1 || i == 3 ? 0xa5b6d1ff : 0xf4f8ffff);
++		}
++		text->setOpacity(alpha);
++		text->render(transform);
++	}
++	if (mListPreviewImage)
++		mListPreviewSize = screenSize;
++}
++
+ void ViewController::render(const Transform4x4f& parentTrans)
+ {
+ 	if (Settings::getInstance()->getBool("ButterflyDualScreen") &&
+@@ -1051,7 +1187,7 @@
+ 		auto system = getSelectedSystem();
+ 		if (system != nullptr)
+ 		{
+-			std::shared_ptr<GuiComponent> bottom;
++			std::shared_ptr<IGameListView> bottom;
+ 			if (system->getName() != "settings")
+ 				bottom = getGameListView(system);
+ 			bool rendered = Renderer::renderSecondary([&]() {
+@@ -1068,7 +1204,13 @@
+ 			{
+ 				auto transform = parentTrans;
+ 				transform.translate(-mSystemListView->getPosition());
+-				mSystemListView->render(transform);
++				if (mListPreviewFade < 1.0f)
++					mSystemListView->render(transform);
++				if (mListPreviewFade > 0.0f)
++				{
++					const bool preview = usesListPreview(system);
++					renderListPreview(parentTrans, preview ? system : nullptr, preview ? bottom.get() : nullptr);
++				}
+ 				return;
+ 			}
+ 		}
+@@ -1249,6 +1391,15 @@
+ 
+ void ViewController::reloadAll(Window* window, bool reloadTheme)
+ {
++	mListPreviewThemePath.clear();
++	mListPreviewImagePath.clear();
++	mListPreviewImage.reset();
++	mListPreviewFooter.clear();
++	mListPreviewText.clear();
++	mListPreviewFade = 0.0f;
++	mListPreviewSize = Vector2f::Zero();
++	mListPreviewCursor = nullptr;
++	mListPreviewSection = nullptr;
+ 	if (reloadTheme)
+ 		Renderer::resetCache();
+ 

@@ -520,6 +520,7 @@ int main(int argc, char **argv) {
     SDL_free(base);
     int game = -1, page = 0;
     bool running = true;
+    bool exit_tool = false;
     struct pd_canvas canvas;
     pd_canvas_init(&canvas, WIDTH, HEIGHT, pixels);
     while (running) {
@@ -530,7 +531,12 @@ int main(int argc, char **argv) {
         SDL_RenderPresent(renderer);
         SDL_Event e;
         if (!SDL_WaitEventTimeout(&e, 50)) continue;
-        if (e.type == SDL_QUIT) running = false;
+        if (e.type == SDL_QUIT ||
+            (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE &&
+             e.window.windowID == SDL_GetWindowID(window))) {
+            exit_tool = true;
+            running = false;
+        }
         if (brand && e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_EXPOSED &&
             e.window.windowID == SDL_GetWindowID(SDL_RenderGetWindow(brand))) draw_brand(brand);
         if (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_BACKSPACE)) {
@@ -547,7 +553,7 @@ int main(int argc, char **argv) {
         if (e.type == SDL_MOUSEBUTTONUP) drag = -1;
     }
     SDL_Quit();
-    if (argc == 3) {
+    if (argc == 3 && !exit_tool) {
         execl(argv[1], argv[1], "--data", argv[2], (char *)NULL);
         perror(argv[1]);
         return 1;

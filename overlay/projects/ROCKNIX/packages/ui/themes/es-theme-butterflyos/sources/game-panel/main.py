@@ -15,7 +15,7 @@ import time
 sys.path.insert(0, '/usr/share/lowerdeck')
 import sdl2 as sdl
 
-from keyboard import MODIFIERS, SHIFT_LABELS, VirtualKeyboard, computer_keyboard, keys
+from keyboard import SHIFT_LABELS, VirtualKeyboard, computer_keyboard, keyboard_profile, keys, modifiers
 
 WIDTH, HEIGHT = 1024, 768
 BG = (8, 19, 38, 255)
@@ -23,14 +23,13 @@ PANEL = (18, 41, 72, 255)
 ACCENT = (16, 217, 255, 255)
 TEXT = (235, 242, 255, 255)
 MUTED = (160, 184, 212, 255)
-KEYS = tuple(keys())
 KEYBOARD_TAB = (650, 697, 150, 52)
 KEYBOARD_BACK = (802, 20, 190, 53)
 BUTTONS = [('Menu', 'M', 'MENU_TOGGLE'), ('Fast-forward', 'M + R1', 'FAST_FORWARD'),
            ('FPS counter', 'M + X', 'FPS_TOGGLE'), ('Save state', 'M + R2', 'SAVE_STATE'),
            ('Load state', 'M + L1', 'LOAD_STATE'), ('Rewind step', 'M + L2', 'REWIND'),
            ('Previous slot', 'M + Left', 'STATE_SLOT_MINUS'),
-           ('Next slot', 'M + Right', 'STATE_SLOT_PLUS'), ('Quit game', 'M + Start twice', 'QUIT')]
+           ('Next slot', 'M + Right', 'STATE_SLOT_PLUS'), ('Quit game', 'M + Start', 'QUIT')]
 
 
 def button_rect(index):
@@ -42,11 +41,11 @@ def contains(rect, x, y):
     return left <= x < left + width and top <= y < top + height
 
 
-def hit(x, y, keyboard=False):
-    if keyboard:
+def hit(x, y, keyboard_layout=None):
+    if keyboard_layout is not None:
         if contains(KEYBOARD_BACK, x, y):
             return 'controls'
-        return next((code for _, code, rect in KEYS if contains(rect, x, y)), None)
+        return next((code for _, code, rect in keyboard_layout if contains(rect, x, y)), None)
     if contains(KEYBOARD_TAB, x, y):
         return 'keyboard'
     for index in range(len(BUTTONS)):
@@ -131,12 +130,15 @@ class Status:
 
 
 class Panel:
-    def __init__(self, pid, rom, keyboard_default=False):
+    def __init__(self, pid, rom, keyboard_default=False, core=""):
         self.pid, self.rom = pid, rom
         self.status = Status(pid)
         self.pending = None
         self.message = 'Load, replace and quit require a second tap.'
         self.pressed = None
+        self.keyboard_profile = keyboard_profile(core)
+        self.keyboard_layout = tuple(keys(self.keyboard_profile))
+        self.modifier_keys = modifiers(self.keyboard_profile)
         self.keyboard_mode = False
         self.keyboard_device = None
         self.keyboard_modifiers = set()
@@ -277,7 +279,7 @@ class Panel:
         self.message = 'Load, replace and quit require a second tap.'
 
     def keyboard_key(self, code):
-        if code in MODIFIERS:
+        if code in self.modifier_keys:
             self.keyboard_modifiers.symmetric_difference_update({code})
             return
         game_focus = self.status.values.get('game_focus')
@@ -294,9 +296,9 @@ class Panel:
                 self.message = 'The game window is unavailable.'
                 return
             if self.keyboard_device is None:
-                self.keyboard_device = VirtualKeyboard()
+                self.keyboard_device = VirtualKeyboard(self.keyboard_layout)
             self.keyboard_device.press(code, self.keyboard_modifiers)
-            self.message = 'Shift, Ctrl and Alt apply to the next key.'
+            self.message = 'Modifier keys apply to the next key.'
         except OSError:
             self.message = 'The touch keyboard is unavailable.'
         finally:
@@ -308,11 +310,11 @@ class Panel:
         self.fill(KEYBOARD_BACK, PANEL)
         self.text('Game controls', 0, 32, 21, center=897)
         self.text(self.message, 0, 34, 21, MUTED, center=512)
-        for label, code, rect in KEYS:
+        for label, code, rect in self.keyboard_layout:
             left, top, width, height = rect
             active = code in self.keyboard_modifiers or code == self.pressed
             self.fill(rect, ACCENT if active else PANEL)
-            label = SHIFT_LABELS.get(label, label) if 42 in self.keyboard_modifiers else label
+            label = SHIFT_LABELS.get(label, label) if 42 in self.keyboard_modifiers and self.keyboard_profile not in ('fuse', 'vice', 'plus4') else label
             self.text(label, 0, top + (height - 21) // 2, 21, BG if active else TEXT,
                       center=left + width // 2)
         sdl.RenderPresent(self.renderer)
@@ -372,7 +374,7 @@ class Panel:
                         mouse = ctypes.cast(ctypes.byref(event), ctypes.POINTER(sdl.MouseButtonEvent)).contents
                         if mouse.button != 1:
                             continue
-                        index = hit(mouse.x, mouse.y, self.keyboard_mode)
+                        index = hit(mouse.x, mouse.y, self.keyboard_layout if self.keyboard_mode else None)
                         if event.type == sdl.EVENT_MOUSEBUTTONDOWN:
                             self.pressed = index
                         else:
@@ -397,7 +399,7 @@ class Panel:
                     if self.status.values['game_focus'] == 'false':
                         self.status.commands.put(('SET_OPTION game_focus on', 0))
                         self.restore_focus = True
-                    self.message = 'Shift, Ctrl and Alt apply to the next key.'
+                    self.message = 'Modifier keys apply to the next key.'
                 state = (repr(self.status.values), None if self.status.fps is None else round(self.status.fps, 1),
                          self.pressed, self.message, self.thumbnail_key, self.keyboard_mode, tuple(sorted(self.keyboard_modifiers)))
                 if state != last:
@@ -436,7 +438,7 @@ def main():
     args = parser.parse_args()
     if args.platform == 'nds' or args.ra_pid <= 0 or not alive(args.ra_pid):
         return
-    panel = Panel(args.ra_pid, args.rom, computer_keyboard(args.platform, args.core))
+    panel = Panel(args.ra_pid, args.rom, computer_keyboard(args.platform, args.core), args.core)
     signal.signal(signal.SIGTERM, lambda *_: setattr(panel, 'running', False))
     signal.signal(signal.SIGINT, lambda *_: setattr(panel, 'running', False))
     panel.run()

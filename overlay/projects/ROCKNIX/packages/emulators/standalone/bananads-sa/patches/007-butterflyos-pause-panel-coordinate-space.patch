@@ -2,7 +2,7 @@
 +++ b/bananads/src/frontend_sdl.cpp
 @@ -186,18 +186,15 @@
      const char* settings_rows[] = {"State slot", "FPS overlay", "Blow into mic", "Back"};
-     const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "", "M + Start twice"};
+     const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "", "M + Start"};
      SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
 -    const int menu_height = dual ? 192 : 384;
 +    // Rasterize text for the 1024x768 panel while sharing SDL's logical

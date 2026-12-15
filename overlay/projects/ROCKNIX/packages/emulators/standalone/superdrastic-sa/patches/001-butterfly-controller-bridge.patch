@@ -50,7 +50,7 @@
 +        key_add("M + L1", "Load state");
 +        key_add("M + R1", "Toggle fast-forward");
 +        key_add("M + SELECT", "Swap screens");
-+        key_add("M + START twice", "Quit");
++        key_add("M + START", "Quit");
 +        return;
 +    }
      ctl_keys("MENU", k, sizeof k);

@@ -1,5 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
+export BUTTERFLYOS_EXIT_WINDOW=1
 case "$1" in
   "/storage/.config/modules/Start ScummVM.sh")
     export SDL_TOUCH_MOUSE_EVENTS=1

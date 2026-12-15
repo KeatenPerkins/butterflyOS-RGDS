@@ -10,7 +10,7 @@
 +		const bool list = Settings::getInstance()->getBool("ButterflyGameListAsList");
 +		layout->add(_("GRID"), "grid", !list);
 +		layout->add(_("LIST"), "basic", list);
-+		s->addWithDescription(_("GAME LIST LAYOUT"), _("Choose tiles or a text list inside game systems and Favorites."), layout);
++		s->addWithDescription(_("GAME LIST LAYOUT"), _("Choose tiles or a text list in Games and Favorites."), layout);
 +		s->addSaveFunc([s, layout] {
 +			if (Settings::getInstance()->setBool("ButterflyGameListAsList", layout->getSelected() == "basic"))
 +				s->setVariable("reloadAll", true);
@@ -28,8 +28,8 @@
  	{
 -		viewPreference = "grid";
 +		const auto& name = system->getName();
-+		const bool games = name == "favorites" || name == "auto-favorites" ||
-+			(system->isGameSystem() && !system->isGroupSystem() && name != "games" &&
++		const bool games = name == "games" || name == "favorites" || name == "auto-favorites" ||
++			(system->isGameSystem() && !system->isGroupSystem() &&
 +				name != "tools" && name != "mplayer" && name != "settings");
 +		viewPreference = games && Settings::getInstance()->getBool("ButterflyGameListAsList") &&
 +			system->getTheme()->hasView("basic") ? "basic" : "grid";

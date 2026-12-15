@@ -52,3 +52,22 @@ Spectrum or CPC, then check a DOS game for punctuation, arrows, and a modifier
 chord. Return to Game controls and verify the normal shortcuts and game exit.
 Use an ordinary console game to check that its panel still starts with Game
 controls.
+
+
+### Computer-specific keyboard keys
+
+The touch keyboard uses the active RetroArch core to label special keys.
+
+| Core | Keys |
+| --- | --- |
+| VICE C64, C128, and VIC-20 | RUN/STOP, RESTORE, CLR/HOME, DEL |
+| VICE Plus/4 and C16 | RUN/STOP, CLR/HOME, DEL |
+| Caprice32 | COPY |
+| Fuse | CAPS SHIFT and SYM SHIFT |
+| Atari800 | OPTION, SELECT, START, HELP |
+| PUAE | HELP, Left Amiga, Right Amiga |
+| Hatari | UNDO |
+| blueMSX | GRAPH, STOP, SELECT |
+
+DOS and cores without a dedicated layout use the standard keyboard. For
+the Spectrum, tap CAPS SHIFT or SYM SHIFT, then tap the key to combine with it.

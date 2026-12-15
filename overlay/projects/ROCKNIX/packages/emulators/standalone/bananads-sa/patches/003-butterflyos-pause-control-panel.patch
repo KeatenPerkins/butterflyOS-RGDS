@@ -4,7 +4,7 @@
  
      const char* menu_rows[] = {"Resume", "Save state 1", "Load state 1", "Quit game"};
 -    SDL_Texture* menu_labels[4]{};
-+    const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "M + Start twice"};
++    const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "M + Start"};
      SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
      const bool ttf_ready = TTF_Init() == 0;
 -    if (ttf_ready) {

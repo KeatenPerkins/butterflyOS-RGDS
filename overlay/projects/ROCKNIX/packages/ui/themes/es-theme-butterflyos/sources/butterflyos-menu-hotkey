@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import select
 import socket
 import struct
@@ -154,6 +155,46 @@ def send_emulator_command(endpoint, action):
         pass
 
 
+def close_launched_window():
+    """Request a normal window close for a game or tool owned by our launchers."""
+    try:
+        es_pid = subprocess.check_output(['pidof', 'emulationstation'], text=True, timeout=1).split()[0]
+        environment = Path('/proc', es_pid, 'environ').read_bytes().split(b'\0')
+        sway_socket = next(value.split(b'=', 1)[1] for value in environment if value.startswith(b'SWAYSOCK='))
+        sway = ['swaymsg', '-s', os.fsdecode(sway_socket)]
+        tree = json.loads(subprocess.check_output(sway + ['-t', 'get_tree'], timeout=1))
+    except (OSError, ValueError, IndexError, StopIteration, subprocess.SubprocessError):
+        return
+
+    candidates = []
+    nodes = [tree]
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(node.get('nodes', []))
+        nodes.extend(node.get('floating_nodes', []))
+        if not isinstance(node.get('pid'), int) or not isinstance(node.get('id'), int):
+            continue
+        proc = Path('/proc', str(node['pid']))
+        try:
+            environment = (proc / 'environ').read_bytes().split(b'\0')
+            cgroup = (proc / 'cgroup').read_text()
+        except OSError:
+            continue
+        if b'BUTTERFLYOS_EXIT_WINDOW=1' not in environment and not re.search(r'/games\.slice/game-\d+\.scope(?:/|$)', cgroup, re.MULTILINE):
+            continue
+        # The editor has a second window for its logo. Target the interactive window.
+        editor = node.get('name') == 'PokeDaisy EV Editor'
+        candidates.append((editor, bool(node.get('focused')), node['id']))
+
+    if candidates:
+        _, _, window = max(candidates)
+        try:
+            subprocess.run(sway + [f'[con_id={window}] kill'], timeout=1,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
 def builtin_device():
     for entry in Path('/sys/class/input').glob('event*'):
         device = entry / 'device'
@@ -172,22 +213,25 @@ class Hotkeys:
         self.menu, self.legacy, self.chords = menu, legacy, chords
         self.ds = ds
         self.analog_triggers = legacy or analog_triggers
-        self.armed = self.used = False
-        self.exit_press = None
+        self.armed = self.used = self.exit_sent = False
         self.triggers = {}
         self.thresholds = thresholds or {2: (256, 768), 5: (256, 768)}
 
-    def event(self, kind, code, value, now=None):
-        now = time.monotonic() if now is None else now
+    def event(self, kind, code, value):
         if kind == 1 and code == self.menu:
             if value == 1:
-                self.armed, self.used = True, False
+                self.armed, self.used, self.exit_sent = True, False, False
             elif value == 0 and self.armed:
                 self.armed = False
                 if not self.used:
-                    self.exit_press = None
                     return 'MENU_TOGGLE'
             return None
+        start = 311 if self.legacy else 315
+        if kind == 1 and code == start and value == 1 and self.armed:
+            if self.exit_sent:
+                return None
+            self.used = self.exit_sent = True
+            return 'QUIT'
         if not self.chords:
             return None
         command = None
@@ -199,14 +243,6 @@ class Hotkeys:
                 mapping.update({313: 'SAVE_STATE', 312: 'REWIND'})
             if self.ds:
                 mapping[310 if self.legacy else 314] = 'SWAP_SCREENS'
-            start = 311 if self.legacy else 315
-            if code == start:
-                self.used = True
-                if self.exit_press is not None and now - self.exit_press <= 2:
-                    self.exit_press = None
-                    return 'QUIT'
-                self.exit_press = now
-                return None
             command = mapping.get(code)
         elif kind == 3 and code == 16 and value and self.armed:
             command = 'STATE_SLOT_PLUS' if value > 0 else 'STATE_SLOT_MINUS'
@@ -221,7 +257,6 @@ class Hotkeys:
                 self.triggers[code] = False
         if command:
             self.used = True
-            self.exit_press = None
         return command
 
 
@@ -257,20 +292,19 @@ def daemon():
                 if not current:
                     current, saturn_endpoint = saturn_session()
                     full_hotkeys = bool(saturn_endpoint)
+                current = current or 'window'
                 wanted = {}
-                builtin = None
-                if current:
-                    for node, (key, name) in external_devices().items():
-                        try:
-                            code = int(json.loads((CONFIG / (key + '.json')).read_text())['key_code'])
-                            # This controller's tested legacy Linux layout uses BTN_C/BTN_Z for L1/R1.
-                            legacy = name == '8BitDo SN30 Pro+'
-                            wanted[node] = (code, legacy, full_hotkeys)
-                        except (OSError, ValueError, KeyError):
-                            continue
-                    builtin = builtin_device() if full_hotkeys else None
-                    if builtin:
-                        wanted[builtin] = (316, False, True)
+                for node, (key, name) in external_devices().items():
+                    try:
+                        code = int(json.loads((CONFIG / (key + '.json')).read_text())['key_code'])
+                        # This controller's tested legacy Linux layout uses BTN_C/BTN_Z for L1/R1.
+                        legacy = name == '8BitDo SN30 Pro+'
+                        wanted[node] = (code, legacy, full_hotkeys)
+                    except (OSError, ValueError, KeyError):
+                        continue
+                builtin = builtin_device()
+                if builtin:
+                    wanted[builtin] = (316, False, full_hotkeys)
                 for node in list(readers):
                     if current != session or node not in wanted or readers[node][1] != wanted[node]:
                         os.close(readers.pop(node)[0])
@@ -307,7 +341,12 @@ def daemon():
                         elif saturn_endpoint:
                             if action in ('MENU_TOGGLE', 'SAVE_STATE', 'LOAD_STATE', 'QUIT'):
                                 send_emulator_command(saturn_endpoint, action)
-                        elif action:
+                        elif session == 'window':
+                            if action == 'QUIT':
+                                close_launched_window()
+                        elif action == 'QUIT' and not readers[node][1][2]:
+                            close_launched_window()
+                        elif action and (node != builtin or readers[node][1][2]):
                             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as command:
                                 command.sendto((action + '\n').encode(), ('127.0.0.1', 55355))
                 except OSError:

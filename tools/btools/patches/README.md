@@ -36,7 +36,7 @@ in the committed patch.
 | Two SDL windows and pointer routing | `linux/main.c` — `companion_video`, `pointer_for_window`, `environment`; `linux/rgds_companion_video.h` defines the private RGB565 frame and capability commands shared with the core. |
 | Always-visible lower panel, independent dimensions, touch and pause | `libretro/pd_libretro.c` — `split_companion`, `choose_canvas`, `touch_poll`, `draw_companion`, `present_split_companion`, `retro_run`. This common source builds into both mGBA and armGBA cores. |
 | Top display aspect, HUD and borders | `libretro/pd_libretro.c` handles the Expand default for a fresh settings file and suppresses the gameplay HUD in split mode. `app/src/main/cpp/pk_wide_gb.c` and `pk_wide.c` implement black margins where the map cannot extend. The two libretro CMake recipes enable those flags. |
-| ButterflyOS hotkeys | `linux/main.c` — `rgdsHotkeys`, `rgdsKeys`, `hotkeys_held`, `ffLocked`, `exitAt`. |
+| ButterflyOS hotkeys | `linux/main.c` — `rgdsHotkeys`, `rgdsKeys`, `hotkeys_held`, `ffLocked`. |
 | Party summary | `3ds/core/pd_ui_party.c` — `pd_ui_summary_page`, `summary_type_color`, `native_summary_icon`, `party_slot`. Smaller text, colored type labels, adjusted dividers, compact dual-type badges, centered sprite bounds, and a red-and-white fallback for unset Poké Ball palettes. |
 | Bag and machine details | `3ds/core/pd_ui_bag.c` — `bag_machine`, `description`; `3ds/core/pd_gb_machines.h` holds verified retail Gen 1/2 data from pret's item and move tables. Retail Gen 3 uses the upstream save/move tables. Don’t infer a hack's mapping from a retail item ID. |
 | Dex and Map | `3ds/core/pd_ui_dex.c` — `pd_ui_dex_filters` fits four filters in the compact sidebar. `libretro/pd_libretro.c` suppresses orange focus boxes for Dex filters and Bag rows. `3ds/core/pd_ui_map.c` and `pd_ui.h` use `hideMapShortcuts` for **Places** and **Me**. |
@@ -55,7 +55,7 @@ while idle at normal speed. The upper aspect can change independently of the
 lower panel and touch coordinates. Keep the safeguards for actions that affect
 the game. The non-DS profile uses **M + R1** fast-forward toggle, **M + L1** load,
 **M + R2** save, **M + L2** rewind when enabled, **M + X** menu, and
-**M + Start twice** to exit.
+**M + Start** to exit.
 
 ## Rebase and build
 
@@ -147,3 +147,7 @@ the game. The non-DS profile uses **M + R1** fast-forward toggle, **M + L1** loa
   draft in `KeatenPerkins/ButterflyOS-Tools`. Compare all uploaded asset sizes
   and SHA-256 digests before publishing. Verify the unauthenticated latest
   catalog and perform a real refresh and install. Only publish when authorized.
+
+### Next PokéDaisy version
+
+In the EV editor, map controller **B** to the existing Back action. It should dismiss a confirmation or step back one screen, then close the EV editor and return to PokéDaisy when pressed from the editor’s main screen. Back should never apply pending EV edits.

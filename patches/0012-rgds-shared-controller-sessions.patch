@@ -44,7 +44,7 @@
              case ${PLATFORM} in
 --- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
 +++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
-@@ -299,6 +299,19 @@
+@@ -299,6 +299,20 @@
      fi
      ${VERBOSE} && log $0 "Execute setsettings (${PLATFORM} ${ROMNAME} ${CORE} --controllers=${CONTROLLERCONFIG} --autosave=${AUTOSAVE} --snapshot=${SNAPSHOT})"
      (/usr/bin/setsettings.sh "${PLATFORM}" "${ROMNAME}" "${CORE}" --controllers="${CONTROLLERCONFIG}" --autosave="${AUTOSAVE}" --snapshot="${SNAPSHOT}" >${SET_SETTINGS_TMP})
@@ -57,6 +57,7 @@
 +      if grep -Eq '^input_joypad_driver[[:space:]]*=[[:space:]]*"udev"' "${RETROARCH_TEMP_CONFIG}"; then
 +        export BUTTERFLYOS_SHARED_PLAYER1=1
 +      fi
++      echo 'quit_press_twice = "false"' >> "${RETROARCH_APPEND_CONFIG}"
 +      echo 'network_cmd_enable = "true"' >> "${RETROARCH_APPEND_CONFIG}"
 +      echo 'network_cmd_port = "55355"' >> "${RETROARCH_APPEND_CONFIG}"
 +      echo 'network_cmd_bind_address = "127.0.0.1"' >> "${RETROARCH_APPEND_CONFIG}"
@@ -64,3 +65,14 @@
  
      ### Enable RetroArch Network Control for this session on dual-screen devices
      ### so the bottom-screen UI can forward save-state / load-state / resume commands.
+--- a/projects/ROCKNIX/packages/emulators/libretro/retroarch/sources/RK3566/retroarch.cfg
++++ b/projects/ROCKNIX/packages/emulators/libretro/retroarch/sources/RK3566/retroarch.cfg
+@@ -626,7 +626,7 @@
+ quick_menu_show_take_screenshot = "true"
+ quick_menu_show_undo_save_load_state = "false"
+ quit_on_close_content = "0"
+-quit_press_twice = "true"
++quit_press_twice = "false"
+ record_driver = "null"
+ recording_config_directory = ""
+ recording_output_directory = "~/roms/screenshots"

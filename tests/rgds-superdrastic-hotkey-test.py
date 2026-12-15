@@ -48,13 +48,15 @@ class HotkeyTests(unittest.TestCase):
         self.assertIsNone(keys.event(3, 5, -32000))
         self.assertIsNone(keys.event(1, 139, 0))
 
-    def test_exit_requires_two_start_presses(self):
+    def test_exit_requires_menu_and_one_start_press(self):
         for menu, start, legacy in ((316, 315, False), (139, 311, True)):
             keys = module.Hotkeys(menu, legacy=legacy)
+            self.assertIsNone(keys.event(1, start, 1))
             keys.event(1, menu, 1)
-            self.assertIsNone(keys.event(1, start, 1, now=10))
-            self.assertIsNone(keys.event(1, start, 0, now=10.1))
-            self.assertEqual(keys.event(1, start, 1, now=11), 'QUIT')
+            self.assertEqual(keys.event(1, start, 1), 'QUIT')
+            self.assertIsNone(keys.event(1, start, 2))
+            self.assertIsNone(keys.event(1, start, 0))
+            self.assertIsNone(keys.event(1, start, 1))
             self.assertIsNone(keys.event(1, menu, 0))
 
 

@@ -3,6 +3,7 @@
 if [ "${DEVICE_BUTTERFLY_DUAL_MENU}" != "true" ]; then
   exec /usr/bin/runemu.sh "$@"
 fi
+export BUTTERFLYOS_EXIT_WINDOW=1
 touch_mode=game
 platform=
 emulator=

@@ -2,7 +2,7 @@
 +++ b/bananads/src/frontend_sdl.cpp
 @@ -186,10 +186,19 @@
      const char* settings_rows[] = {"State slot", "FPS overlay", "Blow into mic", "Back"};
-     const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "", "M + Start twice"};
+     const char* menu_shortcuts[] = {"M", "M + R2", "M + L1", "", "M + Start"};
      SDL_Renderer* menu_renderer = dual ? bottom_ren : ren;
 +    const int menu_height = dual ? 192 : 384;
 +    const int menu_offset = dual ? 0 : 96;

@@ -248,7 +248,7 @@
    // armGBA's states aren't mGBA's: each core its own file.
    snprintf(ss, sizeof ss, "%s/states/%s%s.ss", root, name, strstr(coreName, "_gba_") ? ".armgba" : "");
    if (strstr(coreName, "_gba_")) {
-@@ -1497,24 +1627,48 @@
+@@ -1497,24 +1627,47 @@
    core.get_system_av_info(&av);
    srcRate = av.timing.sample_rate > 0 ? av.timing.sample_rate : 32768;
    double hz = av.timing.fps > 0 ? av.timing.fps : 59.7275;
@@ -298,7 +298,6 @@
    rewindTick = 0;
 -  bool menuOpen = false, leave = false;
 +  bool menuOpen = false, leave = false, ffLocked = false;
-+  Uint32 exitAt = 0;
    struct pd_menu menu, hkMenu;
    static char rows[M_COUNT][40], hkRows[HK_ACTIONS + 1][40];
    static const char *rowPtrs[M_COUNT], *hkPtrs[HK_ACTIONS + 1];
@@ -313,7 +312,7 @@
      snprintf(rows[M_RESUME], 40, "RESUME");
      snprintf(rows[M_SAVE], 40, "SAVE STATE");
      snprintf(rows[M_LOAD], 40, "LOAD STATE");
-@@ -1566,9 +1722,17 @@
+@@ -1566,9 +1722,11 @@
        hkPtrs[i] = hkRows[i];
      }
      snprintf(hkRows[HK_ACTIONS], 40, "MODIFIER  %s",
@@ -321,14 +320,8 @@
 +             capturing == HK_ACTIONS ? "..." : hotkey_label(rgdsHotkeys ? MENU : hostSet.modifier));
      hkPtrs[HK_ACTIONS] = hkRows[HK_ACTIONS];
      menuConsumed &= held;
-+    if (rgdsModifier && down(START)) {
-+      Uint32 now = SDL_GetTicks();
-+      if (exitAt && now - exitAt <= 2000)
-+        break;
-+      exitAt = now;
-+      menuConsumed |= 1u << START;
-+      notice("M + START again to quit");
-+    }
++    if (rgdsModifier && down(START))
++      break;
      if (inputReset || menuKey || menuChordDown) {
        modifierPending = modifierUsed = false;
        pulseLeft = 0;

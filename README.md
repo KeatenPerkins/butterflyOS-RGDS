@@ -158,7 +158,7 @@ Menu or Guide button for supported in-game shortcuts.
 | RetroArch | **M + R1** | Toggle fast-forward. |
 | RetroArch | **M + R2** | Save a state. |
 | RetroArch | **M + L1** | Load a state. |
-| RetroArch | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
+| RetroArch | **M + Start** | Exit the game. Hold M and tap Start once. |
 | RetroArch | **M + Y** | Toggle the FPS display. |
 | RetroArch | **M + D-pad Left / Right** | Select the previous or next save-state slot. |
 | RetroArch | **M + L2** | Rewind when enabled and supported by the core. |
@@ -166,14 +166,16 @@ Menu or Guide button for supported in-game shortcuts.
 | BananaDS | **M + R1** | Toggle fast-forward. |
 | BananaDS | **M + R2** | Save a state to slot 1. |
 | BananaDS | **M + L1** | Load the state from slot 1. |
-| BananaDS | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
+| BananaDS | **M + Start** | Exit the game. Hold M and tap Start once. |
 | Saturn (standalone Yaba Sanshiro) | **Tap M** | Open or close the emulator menu. |
 | Saturn (standalone Yaba Sanshiro) | **M + R2** | Save a state to slot 0. |
 | Saturn (standalone Yaba Sanshiro) | **M + L1** | Load the state from slot 0 when Hardcore mode allows it. |
-| Saturn (standalone Yaba Sanshiro) | **M + Start twice** | Exit the game. Keep holding M and press Start twice within two seconds. |
-| Bslap Gen 4 and 5 | **M + Start twice** | Exit the multiplayer game. Save in-game first to keep your progress. |
+| Saturn (standalone Yaba Sanshiro) | **M + Start** | Exit the game. Hold M and tap Start once. |
+| Bslap Gen 4 and 5 | **M + Start** | Exit the multiplayer game. Save in-game first to keep your progress. |
+| Standalone emulators and Tools | **M + Start** | Close the game or tool launched from ButterflyOS. |
 
-The RetroArch rows apply when **Autoconfigure RetroArch Hotkeys** is enabled.
+The same exit shortcut applies across all RetroArch cores. The RetroArch rows
+apply when **Autoconfigure RetroArch Hotkeys** is enabled.
 Custom RetroArch bindings can differ. The built-in DualSense profile also lists
 **M + X** for the RetroArch menu, **M + A** for pause and **M + B** for a
 screenshot when using that profile's own hotkey bindings. Other standalone

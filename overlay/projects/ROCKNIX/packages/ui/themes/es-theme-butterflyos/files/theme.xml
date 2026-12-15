@@ -269,7 +269,7 @@
   <view name="basic">
     <textlist name="gamelist">
       <size>0.91 0.65</size>
-      <alignment>center</alignment>
+      <alignment>left</alignment>
     </textlist>
   </view>
 

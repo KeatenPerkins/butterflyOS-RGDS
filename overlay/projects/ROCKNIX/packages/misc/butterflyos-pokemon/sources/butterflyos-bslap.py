@@ -778,7 +778,7 @@ def main():
                                'the host chooses Start. No typing is needed.\n\nChoose Continue '
                                'from the Pokemon title screen, then use the upstairs '
                                'Cable Club to trade or battle. Use the normal game-exit '
-                               'hotkey to return here. In Gen 4 and 5, hold M and tap Start twice.\n\nGen 1 and Gen 2 use the selected '
+                               'hotkey to return here. In Gen 4 and 5, hold M and tap Start once.\n\nGen 1 and Gen 2 use the selected '
                                'Game Boy link backend. The single-instance test runs only '
                                'your own game; SameBoy fallback requires both ROMs on both '
                                'devices. Save in BOTH games before exiting. The room-exit warning applies '
