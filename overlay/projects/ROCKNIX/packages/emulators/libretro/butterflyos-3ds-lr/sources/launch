@@ -22,7 +22,25 @@ systemctl is-active --quiet essway
 touch /run/butterfly3ds-display-handoff
 trap 'if [[ -n "${game_pid:-}" ]]; then kill -TERM "$game_pid" 2>/dev/null || :; wait "$game_pid" || :; fi; exit 0' TERM INT HUP
 systemctl stop essway sway
-modprobe -r mali_kbase
+# Wait for sway and essway to fully stop and release the GPU. systemctl stop
+# returns once the stop is initiated, not once the processes have closed their
+# DRM/Mali file descriptors — unloading mali_kbase immediately races that
+# teardown and fails with "Module mali_kbase is in use", aborting the launch.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  if ! systemctl is-active --quiet essway 2>/dev/null \
+     && ! systemctl is-active --quiet sway 2>/dev/null; then
+    break
+  fi
+  sleep 0.3
+done
+# Retry the Mali unload a few times — a process fd may still be closing even
+# after the units report inactive. Mirrors the hardened restore's approach.
+for attempt in 1 2 3 4 5 6; do
+  if modprobe -r mali_kbase 2>/dev/null; then
+    break
+  fi
+  sleep 0.3
+done
 modprobe panfrost
 udevadm settle --timeout=5 || :
 compgen -G '/dev/dri/renderD*' >/dev/null
