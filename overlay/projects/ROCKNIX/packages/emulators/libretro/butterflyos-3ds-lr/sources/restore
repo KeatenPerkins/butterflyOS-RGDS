@@ -1,72 +1,39 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Restore the Mali driver and display services after a Butterfly3DS session.
-# Runs as ExecStopPost on the butterfly3ds-session scope, so it must be
-# robust even when the emulator was force-killed and its GPU fd may still be
-# draining when we get here.
-[[ -f /run/butterfly3ds-display-handoff ]] || exit 0
-rm -f /run/butterfly3ds-display-handoff
-
-# Give the kernel a moment to release the Panfrost DRM device if the emulator
-# process is still tearing down. Retry the unload a few times — a single
-# attempt can race an fd that is closing, leaving the device "busy" and the
-# swap silently half-done (the original black-screen failure mode).
-panfrost_gone=0
-for attempt in 1 2 3 4 5 6; do
-  if modprobe -r panfrost 2>/dev/null; then
-    panfrost_gone=1
-    break
-  fi
-  # Already gone?
-  if ! lsmod 2>/dev/null | grep -q '^panfrost'; then
-    panfrost_gone=1
-    break
-  fi
-  sleep 0.5
-done
-if ! lsmod 2>/dev/null | grep -q '^panfrost'; then
-  panfrost_gone=1
-fi
-
-# Load Mali. If Panfrost never released the device, mali_kbase may fail to
-# probe — but loading the module still gives the boot path a chance to recover
-# on next reboot. Try a couple of times in case panfrost's release was slow.
-mali_loaded=0
-for attempt in 1 2 3; do
-  if modprobe mali_kbase 2>/dev/null && lsmod 2>/dev/null | grep -q '^mali_kbase'; then
-    mali_loaded=1
-    break
-  fi
+# Run from ExecStopPost, including after a failed or interrupted launch.
+set -u
+marker=/run/butterfly3ds-display-handoff
+[[ -f $marker ]] || exit 0
+gpu=/sys/bus/platform/devices/fde60000.gpu
+socket=/var/run/0-runtime-dir/sway-ipc.0.sock
+log=/storage/.config/butterflyos/3ds-standalone/restore.log
+exec >>"$log" 2>&1
+printf '%s restore started (session result %s)\n' "$(date -Iseconds)" "${SERVICE_RESULT:-unknown}"
+failed() {
+  printf 'Restore failed: %s. Bound GPU driver: %s\n' "$1" "$(readlink "$gpu/driver" || echo none)"
+  dmesg | grep -Ei 'panfrost|mali|fde60000|pm_runtime' | tail -24
+  exit 1
+}
+for attempt in {1..10}; do
+  [[ -d /sys/module/panfrost ]] || break
+  modprobe -r panfrost && break
   sleep 0.3
 done
-
-# Settle DRM/render devices before touching the compositor so Sway does not
-# race a GPU that is still probing.
-udevadm settle --timeout=5 2>/dev/null || :
-# Panfrost and Mali both expose renderD128; wait for it to reappear after the swap.
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-  [ -c /dev/dri/renderD128 ] && break
-  sleep 0.3
+[[ ! -d /sys/module/panfrost ]] || failed 'Panfrost is still in use'
+modprobe mali_kbase || failed 'loading mali_kbase'
+for attempt in {1..30}; do
+  [[ -c /dev/mali0 && "$gpu/driver" -ef /sys/bus/platform/drivers/mali ]] && break
+  sleep 0.1
 done
-
-# Start the compositor first and wait for it to be ready, then start ES.
-# Starting both at once lets ES race a compositor that is still coming up
-# (the same class of bug as sway-touch ordering).
-systemctl start sway 2>/dev/null
-ready=0
-for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-  if systemctl is-active --quiet sway 2>/dev/null \
-     && [ -S /var/run/0-runtime-dir/sway-ipc.0.sock ]; then
-    ready=1
-    break
+[[ -c /dev/mali0 && "$gpu/driver" -ef /sys/bus/platform/drivers/mali ]] || failed 'Mali did not bind'
+systemctl start sway || failed 'starting Sway'
+for attempt in {1..40}; do
+  if [[ -S $socket ]] && swaymsg -s "$socket" -t get_version >/dev/null 2>&1; then
+    systemctl start essway || failed 'starting EmulationStation'
+    rm -f "$marker"
+    printf '%s Mali and Sway ready, EmulationStation started\n' "$(date -Iseconds)"
+    exit 0
   fi
-  sleep 0.3
+  sleep 0.1
 done
-systemctl start essway 2>/dev/null
-
-# Best-effort: if the swap did not complete cleanly, log it so the failure is
-# diagnosable instead of a silent black screen. A reboot still self-heals.
-if [ "$panfrost_gone" != 1 ] || [ "$mali_loaded" != 1 ]; then
-  echo "butterfly3ds-restore: incomplete GPU swap (panfrost_gone=$panfrost_gone mali_loaded=$mali_loaded)" >>/var/log/butterfly3ds-restore.log 2>&1
-fi
-exit 0
+failed 'Sway IPC did not come up'

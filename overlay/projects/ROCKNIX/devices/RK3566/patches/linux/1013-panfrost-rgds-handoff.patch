@@ -1,0 +1,41 @@
+Subject: [PATCH] drm/panfrost: release the RG DS Plus GPU for kbase on exit
+
+Balance the extra runtime PM reference acquired during driver removal.
+Without this, kbase can reject the next probe due to a nonzero usage count.
+On the RG DS Plus the kbase platform driver expects the hardware reset
+line to be released at probe, as it is at boot. Preserve that state after
+powering down Panfrost so the menu can use Mali again without a reboot.
+
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -1027,6 +1027,7 @@
+ 
+ 	pm_runtime_get_sync(pfdev->base.dev);
+ 	pm_runtime_disable(pfdev->base.dev);
++	pm_runtime_put_noidle(pfdev->base.dev);
+ 	panfrost_device_fini(pfdev);
+ 	pm_runtime_set_suspended(pfdev->base.dev);
+ }
+--- a/drivers/gpu/drm/panfrost/panfrost_device.c
++++ b/drivers/gpu/drm/panfrost/panfrost_device.c
+@@ -3,6 +3,7 @@
+ /* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
+ 
+ #include <linux/clk.h>
++#include <linux/of.h>
+ #include <linux/reset.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_domain.h>
+@@ -313,7 +314,11 @@
+ 	panfrost_devfreq_fini(pfdev);
+ 	panfrost_regulator_fini(pfdev);
+ 	panfrost_clk_fini(pfdev);
+-	panfrost_reset_fini(pfdev);
++	/* The RG DS Plus returns to kbase, which assumes the reset line
++	 * is deasserted as at boot. The GPU has already been powered down.
++	 */
++	if (!of_machine_is_compatible("anbernic,rg-ds-plus"))
++		panfrost_reset_fini(pfdev);
+ 	panfrost_pm_domain_fini(pfdev);
+ }
+ 
