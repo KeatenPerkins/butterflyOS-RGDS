@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 PKG_NAME="butterflyos-3ds-lr"
-PKG_VERSION="0.2.0-standalone-r29"
+PKG_VERSION="0.2.3-butterfly-menu1"
 PKG_LICENSE="GPL-3.0-or-later AND MIT"
 PKG_SITE="https://github.com/ievy3/Peel-3DS"
 PKG_DEPENDS_TARGET="toolchain"

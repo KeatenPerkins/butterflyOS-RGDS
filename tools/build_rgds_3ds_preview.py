@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 
+from build_peel_frontend import SOURCE_NAME, build_frontend
 from build_rgds import SOURCE, main as build_image
 
 PACKAGE_SOURCES = (
@@ -31,11 +32,13 @@ def main():
         parser.error("A 3DS runtime is already staged")
     PACKAGE_SOURCES.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="butterfly3ds-") as temporary:
-        files = ("peel", "azahar_libretro.so", "core-options.cfg", "mesa/*", "licenses/*")
+        files = ("azahar_libretro.so", "core-options.cfg", "mesa/*", "licenses/*")
         subprocess.run(
             ["unzip", "-q", str(archive), *(f"{ARCHIVE_RUNTIME}/{name}" for name in files),
              "-d", temporary], check=True)
         runtime = Path(temporary) / ARCHIVE_RUNTIME
+        toolchain = SOURCE / "build.ROCKNIX-RK3566.aarch64/toolchain"
+        build_frontend(archive.with_name(SOURCE_NAME), toolchain, runtime / "peel")
         try:
             shutil.copytree(runtime, staged, symlinks=True)
             for name in ("peel", "azahar_libretro.so"):
@@ -44,6 +47,8 @@ def main():
             result = build_image()
             if result == 0:
                 system = SOURCE / "build.ROCKNIX-RK3566.aarch64/image/system"
+                if b"ButterflyOS Edition" not in (system / "usr/lib/butterfly3ds/peel").read_bytes():
+                    raise SystemExit("Stale Peel frontend in image")
                 for name in ("usr/bin/butterfly3ds-start", "usr/lib/butterfly3ds/peel",
                              "usr/lib/butterfly3ds/mesa/gbm/dri_gbm.so",
                              "usr/share/licenses/butterfly3ds/THIRD-PARTY-NOTICES.txt"):
