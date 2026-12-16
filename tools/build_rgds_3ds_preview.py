@@ -13,13 +13,13 @@ from build_rgds import SOURCE, main as build_image
 PACKAGE_SOURCES = (
     SOURCE / "projects/ROCKNIX/packages/emulators/libretro/butterflyos-3ds-lr/sources"
 )
-RELEASE_SHA256 = "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"
+RELEASE_SHA256 = "a638133cda9757c07afe4e405bb7ca020fe539ccc992ea2e8f284b2cb3636d8e"
 ARCHIVE_RUNTIME = "store/apps/peel3ds/runtime"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path, help="Peel 3DS v0.2.0 AArch64 release ZIP")
+    parser.add_argument("archive", type=Path, help="Peel 3DS v0.2.3 AArch64 release ZIP")
     args = parser.parse_args()
     archive = args.archive.resolve()
     with archive.open("rb") as contents:
