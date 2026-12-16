@@ -1,0 +1,12 @@
+diff --git a/projects/ROCKNIX/packages/wayland/compositor/sway/system.d/sway-touch.service b/projects/ROCKNIX/packages/wayland/compositor/sway/system.d/sway-touch.service
+--- a/projects/ROCKNIX/packages/wayland/compositor/sway/system.d/sway-touch.service
++++ b/projects/ROCKNIX/packages/wayland/compositor/sway/system.d/sway-touch.service
+@@ -1,5 +1,6 @@
+ [Unit]
+ Description=Set up touchscreen devices on sway
+-After=essway.service
++Requires=sway.service
++After=sway.service essway.service
+
+ [Service]
+ Type=simple
