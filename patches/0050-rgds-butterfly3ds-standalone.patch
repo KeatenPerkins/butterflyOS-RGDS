@@ -1,0 +1,45 @@
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
+@@ -11,9 +11,9 @@
+ 
+ BUTTERFLYOS_3DS_PREVIEW=false
+ if [ "${DEVICE}" = "RK3566" ] && [ "${ARCH}" = "aarch64" ] &&
+-   [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/libretro/butterflyos-3ds-lr/sources/azahar_libretro.so" ]; then
++   [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/libretro/butterflyos-3ds-lr/sources/runtime/peel" ]; then
+   BUTTERFLYOS_3DS_PREVIEW=true
+-  PKG_VERSION="butterflyos-3ds-preview"
++  PKG_VERSION="butterflyos-3ds-standalone"
+ fi
+ 
+ PKG_EMUS="amiberry flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
+@@ -201,9 +201,11 @@
+   ### Nintendo 3DS
+   case ${DEVICE} in
+     RK3576|RK3566|SM8250|SM8550|SM8650|SM8750|S922X|RK3588|SM4450|SM6115|AMD64|SDM845)
+-      add_emu_core 3ds azahar azahar-sa true
+       if [ "${BUTTERFLYOS_3DS_PREVIEW}" = "true" ]; then
+-        add_emu_core 3ds retroarch butterflyos_3ds false
++        add_emu_core 3ds butterfly3ds butterfly3ds true
++        add_emu_core 3ds azahar azahar-sa false
++      else
++        add_emu_core 3ds azahar azahar-sa true
+       fi
+       add_es_system 3ds
+       install_script "Start Azahar.sh"
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
+@@ -29,6 +29,14 @@
+ ROMNAME="$1"
+ BASEROMNAME=${ROMNAME##*/}
+ GAMEFOLDER="${ROMNAME//${BASEROMNAME}}"
++
++if [[ "${PLATFORM}" == "3ds" && "${EMULATOR}" == "butterfly3ds" ]]; then
++  if [[ "${QUIRK_DEVICE}" == "Anbernic RG DS Plus" || "${QUIRK_DEVICE}" == "Anbernic RG DS" ]]; then
++    exec /usr/bin/butterfly3ds-start "${ROMNAME}"
++  fi
++  CORE=azahar-sa
++  EMULATOR=azahar
++fi
+ 
+ ### Define the variables used throughout the script
+ BLUETOOTH_STATE=$(get_setting controllers.bluetooth.enabled)

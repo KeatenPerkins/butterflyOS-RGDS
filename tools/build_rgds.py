@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build the pinned RG DS Plus hardware baseline in its own container."""
+import argparse
 import datetime
 import hashlib
 import json
@@ -51,6 +52,15 @@ def validate_patch_stack(patches):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pokedaisy-test-runtime', type=Path,
+                        help='Bundle a local PokéDaisy preview in this test image')
+    args = parser.parse_args()
+    preview = args.pokedaisy_test_runtime
+    required = ('pokedaisy-linux', 'pokedaisy-ev-editor', 'pokedaisy_gbc_libretro.so',
+                'pokedaisy_gba_libretro.so', 'pokedaisy_ds_libretro.so')
+    if preview and not all((preview / name).is_file() for name in required):
+        parser.error('The preview runtime is missing a required executable or core')
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=SOURCE, text=True).strip()
     if commit != BASE:
         raise SystemExit("Unexpected ROCKNIX source revision")
@@ -74,6 +84,15 @@ def main():
              "started_utc": stamp, "command": command, "workers": 16,
              "memory_limit_gib": 14, "memory_and_swap_limit_gib": 22,
              "log": str(output / "build.log")}
+    staged_preview = SOURCE / "projects/ROCKNIX/packages/misc/butterflyos-apps/test-pokedaisy-runtime"
+    if staged_preview.exists():
+        raise SystemExit("A PokéDaisy test runtime is already staged")
+    if preview:
+        shutil.copytree(preview, staged_preview)
+        state["pokedaisy_test_runtime"] = {
+            name: hashlib.sha256((staged_preview / name).read_bytes()).hexdigest()
+            for name in required
+        }
     state_path = output / "status.json"
     state_path.write_text(json.dumps(state, indent=2) + "\n")
     print(output, flush=True)
@@ -90,6 +109,8 @@ def main():
         state.update(status="interrupted", error=str(error))
         raise
     finally:
+        if preview:
+            shutil.rmtree(staged_preview)
         state["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         state_path.write_text(json.dumps(state, indent=2) + "\n")
     return result.returncode

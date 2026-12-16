@@ -17,6 +17,12 @@ makeinstall_target() {
   install -Dm644 "${artwork}/bdex.png" "${icons}/bdex.png"
   install -Dm644 "${artwork}/bslap.png" "${icons}/bslap.png"
   install -Dm644 "${PKG_DIR}/artwork/pokedaisy.png" "${icons}/pokedaisy.png"
+  if [ -d "${PKG_DIR}/test-pokedaisy-runtime" ]; then
+    local preview="${INSTALL}/usr/lib/butterflyos/pokedaisy-test"
+    mkdir -p "${preview}"
+    cp -a "${PKG_DIR}/test-pokedaisy-runtime/." "${preview}/"
+    install -Dm755 "${PKG_DIR}/sources/pokedaisy-test.sh" "${INSTALL}/usr/config/modules/PokeDaisy Test Build.sh"
+  fi
   mkdir -p ${INSTALL}/usr/lib/systemd/system
   install -m 0644 ${PKG_DIR}/system.d/* ${INSTALL}/usr/lib/systemd/system/
 }

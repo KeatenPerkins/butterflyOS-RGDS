@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 PKG_NAME="butterflyos-3ds-lr"
-PKG_VERSION="0.2.0"
-PKG_LICENSE="GPL-3.0-or-later"
+PKG_VERSION="0.2.0-standalone-r29"
+PKG_LICENSE="GPL-3.0-or-later AND MIT"
 PKG_SITE="https://github.com/ievy3/Peel-3DS"
-PKG_DEPENDS_TARGET="toolchain retroarch"
-PKG_LONGDESC="Experimental RG DS Plus Azahar core built from Peel 3DS r29 sources"
+PKG_DEPENDS_TARGET="toolchain"
+PKG_LONGDESC="Butterfly3DS standalone runtime with Peel and patched Mesa Panfrost"
 PKG_TOOLCHAIN="manual"
 
 makeinstall_target() {
-  install -Dm755 "${PKG_BUILD}/azahar_libretro.so" "${INSTALL}/usr/lib/libretro/butterflyos_3ds_libretro.so"
-  install -Dm644 "${PKG_BUILD}/butterflyos_3ds_libretro.info" "${INSTALL}/usr/lib/libretro/butterflyos_3ds_libretro.info"
-  install -Dm644 "${PKG_BUILD}/core-options.cfg" "${INSTALL}/usr/config/butterflyos-3ds/core-options.cfg"
-  for notice in "${PKG_BUILD}"/licenses/*; do
-    install -Dm644 "${notice}" "${INSTALL}/usr/share/licenses/butterflyos-3ds/${notice##*/}"
-  done
+  local runtime="${INSTALL}/usr/lib/butterfly3ds"
+  install -d "${runtime}"
+  cp -a "${PKG_BUILD}/runtime/." "${runtime}/"
+  install -Dm755 "${PKG_BUILD}/start" "${INSTALL}/usr/bin/butterfly3ds-start"
+  install -Dm755 "${PKG_BUILD}/launch" "${runtime}/launch"
+  install -Dm755 "${PKG_BUILD}/restore" "${runtime}/restore"
+  install -d "${INSTALL}/usr/share/licenses/butterfly3ds"
+  mv "${runtime}/licenses/"* "${INSTALL}/usr/share/licenses/butterfly3ds/"
+  rmdir "${runtime}/licenses"
 }

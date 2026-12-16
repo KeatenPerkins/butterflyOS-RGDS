@@ -1,0 +1,68 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+
+emulator="$1"
+rom="$2"
+runtime="/usr/lib/butterflyos-easy/$emulator"
+state="/storage/.config/butterflyos/$emulator"
+session=/run/butterflyos-easy-session
+export HOME="$state/home" XDG_CONFIG_HOME="$state/config" XDG_DATA_HOME="$state/data"
+mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+exec >"$state/session.log" 2>&1
+export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/mali.json
+export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+export LD_LIBRARY_PATH="$runtime/lib"
+
+case "$emulator" in
+  easycast)
+    config="$XDG_CONFIG_HOME/flycast/emu.cfg"
+    mkdir -p "${config%/*}" "$XDG_DATA_HOME/flycast"
+    if [[ ! -f "$config" ]]; then
+      sed -e 's|/data/roms/dreamcast|/storage/roms/dreamcast|g' \
+          -e 's|@@USERDATA@@/bios;/data/bios/dc|/storage/roms/bios/dc;/storage/roms/bios|g' \
+          "$runtime/defaults/emu.cfg" >"$config"
+    fi
+    export SDL_VIDEODRIVER=kmsdrm EASYCAST_DRM_PRESENT=1 EASYCAST_ASYNC_PRESENT=1
+    export EASYCAST_FACTORY_PAD="$runtime/defaults/SDL_retrogame_joypad.cfg"
+    executable=("$runtime/flycast")
+    ;;
+  easypsp)
+    settings="$XDG_CONFIG_HOME/ppsspp/PSP/SYSTEM"
+    mkdir -p "$settings"
+    [[ -f "$settings/ppsspp.ini" ]] || printf '[General]\nCurrentDirectory = /storage/roms/psp\n[Graphics]\nGraphicsBackend = 3 (VULKAN)\n' >"$settings/ppsspp.ini"
+    export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=alsa EASYPSP_DRM=1 EASYPSP_RESTART_CODE=75
+    export EASYPSP_FACTORY_CONTROLS="$runtime/factory-controls-rg-ds.ini"
+    [[ -f "$settings/controls.ini" ]] || cp "$EASYPSP_FACTORY_CONTROLS" "$settings/controls.ini"
+    executable=("$runtime/PPSSPPSDL" --fullscreen)
+    ;;
+esac
+
+systemctl is-active --quiet sway
+systemctl is-active --quiet essway
+for file in /sys/class/backlight/*/{bl_power,brightness} /sys/class/devfreq/*gpu/{governor,max_freq}; do
+  [[ -r "$file" ]] || continue
+  printf '%s\t%s\n' "$file" "$(<"$file")"
+done >"$session/settings"
+touch "$session/restore"
+trap 'if [[ -n "${pid:-}" ]]; then kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; fi; exit 0' TERM INT HUP
+systemctl stop essway sway
+
+cd "$runtime"
+args=("$rom")
+for attempt in {1..8}; do
+  if [[ "$emulator" == easycast ]]; then
+    export SDL_KMSDRM_FIRST=DSI-2
+    if grep -Eq '^easycast\.Screen = 1[[:space:]]*$' "$config"; then
+      export SDL_KMSDRM_FIRST=DSI-1
+    fi
+  fi
+  "${executable[@]}" "${args[@]}" </dev/null &
+  pid=$!
+  status=0
+  wait "$pid" || status=$?
+  unset pid
+  [[ "$status" == 75 ]] || exit "$status"
+  args=()
+done
+exit 1
