@@ -1,0 +1,8 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+session=/run/butterflyos-easy-session
+[[ -f "$session/restore" ]] || exit 0
+while IFS=$'\t' read -r file value; do
+  printf '%s\n' "$value" >"$file" || :
+done <"$session/settings"
+systemctl start sway essway

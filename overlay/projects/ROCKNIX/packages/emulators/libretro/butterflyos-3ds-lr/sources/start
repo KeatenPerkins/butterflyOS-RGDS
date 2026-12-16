@@ -1,0 +1,12 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+rom="$(readlink -f -- "$1")"
+[[ -f "$rom" ]]
+if systemctl list-units --type=scope --state=running --no-legend 'game-*.scope' | grep -q .; then
+  exit 1
+fi
+
+exec systemd-run --quiet --collect --expand-environment=no \
+  --unit=butterfly3ds-session --property=KillMode=mixed --property=TimeoutStopSec=20 \
+  --property=ExecStopPost=/usr/lib/butterfly3ds/restore -- /usr/lib/butterfly3ds/launch "$rom"

@@ -1,0 +1,14 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+
+emulator="$1"
+case "$emulator" in easycast|easypsp) ;; *) exit 2 ;; esac
+rom="$(readlink -f -- "$2")"
+[[ -f "$rom" ]]
+[[ -c /dev/mali0 && -r /usr/share/vulkan/icd.d/mali.json ]]
+exec systemd-run --quiet --collect --expand-environment=no \
+  --unit=butterflyos-easy-session --property=KillMode=mixed --property=TimeoutStopSec=20 \
+  --property=RuntimeDirectory=butterflyos-easy-session \
+  --property=ExecStopPost=/usr/lib/butterflyos-easy/restore \
+  -- /usr/lib/butterflyos-easy/launch "$emulator" "$rom"
