@@ -167,6 +167,23 @@ class Manager:
                 return False
             if recorded.get(ident) != mtime:
                 return False
+        # The stock gamelist can be restored by 001-sync-modules after an OTA
+        # (which overwrites it with the image's copy that has no btools entries).
+        # The launcher/state/config checks above would still match in that case,
+        # so verify the gamelist actually contains each installed app's entry
+        # before allowing the skip — otherwise the tools vanish from the menu.
+        gamelist = directory / 'gamelist.xml'
+        if not gamelist.is_file():
+            return False
+        try:
+            entries = {game.findtext('path') for game in ET.parse(gamelist).getroot().findall('game')}
+        except (OSError, ValueError):
+            return False
+        for ident in set(self.state().get('apps', {})) | set(self.profile.get('bundled', {})):
+            if ident in self.state().get('removed', []):
+                continue
+            if './' + self.launcher_name(ident) not in entries:
+                return False
         return True
 
     def write_sync_stamp(self, config_path):

@@ -1,8 +1,32 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
+set -u
 session=/run/butterflyos-easy-session
 [[ -f "$session/restore" ]] || exit 0
+failed() {
+  printf 'Easy session restore failed: %s\n' "$1" >&2
+  exit 1
+}
 while IFS=$'\t' read -r file value; do
   printf '%s\n' "$value" >"$file" || :
 done <"$session/settings"
-systemctl start sway essway
+
+# The outer game wrapper can be terminated when ES stops, so its EXIT trap
+# cannot be relied upon to restore menu touch. Prepare the menu configuration
+# before Sway starts, then reload it through the existing helper once IPC works.
+config=/storage/.config/sway/config
+menu=/storage/.config/sway/butterflyos-touch/menu.conf
+[[ -f "$menu" ]] || failed 'missing menu touch configuration'
+cp "$menu" "$config.easy-restore" && mv "$config.easy-restore" "$config" || failed 'preparing menu touch'
+systemctl start sway || failed 'starting Sway'
+export SWAYSOCK=/var/run/0-runtime-dir/sway-ipc.0.sock
+for attempt in {1..50}; do
+  if [[ -S "$SWAYSOCK" ]] && swaymsg -s "$SWAYSOCK" -t get_version >/dev/null 2>&1; then
+    /usr/bin/butterflyos-touch-mode menu || failed 'restoring menu touch'
+    systemctl start essway || failed 'starting EmulationStation'
+    rm -f "$session/restore"
+    exit 0
+  fi
+  sleep 0.1
+done
+failed 'Sway IPC did not become ready'

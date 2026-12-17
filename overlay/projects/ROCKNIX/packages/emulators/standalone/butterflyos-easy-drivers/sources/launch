@@ -25,6 +25,9 @@ case "$emulator" in
     fi
     export SDL_VIDEODRIVER=kmsdrm EASYCAST_DRM_PRESENT=1 EASYCAST_ASYNC_PRESENT=1
     export EASYCAST_FACTORY_PAD="$runtime/defaults/SDL_retrogame_joypad.cfg"
+    # EasyCast's System (Auto) Duo palette reads settings.conf and themes/ here.
+    # Keep the upstream binary/layout and isolate this from real BananaOS data.
+    export EASYCAST_BANANA_DATA="$runtime/butterflyos-theme"
     executable=("$runtime/flycast")
     ;;
   easypsp)
@@ -45,8 +48,24 @@ for file in /sys/class/backlight/*/{bl_power,brightness} /sys/class/devfreq/*gpu
   printf '%s\t%s\n' "$file" "$(<"$file")"
 done >"$session/settings"
 touch "$session/restore"
-trap 'if [[ -n "${pid:-}" ]]; then kill -TERM "$pid" 2>/dev/null || :; wait "$pid" || :; fi; exit 0' TERM INT HUP
+stop_session() {
+  # EasyCast handles SIGINT by requesting a normal frontend shutdown. Let it
+  # finish its writes; systemd's TimeoutStopSec bounds a hung child.
+  trap '' TERM INT HUP
+  if [[ -n "${pid:-}" ]]; then
+    if [[ "$emulator" == easycast ]]; then
+      kill -INT "$pid" 2>/dev/null || :
+    else
+      kill -TERM "$pid" 2>/dev/null || :
+    fi
+    wait "$pid" || :
+  fi
+  exit 0
+}
+trap stop_session TERM INT HUP
 systemctl stop essway sway
+# The hotkey daemon validates this marker AND the process's systemd cgroup.
+export BUTTERFLYOS_EASY_SESSION=1
 
 cd "$runtime"
 args=("$rom")

@@ -1,0 +1,13 @@
+{
+  "base": "dark",
+  "colors": {
+    "screenBg": "#071127",
+    "screenBand": "#0B1830",
+    "panelBody": "#112444",
+    "panelBand": "#134268",
+    "panelLow": "#0B1830",
+    "edge": "#2D4972",
+    "ink": "#F4F8FF"
+  },
+  "accent": "#62DFFF"
+}

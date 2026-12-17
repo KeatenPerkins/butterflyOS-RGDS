@@ -1,46 +1,59 @@
---- a/projects/ROCKNIX/packages/virtual/emulators/package.mk
-+++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk
-@@ -14,6 +14,13 @@
-    [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/libretro/butterflyos-3ds-lr/sources/runtime/peel" ]; then
-   BUTTERFLYOS_3DS_PREVIEW=true
+--- a/projects/ROCKNIX/packages/virtual/emulators/package.mk	2026-12-16 20:19:51.411628643 -0600
++++ b/projects/ROCKNIX/packages/virtual/emulators/package.mk	2026-12-16 20:19:51.428629061 -0600
+@@ -16,6 +16,13 @@
    PKG_VERSION="butterflyos-3ds-standalone"
-+fi
-+
+ fi
+ 
 +if [ "${DEVICE}" = "RK3566" ] &&
 +   [ -f "${ROOT}/projects/ROCKNIX/packages/emulators/standalone/butterflyos-easy-drivers/sources/runtime/easycast/flycast" ]; then
 +  BUTTERFLYOS_EASY=true
 +  PKG_DEPENDS_TARGET+=" butterflyos-easy-drivers"
 +  PKG_VERSION="${PKG_VERSION}-easy"
- fi
- 
++fi
++
  PKG_EMUS="amiberry flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
-@@ -401,6 +408,9 @@
+           ppsspp-sa scummvm-sa touchhle-sa vice-sa"
+ 
+@@ -382,7 +389,7 @@
+   ### Sega Dreamcast
+   case ${DEVICE} in
+     H700|RK3326|RK3399|RK3576|RK3566|RK3588|SM6115)
+-      add_emu_core dreamcast retroarch flycast2021 true
++      add_emu_core dreamcast retroarch flycast2021 false
+       add_emu_core dreamcast retroarch flycast false
+       add_emu_core dreamcast flycast flycast-sa false
+       ;;
+@@ -401,6 +408,11 @@
        ;;
    esac
    install_script "Start Flycast.sh"
 +  if [ "${BUTTERFLYOS_EASY:-false}" = true ]; then
-+    add_emu_core dreamcast easycast easycast false
++    add_emu_core dreamcast easycast easycast true
++    sed -i "s/<core default=\"true\">flycast2021<\/core>/<core>flycast2021<\/core>/" \
++      "${PKG_BUILD}/install_pkg/emulators-/usr/config/emulationstation/es_systems.cfg" 2>/dev/null || true
 +  fi
    add_es_system dreamcast
  
    ### EasyRPG
-@@ -1250,6 +1260,9 @@
+@@ -1248,8 +1260,11 @@
+   esac
+ 
    ### Sony Playstation Portable
-   add_emu_core psp ppsspp ppsspp-sa true
+-  add_emu_core psp ppsspp ppsspp-sa true
++  add_emu_core psp ppsspp ppsspp-sa false
    add_emu_core psp retroarch ppsspp false
 +  if [ "${BUTTERFLYOS_EASY:-false}" = true ]; then
-+    add_emu_core psp easypsp easypsp false
++    add_emu_core psp easypsp easypsp true
 +  fi
    add_es_system psp
    install_script "Start PPSSPP.sh"
  
---- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
-+++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh
-@@ -37,6 +37,18 @@
-   CORE=azahar-sa
+--- a/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh	2026-12-16 20:19:51.412628667 -0600
++++ b/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh	2026-12-16 20:19:51.428629061 -0600
+@@ -38,6 +38,18 @@
    EMULATOR=azahar
  fi
-+
+ 
 +case "${PLATFORM}:${EMULATOR}" in
 +  dreamcast:easycast|psp:easypsp)
 +    if [[ "${QUIRK_DEVICE}" == "Anbernic RG DS Plus" ]]; then
@@ -52,6 +65,7 @@
 +    esac
 +    ;;
 +esac
- 
++
  ### Define the variables used throughout the script
  BLUETOOTH_STATE=$(get_setting controllers.bluetooth.enabled)
+ ES_CONFIG="/storage/.emulationstation/es_settings.cfg"

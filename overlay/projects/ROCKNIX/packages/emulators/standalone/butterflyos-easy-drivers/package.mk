@@ -13,4 +13,8 @@ makeinstall_target() {
   install -Dm755 "${PKG_BUILD}/launch" "${runtime}/launch"
   install -Dm755 "${PKG_BUILD}/restore" "${runtime}/restore"
   install -Dm755 "${PKG_BUILD}/start" "${INSTALL}/usr/bin/butterflyos-easy-start"
+  install -Dm644 "${PKG_DIR}/config/easycast-theme/settings.conf" \
+    "${runtime}/easycast/butterflyos-theme/settings.conf"
+  install -Dm644 "${PKG_DIR}/config/easycast-theme/themes/butterflyos.json" \
+    "${runtime}/easycast/butterflyos-theme/themes/butterflyos.json"
 }
