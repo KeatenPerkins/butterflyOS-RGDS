@@ -18,6 +18,14 @@ Update Channel → Stable**, then choose **Update ButterflyOS**. Browse
 [all releases](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases) for
 previous versions and Development builds. These images are for the **RG DS Plus**.
 
+## What’s new in Stable
+
+- Choose **Grid or List** under User Interface Settings → Game List Layout. List mode shows artwork above and the game list below.
+- The RetroArch touch keyboard has larger targets and dedicated C64, ZX Spectrum, and Amstrad CPC keys.
+- Hold **M** and tap **Start** once to exit supported emulators. EasyCast and EasyPSP are the Dreamcast and PSP defaults and return to the originating game list.
+- Butterfly3DS uses **Peel 3DS v0.2.3** with a ButterflyOS pause menu. Tap **M** to open it. This release fixes both displays failing to return after a 3DS session. 3DS performance and compatibility vary by game.
+- Startup does less redundant work, theme assets are smaller, and installed tools stay visible after an OTA update.
+
 ## Get started
 
 1. **Back up the microSD card you plan to use.** Flashing erases the selected card.
