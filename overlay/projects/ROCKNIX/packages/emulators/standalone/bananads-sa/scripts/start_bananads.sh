@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Launch a DS title with BananaDS and preserve any existing battery save."""
+import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -48,8 +49,25 @@ def play(rom, content):
     config = Path('/storage/.config/bananads')
     config.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, SDL_VIDEODRIVER='wayland')
+    # Keep the installed version in place while the game is running.
+    try:
+        path = Path('/storage/.config/butterflyos/apps/locks/bananads.lock')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('a') as guard:
+            fcntl.flock(guard, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            result = subprocess.run(['/usr/bin/btools', 'runtime', 'bananads'],
+                                    capture_output=True, text=True)
+            update = result.stdout.strip()
+            if result.returncode == 0 and update and os.access(update + '/bananads', os.X_OK):
+                return run_game(update + '/bananads', rom, content, config, env)
+    except OSError as error:
+        print('Using bundled BananaDS:', error, file=sys.stderr)
+    return run_game('/usr/bin/bananads', rom, content, config, env)
+
+
+def run_game(binary, rom, content, config, env):
     return subprocess.call([
-        '/usr/bin/bananads', '--frontend', 'sdl',
+        binary, '--frontend', 'sdl',
         '--set', f'save.dir={rom.parent}',
         '--set', 'save.per_game_folder=off',
         '--set', 'resume.on_start=off', '--set', 'resume.on_quit=off',

@@ -7,6 +7,23 @@ if systemctl list-units --type=scope --state=running --no-legend 'game-*.scope' 
   exit 1
 fi
 
-exec systemd-run --quiet --collect --expand-environment=no \
+# ES clears .pending when this asynchronous launcher returns. Arm it first.
+case "$(systemctl show butterfly3ds-session.service -p ActiveState --value)" in
+  active|activating|deactivating|reloading) exit 1 ;;
+esac
+pending=/run/butterflyos-easy-return.pending
+return_state=/run/butterflyos-easy-return.state
+rm -f "$return_state"
+if [[ -f "$pending" && ! -L "$pending" ]]; then
+  mv "$pending" "$return_state"
+fi
+
+if systemd-run --quiet --collect --expand-environment=no \
   --unit=butterfly3ds-session --property=KillMode=mixed --property=TimeoutStopSec=20 \
-  --property=ExecStopPost=/usr/lib/butterfly3ds/restore -- /usr/lib/butterfly3ds/launch "$rom"
+  '--property=ExecStopPost=/usr/lib/butterfly3ds/restore 3ds' -- /usr/lib/butterfly3ds/launch "$rom"; then
+  exit 0
+else
+  status=$?
+  rm -f "$return_state"
+  exit "$status"
+fi

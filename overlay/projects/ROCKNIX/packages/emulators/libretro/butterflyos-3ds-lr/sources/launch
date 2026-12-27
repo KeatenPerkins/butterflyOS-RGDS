@@ -8,6 +8,21 @@ state=/storage/.config/butterflyos/3ds-standalone
 mkdir -p "$state"/{system,mesa,screenshots,saves}
 exec >"$state/session.log" 2>&1
 
+# Resolve the optional signed download before handing off the displays.
+# The OS owns GPU setup, recovery and all persistent data.
+# Hold the same lock as Manage Tools until the game exits.
+locks=/storage/.config/butterflyos/apps/locks
+if mkdir -p "$locks" && exec 9>>"$locks/peel.lock" && flock -sn 9 &&
+   update=$(/usr/bin/btools runtime peel) && [[ -n "$update" && -x "$update/peel" ]]; then
+  runtime="$update"
+  mkdir -p "$state/profiles" "$state/states"
+  profile=$(printf '%s' "$rom" | sha256sum)
+  export PEEL_GAME_SETTINGS="$state/profiles/${profile%% *}.conf" PEEL_VK_DIRECT=0
+else
+  exec 9>&-
+  echo "Using bundled Peel"
+fi
+
 save_root=/storage/roms/3ds/Azahar
 if [[ ! -d "$save_root" && -d /storage/roms/3ds/azahar ]]; then
   save_root=/storage/roms/3ds/azahar

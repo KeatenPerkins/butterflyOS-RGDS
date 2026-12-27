@@ -6,7 +6,7 @@ ButterflyOS is a ROCKNIX-based system for the **Anbernic RG DS Plus**. Browse on
 the upper display, use touch or the controls on the lower display, and add
 optional tools as you need them.
 
-[M-button shortcuts](#m-button-hotkeys) · [Pokémon tools](#add-tools) · [Media and playlists](#music-video-and-playlists)
+[M-button shortcuts](#m-button-hotkeys) · [Apps and emulator updates](#add-tools) · [Media and playlists](#music-video-and-playlists)
 
 ## Download ButterflyOS
 
@@ -20,11 +20,10 @@ previous versions and Development builds. These images are for the **RG DS Plus*
 
 ## What’s new in Stable
 
-- Choose **Grid or List** under User Interface Settings → Game List Layout. List mode shows artwork above and the game list below.
-- The RetroArch touch keyboard has larger targets and dedicated C64, ZX Spectrum, and Amstrad CPC keys.
-- Hold **M** and tap **Start** once to exit supported emulators. EasyCast and EasyPSP are the Dreamcast and PSP defaults and return to the originating game list.
-- Butterfly3DS uses **Peel 3DS v0.2.3** with a ButterflyOS pause menu. Tap **M** to open it. This release fixes both displays failing to return after a 3DS session. 3DS performance and compatibility vary by game.
-- Startup does less redundant work, theme assets are smaller, and installed tools stay visible after an OTA update.
+- Update **BananaDS** and **Butterfly3DS** from [Manage Tools](docs/MANAGE_TOOLS.md) without downloading a full OS image. Choose **Use Built-In** to switch back.
+- Exiting Butterfly3DS now returns you to the folder and game you selected.
+- Try **Bdraw** for drawing with the stylus or **Bwitch** for Twitch streams. Both are optional downloads.
+- The Tools grid checks installed artwork directly and uses built-in icons if the installed artwork is missing.
 
 ## Get started
 
@@ -139,12 +138,14 @@ ScreenScraper account, see [Artwork Scraping](docs/SCRAPING.md).
 
 ## Add tools
 
-Open **Tools → Y Add Tools**. Select a tool in **Manage Tools**, refresh the
+Open **Tools** and press **Y** for **Manage Tools**. Select an app, refresh the
 catalog if needed, and confirm installation. Installed tools appear in the
 regular **Tools** menu. Return to Manage Tools for updates or removal.
 
 | Tool | What it does |
 | --- | --- |
+| [**Bdraw**](docs/MANAGE_TOOLS.md#bdraw) | Draw below with the stylus, preview above and save PNGs in `media/Drawings`. |
+| [**Bwitch**](docs/MANAGE_TOOLS.md#bwitch) | Watch Twitch streams, save channels or link your account to browse followed channels. |
 | [**Blink**](docs/BLINK.md) | Copy or swap boxed Pokémon between local saves, trigger eligible trade evolutions, and add supported gifts and events. For example, carry a Pokémon from **Blue → Crystal → Emerald → Platinum** in three steps. |
 | [**Bdex**](docs/BDEX.md) | Build a collection from your saves, inspect sprites and stats, see where to find missing Pokémon in supported games, and export compatible Pokémon back to a PC box. For example, combine Red and Blue imports in one Gen 1 collection. |
 | [**Bslap**](docs/BSLAP.md) | Trade and battle in-game over your local network. For example, link Ruby with Sapphire or trade between Blue and Crystal through Time Capsule. **Gen 5 multiplayer is experimental** and may slow down or encounter communication errors over Wi-Fi. |
@@ -152,6 +153,10 @@ regular **Tools** menu. Return to Manage Tools for updates or removal.
 
 See the [Pokémon tools guide](docs/POKEMON_TOOLS.md) for game and save
 requirements. Tool downloads are hosted in [ButterflyOS-Tools](https://github.com/KeatenPerkins/ButterflyOS-Tools).
+
+### Update DS and 3DS emulators
+
+In **Manage Tools**, select **BananaDS** or **Butterfly3DS** and choose **Update**. Keep launching games through **Games**. The emulator updates do not add separate Tools shortcuts. Save in-game before switching versions because save states may be incompatible. [Versions, fallback and troubleshooting](docs/MANAGE_TOOLS.md#emulator-updates)
 
 ## M-button hotkeys
 
@@ -170,6 +175,7 @@ Menu or Guide button for supported in-game shortcuts.
 | RetroArch | **M + Y** | Toggle the FPS display. |
 | RetroArch | **M + D-pad Left / Right** | Select the previous or next save-state slot. |
 | RetroArch | **M + L2** | Rewind when enabled and supported by the core. |
+| Butterfly3DS (Peel) | **Tap M** | Open the pause menu. Hold **M** and tap **Start** to exit. |
 | BananaDS | **Tap M** | Open or close the pause menu. |
 | BananaDS | **M + R1** | Toggle fast-forward. |
 | BananaDS | **M + R2** | Save a state to slot 1. |

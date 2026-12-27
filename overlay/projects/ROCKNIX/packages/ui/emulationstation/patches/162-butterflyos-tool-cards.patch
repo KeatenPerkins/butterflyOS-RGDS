@@ -1,0 +1,21 @@
+--- a/es-app/src/guis/GuiBtools.h
++++ b/es-app/src/guis/GuiBtools.h
+@@ -116,7 +116,7 @@
+ private:
+     using CommandResult = std::pair<std::string, int>;
+     struct KnownTool { const char* id; const char* name; };
+-    inline static constexpr KnownTool knownTools[] = {{"blink", "Blink"}, {"bdex", "Bdex"}, {"bslap", "Bslap"}, {"pokedaisy", "PokéDaisy"}, {"bananads", "BananaDS – ButterflyOS Edition"}, {"peel", "Butterfly3DS"}};
++    inline static constexpr KnownTool knownTools[] = {{"blink", "Blink"}, {"bdex", "Bdex"}, {"bslap", "Bslap"}, {"pokedaisy", "PokéDaisy"}, {"bananads", "BananaDS – ButterflyOS Edition"}, {"peel", "Butterfly3DS"}, {"drawing", "Bdraw"}, {"bwitch", "Bwitch"}};
+     struct LookupResult { CommandResult list; std::string error; };
+     std::future<LookupResult> mLookup;
+     std::string mPendingSelection;
+@@ -224,6 +224,9 @@
+     }
+     static std::string description(const std::string& id)
+     {
++        if (id == "drawing") return "Draw, save and load artwork using both screens.";
++        if (id == "bwitch") return "Watch Twitch streams and browse followed channels.";
++        if (id == "youtube") return "Experimental YouTube browser with touch controls.";
+         if (id == "bananads") return "Updates Nintendo DS games. Launch from Games.";
+         if (id == "peel") return "Updates Peel for Nintendo 3DS. Launch from Games.";
+         if (id == "blink") return "Copy and trade Pokemon between saves, or replay gifts and events.";

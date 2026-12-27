@@ -30,3 +30,30 @@ L1/R1 tab changes, SELECT scene preview, slot selection and B to return.
 Check M + R1 and M + L1 using a disposable state. Peel keeps states in
 `/storage/.config/butterflyos/3ds-standalone/states`. The launcher's Azahar
 in-game save path is unchanged. Confirm M + START returns to the launcher.
+
+## Optional updates through Manage Tools
+
+Keep 0.2.3 in the image. The RG DS+ launcher with feature `peel-runtime-v1`
+selects the verified optional runtime before switching GPUs. Users launch
+games from Games → Nintendo 3DS. No additional shortcut is created.
+Removing the download restores the built-in version on the next launch.
+Save files stay outside the package. Use an in-game save before switching
+versions because emulator save states may be incompatible.
+
+For the optional 0.3.1 package, put the [release](https://github.com/ievy3/Peel/releases/tag/v0.3.1)
+AArch64 ZIP and matching source tarball in the same directory. Use a fresh
+output directory outside the repository.
+
+```sh
+python3 tools/btools/prepare_peel.py /path/to/Peel-3DS-v0.3.1-BananaOS-aarch64.zip \
+  source/rocknix/build.ROCKNIX-RK3566.aarch64/toolchain /tmp/peel-feed
+python3 tests/emulator-runtime-test.py /tmp/peel-feed/*.metadata.json
+```
+
+The packager builds the themed frontend and includes the matching GLES
+core, Mesa libraries, options and notices. Keep GPU switching and display
+recovery in the OS. Test the menu, touch, saves, exit, rollback and removal
+on hardware before publishing through the signed Tools catalog. Preserve
+other catalog entries with `catalog.py --previous`. Publish the corresponding
+source and patch alongside the release. Changes to the GPU handoff or
+runtime interface can still require a new OS build.

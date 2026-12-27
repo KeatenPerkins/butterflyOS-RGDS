@@ -17,7 +17,25 @@ TARGET = "aarch64-rocknix-linux-gnu"
 EMBLEM = TOOLS.parent / "overlay/projects/ROCKNIX/packages/ui/themes/es-theme-butterflyos/files/assets/menu/butterflyos-emblem.png"
 
 
+UPDATE_NAME = "Peel-3DS-v0.3.1-source.tar.gz"
+UPDATE_SHA256 = "6b83470534dde6f6051a0ccc91bfc7e7a4c133508576fcc9fe898415301c28e5"
+
+
 def prepare(archive, root):
+    if archive.name == UPDATE_NAME:
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != UPDATE_SHA256:
+            raise ValueError("Invalid Peel update source")
+        subprocess.run(["tar", "-xmf", str(archive.resolve()), "./standalone", "./zest",
+                        "./core/externals/libretro-common/libretro-common/include/libretro.h",
+                        "./core/src/core/frontend/applets/swkbd.h", "./core/src/common",
+                        "./core/externals/fmt/include", "./core/externals/xxHash/xxhash.h",
+                        "./core/externals/json/json.hpp"], cwd=root, check=True)
+        shutil.copytree(root / "standalone/front", root / "front")
+        subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i",
+                        TOOLS / "peel/butterflyos-031.patch"], cwd=root, check=True)
+        shutil.copy2(TOOLS / "peel/butterfly-menu.h", root / "front")
+        generate_headers(root)
+        return
     if hashlib.sha256(archive.read_bytes()).hexdigest() != SOURCE_SHA256:
         raise ValueError(f"Expected the unmodified {SOURCE_NAME}")
     subprocess.run([
@@ -54,7 +72,9 @@ def compile_frontend(root, toolchain):
     def compiler(name):
         # Bypass the container's ccache wrappers when building on the host.
         return next(prefix.parent.glob(f"{TARGET}-{name}-[0-9]*"), f"{prefix}-{name}")
+    rooms = (root / "standalone/play-card/rooms.cpp").exists()
     for name, standard, extra in [
+        *([("rooms", "c++17", ["-Icore/externals"])] if rooms else []),
         ("card", "c++17", []), ("keyboard", "c++20", ["-Icore/src", "-Icore/externals/fmt/include"])
     ]:
         subprocess.run([compiler("g++"), *common, f"-std={standard}", "-Os", *extra,
@@ -66,6 +86,7 @@ def compile_frontend(root, toolchain):
         "-Izest", "-Icore/externals/xxHash", "-Ibuild/zest", "-Ibuild", "-Icore/externals/libretro-common/libretro-common/include",
         "-isystem", include / "libdrm", "-isystem", include / "freetype2",
         "-Wl,--allow-shlib-undefined", "-l:libGLESv2.so.2", "-ldrm", "-lasound", "-ldl",
+        *(["build/rooms.o", "-l:libpng16.so.16"] if rooms else []),
         "-lm", "-lpthread", "-lstdc++",
     ], cwd=root, check=True)
     subprocess.run([f"{prefix}-strip", "build/peel"], cwd=root, check=True)

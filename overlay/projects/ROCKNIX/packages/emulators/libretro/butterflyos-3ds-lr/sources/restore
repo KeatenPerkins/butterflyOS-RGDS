@@ -3,7 +3,13 @@
 # Run from ExecStopPost, including after a failed or interrupted launch.
 set -u
 marker=/run/butterfly3ds-display-handoff
-[[ -f $marker ]] || exit 0
+if [[ ! -f $marker ]]; then
+  # A failed launch before display handoff never restarted ES.
+  if [[ ${1:-} == 3ds ]]; then
+    rm -f /run/butterflyos-easy-return.state
+  fi
+  exit 0
+fi
 gpu=/sys/bus/platform/devices/fde60000.gpu
 socket=/var/run/0-runtime-dir/sway-ipc.0.sock
 log=/storage/.config/butterflyos/3ds-standalone/restore.log

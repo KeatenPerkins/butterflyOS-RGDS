@@ -30,6 +30,9 @@ VERSION = re.compile(r'[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}')
 SHA256 = re.compile(r'[0-9a-f]{64}')
 
 
+RUNTIMES = {'peel', 'bananads'}
+
+
 class AppError(Exception):
     pass
 
@@ -157,6 +160,7 @@ class Manager:
         if not isinstance(recorded, dict):
             return False
         idents = set(self.state().get('apps', {})) | set(self.profile.get('bundled', {})) | set(self.state().get('removed', []))
+        idents.difference_update(RUNTIMES)
         if set(recorded) != idents:
             return False
         for ident in idents:
@@ -180,7 +184,7 @@ class Manager:
         except (OSError, ValueError):
             return False
         for ident in set(self.state().get('apps', {})) | set(self.profile.get('bundled', {})):
-            if ident in self.state().get('removed', []):
+            if ident in RUNTIMES or ident in self.state().get('removed', []):
                 continue
             if './' + self.launcher_name(ident) not in entries:
                 return False
@@ -199,6 +203,8 @@ class Manager:
             directory = Path(tools)
             launchers = {}
             for ident in set(self.state().get('apps', {})) | set(self.profile.get('bundled', {})) | set(self.state().get('removed', [])):
+                if ident in RUNTIMES:
+                    continue
                 launcher = directory / self.launcher_name(ident)
                 try:
                     launchers[ident] = launcher.stat().st_mtime_ns
@@ -479,6 +485,8 @@ class Manager:
             self.sync(ident)
 
     def sync(self, ident, *, boot=False):
+        if ident in RUNTIMES:  # Runtime for Games, never a Tools shortcut.
+            return
         tools = self.profile.get('tools_directory')
         if not tools:
             return
@@ -600,7 +608,25 @@ class Manager:
                     file_digest(path) == metadata['sha256'], 'Installed app integrity check failed; reinstall or roll back')
         return directory, manifest
 
+    def runtime(self, ident):
+        require(ident in RUNTIMES, 'Unknown emulator')
+        require(self.profile['id'] == 'rgds-plus' and self.profile.get('arch') == 'aarch64'
+                and ident + '-runtime-v1' in self.profile.get('features', []), 'Unsupported emulator runtime')
+        with lock(self.root / 'operation.lock', shared=True):
+            state = self.state()
+            item = state['apps'].get(ident, {}).get('current')
+            if not item or ident in state.get('removed', []):
+                return ''
+            directory, manifest = self.verify(ident, item)
+            required = {ident} if ident == 'bananads' else {'peel', 'azahar_libretro.so', 'core-options.cfg', 'mesa/gbm/dri_gbm.so',
+                        'mesa/libEGL.so.1', 'mesa/libGLESv2.so.2', 'mesa/libgbm.so.1'}
+            require(manifest.get('runtime_api') == 1 and manifest.get('platform') == 'rgds-plus'
+                    and manifest.get('entry') == ident and required.issubset(manifest['files'])
+                    and os.access(directory / ident, os.X_OK), 'Incomplete emulator runtime')
+            return str(directory)
+
     def launch(self, ident, role=None):
+        require(ident not in RUNTIMES, 'Launch this emulator from Games')
         require(IDENTIFIER.fullmatch(ident), 'Invalid app ID')
         with lock(self.root / 'operation.lock', shared=True):
             state = self.state()
@@ -637,7 +663,7 @@ class Manager:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['list', 'refresh', 'install', 'remove', 'rollback', 'run', 'sync'])
+    parser.add_argument('action', choices=['list', 'refresh', 'install', 'remove', 'rollback', 'run', 'sync', 'runtime'])
     parser.add_argument('app', nargs='?')
     parser.add_argument('--role')
     parser.add_argument('--progress', action='store_true')
@@ -648,6 +674,9 @@ def main():
         config = read_json(Path(args.config).read_bytes())
         manager = Manager(config['root'], config['profile'], config['public_key'], config.get('local_test', False),
                           (lambda message: print(json.dumps({'progress': message}), flush=True)) if args.progress else None)
+        if args.action == 'runtime':
+            print(manager.runtime(args.app))
+            return 0
         if args.action == 'sync':
             with lock(manager.root / 'operation.lock'):
                 if manager.boot_sync_current(args.config):

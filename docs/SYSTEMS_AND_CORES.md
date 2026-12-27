@@ -2,6 +2,8 @@
 
 This inventory covers Stable build `20261209T152932Z`. The core list comes from the image's `/usr/lib/libretro` directory. The system options come from its EmulationStation configuration.
 
+**Current DS and 3DS defaults** — BananaDS and Butterfly3DS (Peel). The inventory below records an earlier build. See [Manage Tools](MANAGE_TOOLS.md#emulator-updates) for current optional updates.
+
 ## On-device smoke test
 
 **127 of 127 included RetroArch cores passed the library smoke test.** On an RG DS Plus running the same build, a fresh ARM64 process opened each library with immediate symbol resolution, checked for the expected libretro entry points, and read its API version and core metadata. Each process had a 10-second timeout. This check covers loading and basic API calls. Gameplay, graphics, audio, controls, BIOS requirements, and standalone launchers require separate checks.

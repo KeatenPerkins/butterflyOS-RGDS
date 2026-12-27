@@ -32,3 +32,9 @@ and build recipes describe the ButterflyOS changes and package source pins.
 Preview downloads include a separate license notices archive from that build.
 Game ROMs, personal saves, and separately obtained game assets are not part
 of the preview.
+
+## Optional apps and emulator packages
+
+- **BananaDS** uses [BananaLinux/SuperDrastic](https://github.com/BananaLinux/SuperDrastic) and melonDS. See the [SDL package build notes](../tools/bananads-update/README.md).
+- **Butterfly3DS** combines the [Peel frontend](https://github.com/ievy3/Peel), Azahar, Citra and Mesa contributions with ButterflyOS menu and launcher changes. See the [build notes](../tools/peel/README.md) and the [emulator packages and corresponding sources](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-emulators-33).
+- [Bdraw](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-bdraw-0.2.0) and [Bwitch](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-bwitch-0.1.0) are optional RG DS Plus apps. Bwitch uses [Streamlink](https://github.com/streamlink/streamlink) for streaming. See the package notices for third-party licenses.

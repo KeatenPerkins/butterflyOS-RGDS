@@ -1,0 +1,73 @@
+--- a/es-app/src/guis/GuiBtools.h
++++ b/es-app/src/guis/GuiBtools.h
+@@ -61,7 +61,7 @@
+     {
+         mName.setColor(color);
+         mDescription.setColor((color & 0xffffff00) | 0xd8);
+-        const bool installed = mStatus.getText().compare(0, 9, "Installed") == 0;
++        const bool installed = mStatus.getText().compare(0, 10, "Up to date") == 0 || mStatus.getText().compare(0, 9, "Installed") == 0;
+         const bool update = mStatus.getText().compare(0, 16, "Update available") == 0;
+         mStatus.setColor(update ? 0xe65353ff : installed ? 0x35b565ff : (color & 0xffffff00) | 0xb8);
+     }
+@@ -116,7 +116,7 @@
+ private:
+     using CommandResult = std::pair<std::string, int>;
+     struct KnownTool { const char* id; const char* name; };
+-    inline static constexpr KnownTool knownTools[] = {{"blink", "Blink"}, {"bdex", "Bdex"}, {"bslap", "Bslap"}, {"pokedaisy", "PokéDaisy"}};
++    inline static constexpr KnownTool knownTools[] = {{"blink", "Blink"}, {"bdex", "Bdex"}, {"bslap", "Bslap"}, {"pokedaisy", "PokéDaisy"}, {"bananads", "BananaDS – ButterflyOS Edition"}, {"peel", "Butterfly3DS"}};
+     struct LookupResult { CommandResult list; std::string error; };
+     std::future<LookupResult> mLookup;
+     std::string mPendingSelection;
+@@ -190,6 +190,7 @@
+                 }
+             }));
+     }
++    static bool runtime(const std::string& id) { return id == "peel" || id == "bananads"; }
+     void manage(const std::string& id, const std::string& name, bool installed, bool previous, bool compatible)
+     {
+         auto menu = new GuiSettings(mWindow, name);
+@@ -208,9 +209,9 @@
+                 });
+             });
+         if (installed)
+-            menu->addEntry("REMOVE TOOL", true, [this, menu, id] {
++            menu->addEntry(runtime(id) ? "USE BUILT-IN" : "REMOVE TOOL", true, [this, menu, id] {
+                 mWindow->pushGui(new GuiMsgBox(mWindow,
+-                    "Remove this tool from Tools? Your saves, collection, settings and sprite cache will be kept. You can add it again from Add Tools.",
++                    runtime(id) ? "Remove the update and use the built-in emulator? Your saves and settings will be kept." : "Remove this tool from Tools? Your saves, collection, settings and sprite cache will be kept. You can add it again from Add Tools.",
+                     "REMOVE", [this, menu, id] {
+                         mWindow->postToUiThread([this, menu, id] {
+                             delete menu;
+@@ -223,6 +224,8 @@
+     }
+     static std::string description(const std::string& id)
+     {
++        if (id == "bananads") return "Updates Nintendo DS games. Launch from Games.";
++        if (id == "peel") return "Updates Peel for Nintendo 3DS. Launch from Games.";
+         if (id == "blink") return "Copy and trade Pokemon between saves, or replay gifts and events.";
+         if (id == "bdex") return "Build your Pokemon collection, inspect stats, and browse it on the web.";
+         if (id == "bslap") return "Trade and battle in-game with another nearby ButterflyOS handheld.";
+@@ -287,7 +290,11 @@
+             const auto offeredVersion = text(app, "version");
+             const auto reason = text(app, "reason");
+             std::string status;
+-            if (downloaded && compatible && updateAvailable)
++            if (runtime(id) && !downloaded)
++                status = compatible ? "Update available  |  Built-in → v" + offeredVersion : "Built-in";
++            else if (runtime(id) && compatible && installedVersion == offeredVersion)
++                status = "Up to date  |  v" + installedVersion;
++            else if (downloaded && compatible && updateAvailable)
+                 status = "Update available  |  v" + installedVersion + " → v" + offeredVersion;
+             else if (exists)
+                 status = installedVersion.empty() ? "Installed" : "Installed  |  v" + installedVersion;
+@@ -305,8 +312,8 @@
+                 if (exists) manage(id, name, true, previous, canInstall);
+                 else if (!compatible)
+                     mWindow->pushGui(new GuiMsgBox(mWindow, reason.empty() ? "Connect to Wi-Fi and refresh to check availability." : reason));
+-                else mWindow->pushGui(new GuiMsgBox(mWindow, "Add " + name + "?",
+-                    "ADD TOOL", [this, id] {
++                else mWindow->pushGui(new GuiMsgBox(mWindow, (runtime(id) ? "Update " : "Add ") + name + "?",
++                    runtime(id) ? "UPDATE" : "ADD TOOL", [this, id] {
+                         mWindow->postToUiThread([this, id] { operation("install", id); });
+                     }, "CANCEL", nullptr));
+             });

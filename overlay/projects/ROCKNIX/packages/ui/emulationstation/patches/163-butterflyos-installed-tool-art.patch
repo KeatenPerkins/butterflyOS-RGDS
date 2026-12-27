@@ -1,0 +1,51 @@
+--- a/es-app/src/views/gamelist/GridGameListView.cpp
++++ b/es-app/src/views/gamelist/GridGameListView.cpp
+@@ -12,6 +12,7 @@
+ #include "guis/GuiGamelistOptions.h"
+ #include "GameNameFormatter.h"
+ #include "utils/Randomizer.h"
++#include <unistd.h>
+ 
+ GridGameListView::GridGameListView(Window* window, FolderData* root, const std::shared_ptr<ThemeData>& theme, std::string themeName, Vector2f gridSize) :
+ 	ISimpleGameListView(window, root),
+@@ -118,8 +119,40 @@
+ 	return ISimpleGameListView::input(config, input);
+ }
+ 
++// Installed tools have stable launcher names even when ES has stale image metadata.
++static std::string butterflyToolIcon(const std::string& path)
++{
++	static const std::string prefix = "/storage/.config/modules/";
++	if (path.compare(0, prefix.size(), prefix) != 0)
++		return {};
++
++	const auto name = path.substr(prefix.size());
++	std::string id;
++	if (name == "Blink.sh") id = "blink";
++	else if (name == "Bdex.sh") id = "bdex";
++	else if (name == "Bslap.sh") id = "bslap";
++	else if (name.size() > 10 && name.compare(0, 7, "btools-") == 0 &&
++		name.compare(name.size() - 3, 3, ".sh") == 0)
++		id = name.substr(7, name.size() - 10);
++	if (id.empty() || id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != std::string::npos)
++		return {};
++
++	const auto installed = prefix + "images/btools-" + id + ".png";
++	if (access(installed.c_str(), R_OK) == 0)
++		return installed;
++	const auto bundled = "/usr/share/butterflyos/apps/icons/" + id + ".png";
++	return access(bundled.c_str(), R_OK) == 0 ? bundled : std::string();
++}
++
+ const std::string GridGameListView::getImagePath(FileData* file)
+ {
++	if (file->getType() == GAME)
++	{
++		const auto icon = butterflyToolIcon(file->getFullPath());
++		if (!icon.empty())
++			return icon;
++	}
++
+ 	if (file->getType() == FOLDER && file->getSystem()->getName() == "mplayer" &&
+ 		file->getParent() == file->getSystem()->getRootFolder())
+ 	{

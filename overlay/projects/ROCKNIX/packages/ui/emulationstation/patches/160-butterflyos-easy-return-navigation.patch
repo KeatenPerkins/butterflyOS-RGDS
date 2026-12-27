@@ -14,7 +14,7 @@
  
  ViewController* ViewController::sInstance = nullptr;
  
-@@ -100,8 +107,161 @@
+@@ -100,8 +107,163 @@
  	sInstance = nullptr;
  }
  
@@ -96,7 +96,8 @@
 +	const auto sourceName = game->getSourceFileData()->getSystemName();
 +	const auto emulator = game->getEmulator();
 +	const bool easyLaunch = (sourceName == "dreamcast" && emulator == "easycast") ||
-+		(sourceName == "psp" && emulator == "easypsp");
++		(sourceName == "psp" && emulator == "easypsp") ||
++		(sourceName == "3ds" && emulator == "butterfly3ds");
 +	if (!Settings::getInstance()->getBool("ButterflyDualScreen") ||
 +		!easyLaunch || options.netPlayMode == CLIENT ||
 +		mState.viewing != GAME_LIST || mState.getSystem() == nullptr)
@@ -146,7 +147,8 @@
 +	auto game = root->FindByPath(gamePath);
 +	if (!game || game->getType() != GAME ||
 +		(game->getSourceFileData()->getSystemName() != "dreamcast" &&
-+		 game->getSourceFileData()->getSystemName() != "psp") ||
++		 game->getSourceFileData()->getSystemName() != "psp" &&
++		 game->getSourceFileData()->getSystemName() != "3ds") ||
 +		!Utils::FileSystem::exists(game->getSourceFileData()->getPath()))
 +		return false;
 +
@@ -176,7 +178,7 @@
  	bool startOnGamelist = Settings::getInstance()->getBool("StartupOnGameList");
  
  	// If specific system is requested, go directly to the game list
-@@ -473,12 +633,16 @@
+@@ -473,12 +635,16 @@
  
  bool ViewController::doLaunchGame(FileData* game, LaunchGameOptions options)
  {

@@ -17,6 +17,12 @@ makeinstall_target() {
   install -Dm644 "${artwork}/bdex.png" "${icons}/bdex.png"
   install -Dm644 "${artwork}/bslap.png" "${icons}/bslap.png"
   install -Dm644 "${PKG_DIR}/artwork/pokedaisy.png" "${icons}/pokedaisy.png"
+  install -Dm644 "${PKG_DIR}/artwork/drawing.png" "${icons}/drawing.png"
+  install -Dm644 "${PKG_DIR}/artwork/bwitch.png" "${icons}/bwitch.png"
+  install -Dm644 "${PKG_DIR}/artwork/youtube.png" "${icons}/youtube.png"
+  local systems="${PKG_DIR}/../../ui/themes/es-theme-butterflyos/files/assets/systems"
+  install -Dm644 "${systems}/nds.png" "${icons}/bananads.png"
+  install -Dm644 "${systems}/3ds.png" "${icons}/peel.png"
   if [ -d "${PKG_DIR}/test-pokedaisy-runtime" ]; then
     local preview="${INSTALL}/usr/lib/butterflyos/pokedaisy-test"
     mkdir -p "${preview}"
