@@ -1,0 +1,30 @@
+#!/bin/bash
+# Run inside the private extraction workspace.
+set -euo pipefail
+test "$(cat root/usr/share/butterflyos/update-device)" = Anbernic_RG_DS_Plus
+q=root/usr/lib/autostart/quirks/devices
+ds="$q/Anbernic RG DS"
+for file in 050-butterflyos-ui 051-butterflyos-pico8 052-controller-menu 053-gb-palette 054-tool-apps firstboot.d/010-welcome; do
+    install -Dm755 "$ds Plus/$file" "$ds/$file"
+done
+for f in root/usr/bin/{autostart,input_sense} root/usr/lib/autostart/common/{001-sync-modules,010-pico8}; do
+    grep -q 'Anbernic RG DS Plus' "$f"
+    sed -i 's/Anbernic RG DS Plus/Anbernic RG DS/g' "$f"
+    bash -n "$f"
+done
+printf 'Anbernic_RG_DS\n' > root/usr/share/butterflyos/update-device
+python3 - <<'PY'
+import json
+from pathlib import Path
+f=Path('root/usr/share/butterflyos/apps/config.json')
+c=json.loads(f.read_text())
+assert c['profile']['id']=='rgds-plus'
+c['profile']['id']='rgds'
+c['profile']['features']=['sdl2','python3','rocknix-storage-v1']
+c['catalog_url']=''
+f.write_text(json.dumps(c,indent=2)+'\n')
+PY
+# No second game slot. No OTA or internal flash utilities in bring-up.
+mv 'root/usr/config/modules/Format 2nd SD Card.sh' ./excluded-format.sh
+for f in installtointernal updateabl; do mv "root/usr/bin/$f" "./excluded-$f"; done
+printf '%s\n' '#!/usr/bin/python3' 'raise SystemExit("RG DS hardware preview - OTA disabled")' > root/usr/bin/butterflyos-update

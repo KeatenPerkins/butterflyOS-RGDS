@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+#include "rk3568-anbernic-rg-ds.dts"
+
+// SD-only bring-up. Keep the original MMC aliases so the slot stays mmc1.
+&sdhci { status = "disabled"; };
+
+// The pinned tree has a suspect 10 A value. Use the RK817 minimum
+// for initial testing until the original unit's battery is verified.
+&battery { constant-charge-current-max-microamp = <500000>; };
