@@ -18,6 +18,18 @@ For followed channels, choose **Account → Sign in with Twitch** and follow the
 
 The top display plays video. Use the lower display to set a maximum quality of 160p, 360p, 480p or 720p. Available choices depend on the stream. Changing the limit reconnects playback. Try 360p or 480p if the stream buffers.
 
+## Btube
+
+Btube opens the mobile YouTube site in Brave. On the RG DS Plus, open **Tools → Y Add Tools**, choose **Btube** and confirm. Allow about 1 GiB of free space for installation. The browser is included in the download.
+
+- Slide the stylus on the lower touchpad to move the pointer. Double-tap or press **Click** to select. Use the keyboard to search.
+- Use **Full screen** for video and **Exit to games** to return to ButterflyOS.
+- Hardware acceleration helps with H.264 video. If 720p stutters, try 480p or 360p. Playback depends on the stream and this integration is experimental.
+
+**Sign-in is optional.** The browser profile stays on the SD card after you remove the tool. Other programs with the same system account or root access could read it. Sign out before sharing your handheld. Check Manage Tools regularly for browser security updates.
+
+[Download Btube and its source](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-btube-1.0.1)
+
 ## Emulator updates
 
 | Games menu | Built into this image | Optional package at release |

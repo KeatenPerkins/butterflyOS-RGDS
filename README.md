@@ -22,7 +22,7 @@ previous versions and Development builds. These images are for the **RG DS Plus*
 
 - Update **BananaDS** and **Butterfly3DS** from [Manage Tools](docs/MANAGE_TOOLS.md) without downloading a full OS image. Choose **Use Built-In** to switch back.
 - Exiting Butterfly3DS now returns you to the folder and game you selected.
-- Try **Bdraw** for drawing with the stylus or **Bwitch** for Twitch streams. Both are optional downloads.
+- Try **Bdraw** for drawing with the stylus, **Bwitch** for Twitch streams or **Btube** for YouTube. All three are optional downloads.
 - The Tools grid checks installed artwork directly and uses built-in icons if the installed artwork is missing.
 
 ## Get started
@@ -146,6 +146,7 @@ regular **Tools** menu. Return to Manage Tools for updates or removal.
 | --- | --- |
 | [**Bdraw**](docs/MANAGE_TOOLS.md#bdraw) | Draw below with the stylus, preview above and save PNGs in `media/Drawings`. |
 | [**Bwitch**](docs/MANAGE_TOOLS.md#bwitch) | Watch Twitch streams, save channels or link your account to browse followed channels. |
+| [**Btube**](docs/MANAGE_TOOLS.md#btube) | Watch YouTube on the upper screen and use the touchpad and keyboard below. Experimental. |
 | [**Blink**](docs/BLINK.md) | Copy or swap boxed Pokémon between local saves, trigger eligible trade evolutions, and add supported gifts and events. For example, carry a Pokémon from **Blue → Crystal → Emerald → Platinum** in three steps. |
 | [**Bdex**](docs/BDEX.md) | Build a collection from your saves, inspect sprites and stats, see where to find missing Pokémon in supported games, and export compatible Pokémon back to a PC box. For example, combine Red and Blue imports in one Gen 1 collection. |
 | [**Bslap**](docs/BSLAP.md) | Trade and battle in-game over your local network. For example, link Ruby with Sapphire or trade between Blue and Crystal through Time Capsule. **Gen 5 multiplayer is experimental** and may slow down or encounter communication errors over Wi-Fi. |
