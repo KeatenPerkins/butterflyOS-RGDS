@@ -15,10 +15,10 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from build_peel_frontend import UPDATE_NAME, build_frontend
 
-ZIP_SHA = 'ae9bb8d1e27944f0eb8b46d57ec277d208789765653983d5df0a74fa52596226'
+ZIP_SHA = 'dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87'
 PREFIX = 'store/apps/peel3ds/runtime/'
 ICON = TOOLS.parent / 'overlay/projects/ROCKNIX/packages/ui/themes/es-theme-butterflyos/files/assets/systems/3ds.png'
-VERSION = '0.3.1'
+VERSION = '0.3.4'
 
 
 def digest(data):
@@ -27,7 +27,7 @@ def digest(data):
 
 def pack(archive, frontend, output):
     if digest(archive.read_bytes()) != ZIP_SHA:
-        raise ValueError('Expected the pinned Peel 0.3.1 AArch64 ZIP')
+        raise ValueError('Expected the pinned Peel 0.3.4 AArch64 ZIP')
     icon = io.BytesIO()
     with Image.open(ICON) as image:
         image.thumbnail((160, 160))
