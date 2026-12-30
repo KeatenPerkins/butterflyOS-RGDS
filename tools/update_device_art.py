@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render Settings cards from the matching handheld art and existing SVG frames."""
+"""Render menu cards from the matching handheld art and existing SVG frames."""
 import argparse
 from pathlib import Path
 import shutil
@@ -28,8 +28,22 @@ def main():
         folder = themes / variant / "assets/menu"
         for name in ("settings.png", "system-manager-main.png"):
             shutil.copy2(master, folder / name)
-        subprocess.run(["rsvg-convert", "-w", "320", "-h", "480", "-o",
-                        str(folder / "settings-card.png"), str(folder / "settings.svg")], check=True)
+        cards = {"settings": "settings-card"}
+        width, height = 320, 480
+        if root is not None:
+            # Match the 640x480 carousel exactly. Opacity indicates focus without resampling.
+            width, height = 120, 180
+            cards.update({name: name for name in ("games", "auto-favorites", "media", "tools")})
+            theme = themes / variant / "theme.xml"
+            xml = theme.read_text()
+            for key, value in (("logoSize", "0.1875 0.68"), ("logoScale", "1.00"),
+                               ("minLogoOpacity", "0.60")):
+                start = xml.index(f"<{key}>") + len(key) + 2
+                xml = xml[:start] + value + xml[xml.index(f"</{key}>", start):]
+            theme.write_text(xml)
+        for src, dest in cards.items():
+            subprocess.run(["rsvg-convert", "-w", str(width), "-h", str(height), "-o",
+                            str(folder / (dest + ".png")), str(folder / (src + ".svg"))], check=True)
 
 
 if __name__ == "__main__":
