@@ -370,13 +370,9 @@ class SDLFrontEnd:
             # TTF_GetError is a C header macro, not an exported library symbol.
             raise RuntimeError(self.sdl.SDL_GetError().decode("utf-8", "replace"))
         flags = SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS
-        self.window = self.sdl.SDL_CreateWindow(
-            title.encode("utf-8"),
-            int(os.environ.get("BTOOLS_WINDOW_X", "1024" if TOOL_LAYOUT == "dual" else "0")),
-            int(os.environ.get("BTOOLS_WINDOW_Y", "0")),
-            int(os.environ.get("BTOOLS_WINDOW_WIDTH", "1024" if TOOL_LAYOUT == "dual" else str(WIDTH))),
-            int(os.environ.get("BTOOLS_WINDOW_HEIGHT", "768" if TOOL_LAYOUT == "dual" else str(HEIGHT))), flags
-        )
+        from btools_panels import panels
+        main_rect, self.art_rect = panels(TOOL_LAYOUT, TOOL_PLATFORM)
+        self.window = self.sdl.SDL_CreateWindow(title.encode("utf-8"), *main_rect, flags)
         if not self.window:
             self.close()
             raise RuntimeError(self.sdl.SDL_GetError().decode("utf-8", "replace"))
@@ -417,7 +413,7 @@ class SDLFrontEnd:
         image.IMG_LoadTexture.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
         image.IMG_LoadTexture.restype = ctypes.c_void_p
         self.art_window = sdl.SDL_CreateWindow(
-            (title + ' Artwork').encode('utf-8'), 1024, 0, 1024, 768,
+            (title + ' Artwork').encode('utf-8'), *self.art_rect,
             SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS)
         if not self.art_window:
             return

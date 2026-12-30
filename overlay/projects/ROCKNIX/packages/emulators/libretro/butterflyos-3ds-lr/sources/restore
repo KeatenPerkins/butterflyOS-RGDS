@@ -13,7 +13,9 @@ fi
 gpu=/sys/bus/platform/devices/fde60000.gpu
 socket=/var/run/0-runtime-dir/sway-ipc.0.sock
 log=/storage/.config/butterflyos/3ds-standalone/restore.log
-exec >>"$log" 2>&1
+if mkdir -p "${log%/*}" && touch "$log"; then
+  exec >>"$log" 2>&1
+fi
 printf '%s restore started (session result %s)\n' "$(date -Iseconds)" "${SERVICE_RESULT:-unknown}"
 failed() {
   printf 'Restore failed: %s. Bound GPU driver: %s\n' "$1" "$(readlink "$gpu/driver" || echo none)"

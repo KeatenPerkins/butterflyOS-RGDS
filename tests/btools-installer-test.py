@@ -71,6 +71,47 @@ class InstallerTests(unittest.TestCase):
         self.manager.refresh('https://example.org/catalog.json', metadata_only=metadata_only)
         return raw
 
+    def test_shared_models_require_exact_signed_pair(self):
+        m = self.manager
+        pair = ['rgds-plus', 'rgds']
+        manifest = dict(platform='rgds-plus', platforms=pair)
+        variant = dict(platforms=pair, architectures=['aarch64'])
+        for model in pair:
+            m.profile['id'] = model
+            self.assertTrue(m.matches_platform(manifest, variant))
+            for invalid in (['*'], ['rgds-plus'], pair + ['miyoo-flip'], None):
+                self.assertFalse(m.matches_platform(dict(manifest, platforms=invalid), variant))
+                self.assertFalse(m.matches_platform(manifest, dict(variant, platforms=invalid)))
+            self.assertFalse(m.matches_platform(manifest, dict(variant, architectures=['*'])))
+        for key, value in [('id','miyoo-flip'), ('arch','arm'), ('layout','single')]:
+            with patch.dict(m.profile, {key:value}):
+                self.assertFalse(m.matches_platform(manifest, variant))
+
+    def test_ds_runtime_model_and_fallback(self):
+        m = self.manager
+        m.profile['features'].extend(['peel-runtime-v1', 'bananads-runtime-v1'])
+        for ident in ('bananads', 'peel'):
+            binary = self.root / ident
+            binary.touch(mode=0o755)
+            files = {ident, 'azahar_libretro.so', 'core-options.cfg', 'mesa/gbm/dri_gbm.so',
+                     'mesa/libEGL.so.1', 'mesa/libGLESv2.so.2', 'mesa/libgbm.so.1'}
+            state = {'apps': {ident: {'current': 'test'}}}
+            for model, other in [('rgds', 'rgds-plus'), ('rgds-plus', 'rgds')]:
+                m.profile['id'] = model
+                self.assertEqual(m.runtime(ident), '')
+                manifest = dict(platform=model, runtime_api=1, entry=ident, files=files)
+                with patch.object(m, 'state', return_value=state), \
+                     patch.object(m, 'verify', return_value=(self.root, manifest)):
+                    self.assertEqual(m.runtime(ident), str(self.root))
+                    manifest['platform'] = other
+                    with self.assertRaises(a.AppError):
+                        m.runtime(ident)
+                    with patch.object(m, 'state', return_value=dict(state, removed=[ident])):
+                        self.assertEqual(m.runtime(ident), '')
+            m.profile['id'] = 'miyoo-flip'
+            with self.assertRaises(a.AppError):
+                m.runtime(ident)
+
     def test_install_update_rollback_remove_preserves_collection(self):
         self.package();self.catalog();self.manager.install('bdex')
         first=self.manager.state()['apps']['bdex']['current']

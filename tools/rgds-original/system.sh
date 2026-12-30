@@ -20,7 +20,7 @@ f=Path('root/usr/share/butterflyos/apps/config.json')
 c=json.loads(f.read_text())
 assert c['profile']['id']=='rgds-plus'
 c['profile']['id']='rgds'
-c['profile']['features']=['sdl2','python3','rocknix-storage-v1']
+c['profile']['features']=['sdl2','python3','bslap-rgds-v1','rocknix-storage-v1','bananads-runtime-v1','peel-runtime-v1']
 c['catalog_url']=''
 f.write_text(json.dumps(c,indent=2)+'\n')
 PY
@@ -28,3 +28,18 @@ PY
 mv 'root/usr/config/modules/Format 2nd SD Card.sh' ./excluded-format.sh
 for f in installtointernal updateabl; do mv "root/usr/bin/$f" "./excluded-$f"; done
 printf '%s\n' '#!/usr/bin/python3' 'raise SystemExit("RG DS hardware preview - OTA disabled")' > root/usr/bin/butterflyos-update
+
+# The generic single-touch service Requires=sway.service, pulling Sway in
+# before autostart has selected the GPU and mounted its EGL libraries.
+# 111-sway-init handles both panels. Let autostart start the UI after it.
+units=root/usr/lib/systemd/system
+touch_link=$units/rocknix.target.wants/sway-touch.service
+test "$(readlink "$touch_link")" = ../sway-touch.service
+grep -q 'butterflyos-touch-mode prepare' root/usr/lib/autostart/common/111-sway-init
+grep -q 'gpudriver --start' root/usr/lib/autostart/common/003-gpudriver
+grep -Fq 'systemctl start ${UI_SERVICE}' root/usr/bin/autostart
+unlink "$touch_link"
+# Refuse an early start from any other caller until normal GPU setup is done.
+# This per-boot marker is created by autostart just before it starts Sway.
+install -d "$units/sway.service.d"
+printf '%s\n' '[Unit]' 'ConditionPathExists=/run/rocknix/start.games' > "$units/sway.service.d/10-rgds-startup.conf"

@@ -141,6 +141,32 @@ def import_nds_bundle(path, profile):
             'trainer': trainer, 'game': game}
 
 
+def initialize_collection(path, generation):
+    # Publish only a complete database, even if the first launch is interrupted.
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix='.init-') as scratch:
+        staged = Path(scratch) / path.name
+        with closing(sqlite3.connect(staged)) as db:
+                    limit = max(386, SPECIES_LIMITS[generation])
+                    db.executescript(f'''
+                        BEGIN IMMEDIATE;
+                        CREATE TABLE snapshots (digest TEXT PRIMARY KEY, data BLOB NOT NULL);
+                        CREATE TABLE catalog (dex INTEGER PRIMARY KEY CHECK(dex BETWEEN 1 AND {limit}), name TEXT NOT NULL, internal INTEGER NOT NULL);
+                        CREATE TABLE pokemon (
+                          id INTEGER PRIMARY KEY, dex INTEGER NOT NULL CHECK(dex BETWEEN 1 AND {limit}),
+                          snapshot TEXT NOT NULL REFERENCES snapshots(digest), source_key TEXT NOT NULL,
+                          fingerprint TEXT NOT NULL, game TEXT NOT NULL, metadata TEXT NOT NULL, imported INTEGER NOT NULL,
+                          trashed INTEGER);
+                        CREATE INDEX pokemon_dex ON pokemon(dex, trashed);
+                        CREATE INDEX pokemon_repeat ON pokemon(source_key, fingerprint);
+                        CREATE TABLE history (id INTEGER PRIMARY KEY, pokemon INTEGER REFERENCES pokemon(id),
+                          action TEXT NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL);
+                        PRAGMA user_version=1;
+                        COMMIT;
+                    ''')
+        os.replace(staged, path)
+        sync_directory(path.parent)
+
+
 class Store:
     def __init__(self, root=ROOT, generation=1):
         if generation not in SPECIES_LIMITS:
@@ -154,29 +180,13 @@ class Store:
             existed = self.path.exists()
             if existed:
                 database_valid(self.path, recover=True)
+            else:
+                initialize_collection(self.path, generation)
             self.connection = sqlite3.connect(self.path)
             self.connection.row_factory = sqlite3.Row
             self.connection.execute('PRAGMA foreign_keys=ON')
             self.connection.execute('PRAGMA synchronous=FULL')
             self.connection.execute('PRAGMA journal_mode=DELETE')
-            if not existed:
-                limit = max(386, SPECIES_LIMITS[generation])
-                self.connection.executescript(f'''
-                    CREATE TABLE snapshots (digest TEXT PRIMARY KEY, data BLOB NOT NULL);
-                    CREATE TABLE catalog (dex INTEGER PRIMARY KEY CHECK(dex BETWEEN 1 AND {limit}), name TEXT NOT NULL, internal INTEGER NOT NULL);
-                    CREATE TABLE pokemon (
-                      id INTEGER PRIMARY KEY, dex INTEGER NOT NULL CHECK(dex BETWEEN 1 AND {limit}),
-                      snapshot TEXT NOT NULL REFERENCES snapshots(digest), source_key TEXT NOT NULL,
-                      fingerprint TEXT NOT NULL, game TEXT NOT NULL, metadata TEXT NOT NULL, imported INTEGER NOT NULL,
-                      trashed INTEGER);
-                    CREATE INDEX pokemon_dex ON pokemon(dex, trashed);
-                    CREATE INDEX pokemon_repeat ON pokemon(source_key, fingerprint);
-                    CREATE TABLE history (id INTEGER PRIMARY KEY, pokemon INTEGER REFERENCES pokemon(id),
-                      action TEXT NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL);
-                    PRAGMA user_version=1;
-                ''')
-                self.connection.commit()
-                sync_directory(self.root)
             self.duplicates_removed = self.enforce_unique_records()
         except Exception:
             self.close()

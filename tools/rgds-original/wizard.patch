@@ -1,0 +1,71 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -147,4 +147,21 @@
+ namespace {
++// Reserve label space even when a new country repopulates the city list.
++class ButterflyWelcomeChoice : public OptionListComponent<std::string>
++{
++public:
++    using OptionListComponent<std::string>::OptionListComponent;
++    using OptionListComponent<std::string>::setSize;
++    void setSize(float width, float height) override
++    {
++        if (Renderer::getScreenWidth() <= 640)
++        {
++            width = Renderer::getScreenWidth() * 0.49f;
++            height = std::max(height, 48.0f);
++        }
++        GuiComponent::setSize(width, height);
++    }
++};
++
+ class ButterflyWelcomePage : public GuiSettings
+ {
+ public:
+@@ -153,8 +170,8 @@
+     {
+         const float w = Renderer::getScreenWidth(), h = Renderer::getScreenHeight();
+         auto font = ThemeData::getMenuTheme()->Text.font;
+-        mMenu.setEntryFont(Font::get(font->getSize() * 1.2f, font->getPath()));
+-        mMenu.setButtonSizeMultiplier(2.0f);
++        mMenu.setEntryFont(Font::get(w <= 640 ? 18 : font->getSize() * 1.2f, font->getPath()));
++        mMenu.setButtonSizeMultiplier(w <= 640 ? 1.55f : 2.0f);
+         mLogo.setImage("/usr/share/themes/es-theme-butterflyos/assets/butterflyos-logo.png");
+         mLogo.setMaxSize(w * 0.48f, h * 0.42f);
+         mLogo.setOrigin(0.5f, 0.5f);
+@@ -248,7 +265,7 @@
+     if (step == 0)
+     {
+         page->addGroup(_("CHOOSE YOUR LANGUAGE, OR KEEP THE DEFAULT AND SELECT NEXT."));
+-        auto language_choice = std::make_shared<OptionListComponent<std::string>>(window, _("LANGUAGE"), false);
++        auto language_choice = std::make_shared<ButterflyWelcomeChoice>(window, _("LANGUAGE"), false);
+         language_choice->setFont(page->getMenu().getEntryFont());
+         std::string language = SystemConf::getInstance()->get("system.language");
+         if (language.empty()) language = "en_US";
+@@ -302,12 +319,13 @@
+     }
+     else if (step == 1)
+     {
+-        page->addGroup(_("CHOOSE A REGION, COUNTRY, THEN YOUR CITY / TIME ZONE."));
+-        auto regions = std::make_shared<OptionListComponent<std::string>>(window, _("REGION"), false);
++        const bool compact = Renderer::getScreenWidth() <= 640;
++        if (!compact) page->addGroup(_("CHOOSE A REGION, COUNTRY, THEN YOUR CITY / TIME ZONE."));
++        auto regions = std::make_shared<ButterflyWelcomeChoice>(window, _("REGION"), false);
+         regions->setFont(page->getMenu().getEntryFont());
+-        auto countries = std::make_shared<OptionListComponent<std::string>>(window, _("COUNTRY"), false);
++        auto countries = std::make_shared<ButterflyWelcomeChoice>(window, _("COUNTRY"), false);
+         countries->setFont(page->getMenu().getEntryFont());
+-        auto choices = std::make_shared<OptionListComponent<std::string>>(window, _("CITY / TIME ZONE"), false);
++        auto choices = std::make_shared<ButterflyWelcomeChoice>(window, _("CITY / TIME ZONE"), false);
+         choices->setFont(page->getMenu().getEntryFont());
+         auto current = SystemConf::getInstance()->get("system.timezone");
+         if (current.empty()) current = Utils::Platform::GetShOutput("/usr/bin/timeinfo current_timezone");
+@@ -429,7 +447,7 @@
+         regions->setSelectedChangedCallback([populateCountries](std::string region) { populateCountries(region); });
+         page->addWithLabel(_("REGION"), regions);
+         page->addWithLabel(_("COUNTRY"), countries);
+-        page->addWithLabel(_("CITY / TIME ZONE"), choices);
++        page->addWithLabel(compact ? _("CITY") : _("CITY / TIME ZONE"), choices);
+         apply = [choices, error] {
+             auto zone = choices->getSelected();
+             std::string target = "/usr/share/zoneinfo/" + zone;

@@ -18,5 +18,11 @@ bash "$here/board.sh" "$k" .
 unsquashfs -n -no-xattrs -d root SYSTEM
 chmod 600 root/usr/cache/shadow
 bash "$here/system.sh"
+install -m755 "$here/../../overlay/projects/ROCKNIX/packages/misc/butterflyos-apps/sources/btools.py" root/usr/bin/btools
+install -m755 "$here/../../overlay/projects/ROCKNIX/packages/emulators/libretro/butterflyos-3ds-lr/sources/restore" root/usr/lib/butterfly3ds/restore
+bash "$here/panfrost.sh" "$b" "$PWD"
+install -m644 panfrost/panfrost.ko root/usr/lib/kernel-overlays/base/lib/modules/7.2.11/kernel/drivers/gpu/drm/panfrost/panfrost.ko
+python3 "$here/wizard.py" "$b" "$PWD/wizard"
+install -m755 wizard/emulationstation root/usr/bin/emulationstation
 "$b/toolchain/bin/fakeroot" -- bash "$here/squash.sh" "$b/toolchain/bin/mksquashfs"
 bash "$here/assemble.sh"

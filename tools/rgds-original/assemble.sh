@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-name=ButterflyOS-RG-DS-original-lab01.img
+name=ButterflyOS-RG-DS-original-lab02.img
 test "$(stat -c %s clean.img)" = 2198863872
 dtb=rk3568-anbernic-rg-ds.dtb
 grep -q 'model = "Anbernic RG DS";' board.txt

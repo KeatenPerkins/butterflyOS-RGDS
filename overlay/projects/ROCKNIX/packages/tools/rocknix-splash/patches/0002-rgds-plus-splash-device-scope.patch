@@ -1,6 +1,6 @@
 --- a/main.c
 +++ b/main.c
-@@ -12,6 +12,17 @@
+@@ -12,6 +12,18 @@
  int z9(void);
  
  #define BUTTERFLYOS_SPLASH "/usr/share/butterflyos/boot.ppm"
@@ -12,13 +12,14 @@
 +        return 0;
 +    size_t count = fread(model, 1, sizeof(model) - 1, fp);
 +    fclose(fp);
-+    return count > 0 && strcmp(model, "Anbernic RG DS Plus") == 0;
++    return count > 0 && (strcmp(model, "Anbernic RG DS Plus") == 0 ||
++                         strcmp(model, "Anbernic RG DS") == 0);
 +}
 +
  
  static int read_ppm_header(FILE *fp, unsigned int *width,
                             unsigned int *height) {
-@@ -211,7 +222,7 @@
+@@ -211,7 +223,7 @@
          }
      }
  

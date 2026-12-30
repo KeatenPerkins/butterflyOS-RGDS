@@ -365,6 +365,18 @@ class Manager:
         require(len(matches) == 1, 'No qualified package for this device, or ambiguous package requirements')
         return matches[0]
 
+    def matches_platform(self, manifest, variant=None):
+        model = self.profile['id']
+        legacy = manifest.get('platform')
+        if 'platforms' not in manifest:
+            return legacy == model or (legacy == '*' and variant is not None and not variant.get('native', True))
+        # Plus installers before dual-model support read only the singular field.
+        pair = ['rgds-plus', 'rgds']
+        return (legacy == pair[0] and model in pair and self.profile['arch'] == 'aarch64'
+                and self.profile.get('layout') == 'dual' and manifest['platforms'] == pair
+                and (variant is None or (variant.get('platforms') == pair
+                     and variant.get('architectures') == ['aarch64'])))
+
     def extract(self, archive, destination, app, variant):
         with zipfile.ZipFile(archive) as package:
             members = package.infolist()
@@ -382,7 +394,7 @@ class Manager:
             require(isinstance(manifest, dict), 'Invalid package manifest')
             require(manifest.get('schema') == 1 and manifest.get('id') == app['id'] and
                     manifest.get('version') == app['version'] and manifest.get('api') == self.profile['api'] and
-                    manifest.get('platform') in (self.profile['id'], '*' if not variant.get('native', True) else self.profile['id']), 'Package identity does not match catalog')
+                    self.matches_platform(manifest, variant), 'Package identity does not match catalog')
             files = manifest.get('files')
             require(isinstance(files, dict) and set(files) | {'manifest.json'} == seen, 'Package file list does not match manifest')
             require(manifest.get('kind') in ('python', 'binary') and manifest.get('entry') in files, 'Invalid app entry point')
@@ -610,7 +622,7 @@ class Manager:
 
     def runtime(self, ident):
         require(ident in RUNTIMES, 'Unknown emulator')
-        require(self.profile['id'] == 'rgds-plus' and self.profile.get('arch') == 'aarch64'
+        require(self.profile['id'] in ('rgds', 'rgds-plus') and self.profile.get('arch') == 'aarch64'
                 and ident + '-runtime-v1' in self.profile.get('features', []), 'Unsupported emulator runtime')
         with lock(self.root / 'operation.lock', shared=True):
             state = self.state()
@@ -620,7 +632,7 @@ class Manager:
             directory, manifest = self.verify(ident, item)
             required = {ident} if ident == 'bananads' else {'peel', 'azahar_libretro.so', 'core-options.cfg', 'mesa/gbm/dri_gbm.so',
                         'mesa/libEGL.so.1', 'mesa/libGLESv2.so.2', 'mesa/libgbm.so.1'}
-            require(manifest.get('runtime_api') == 1 and manifest.get('platform') == 'rgds-plus'
+            require(manifest.get('runtime_api') == 1 and self.matches_platform(manifest)
                     and manifest.get('entry') == ident and required.issubset(manifest['files'])
                     and os.access(directory / ident, os.X_OK), 'Incomplete emulator runtime')
             return str(directory)
