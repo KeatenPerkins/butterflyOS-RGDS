@@ -1,6 +1,8 @@
 # ButterflyOS for Anbernic RG DS and RG DS+
 
-<img src="artwork/device/rgds.png" alt="Original RG DS with two sticks" width="190"> <img src="artwork/device/rgds+.png" alt="RG DS Plus with one stick" width="190">
+| RG DS · two sticks | RG DS+ · one stick |
+| :---: | :---: |
+| <img src="artwork/device/rgds-original.png" alt="Original RG DS with two sticks" width="190"> | <img src="artwork/device/rgds+.png" alt="RG DS Plus with one stick" width="190"> |
 
 ButterflyOS is a ROCKNIX-based system for Anbernic’s dual-screen handhelds. Browse your library on the upper screen, use touch or buttons on the lower screen, and install optional tools over Wi-Fi.
 
