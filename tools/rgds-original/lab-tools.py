@@ -37,6 +37,14 @@ for path in archives:
         main = main.replace('        self.window = sdl.CreateWindow',
                             "        size = (640, 480) if os.environ.get('BTOOLS_PLATFORM') == 'rgds' else (SW, SH)\n"
                             "        self.window = sdl.CreateWindow")
+        if app['id'] == 'bwitch':
+            import subprocess, tempfile
+            patch = Path(__file__).with_name('bwitch-native.patch')
+            with tempfile.TemporaryDirectory() as tmp:
+                display = Path(tmp)/'display.py'
+                display.write_text(main)
+                subprocess.run(['patch', '--batch', '--fuzz=0', '-s', str(display), str(patch)], check=True)
+                main = display.read_text()
         compile(main, module, 'exec')
         files[module] = main.encode()
     elif app['id'] in ('blink', 'bdex', 'bslap'):

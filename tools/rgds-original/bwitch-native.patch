@@ -1,0 +1,39 @@
+--- a/bin/display.py
++++ b/bin/display.py
+@@ -113,11 +113,13 @@
+         bind('SDL_RenderSetLogicalSize', C.c_int, C.c_void_p, C.c_int, C.c_int)(self.renderer, SW, SH)
+         self.id = bind('SDL_GetWindowID', C.c_uint32, C.c_void_p)(self.window)
+         self.labels = {}
++        self.ratio = size[0] / SW
++        self.set_scale = bind('SDL_RenderSetScale', C.c_int, C.c_void_p, C.c_float, C.c_float)
+         fonts = (list(Path('/usr/share/fonts').rglob('DejaVuSansCondensed.ttf')) or
+                  list(Path('/usr/share/fonts').rglob('DejaVuSans.ttf')) or
+                  list(Path('/usr/share/fonts').rglob('LiberationSans-Regular.ttf')))
+-        self.font = sdl.TTF_OpenFont(os.fsencode(fonts[0]), 26) if fonts else None
+-        self.small_font = sdl.TTF_OpenFont(os.fsencode(fonts[0]), 20) if fonts else None
++        self.font = sdl.TTF_OpenFont(os.fsencode(fonts[0]), round(26*self.ratio)) if fonts else None
++        self.small_font = sdl.TTF_OpenFont(os.fsencode(fonts[0]), int(20*self.ratio+0.5)) if fonts else None
+         if not self.font:
+             raise RuntimeError('Bwitch needs a system font')
+ 
+@@ -142,9 +144,18 @@
+                 sdl.DestroyTexture(obsolete)
+             self.labels[key] = texture, width, height
+         texture, width, height = self.labels[key]
++        # Draw native glyphs without resizing. Restore logical coordinates for controls and input.
++        ratio = self.ratio
++        x, y = round(x*ratio), round(y*ratio)
+         if center:
+-            x += (center - width) // 2
+-        sdl.RenderCopy(self.renderer, texture, None, C.byref(sdl.Rect(x, y, width, height)))
++            x += (round(center*ratio) - width) // 2
++        if ratio != 1:
++            self.set_scale(self.renderer, 1, 1)
++        try:
++            sdl.RenderCopy(self.renderer, texture, None, C.byref(sdl.Rect(x, y, width, height)))
++        finally:
++            if ratio != 1:
++                self.set_scale(self.renderer, ratio, ratio)
+ 
+     def close(self):
+         for texture, _, _ in self.labels.values():
