@@ -1,0 +1,59 @@
+--- a/init
++++ b/init
+@@ -902,7 +902,6 @@
+-  local rgds_ota=
+-  if [ "$(cat /sysroot/usr/share/butterflyos/update-device 2>/dev/null)" = "Anbernic_RG_DS_Plus" ]; then
+-    rgds_ota=yes
+-    if [ -f "${UPDATE_ROOT}/.butterflyos-installing" ]; then
+-      update_failed "Previous update did not finish"
+-    fi
+-  fi
++  local rgds_ota=yes
++  if [ -f "${UPDATE_ROOT}/.butterflyos-installing" ]; then
++    update_failed "Previous update did not finish"
++  fi
++  # No generic installer on the SD-only original board.
++  [ "$(cat /sysroot/usr/share/butterflyos/update-device 2>/dev/null)" = "Anbernic_RG_DS" ] || return 0
+@@ -920,18 +919,7 @@
+-  if [ "${rgds_ota}" = yes ]; then
+-    case "${UPDATE_TAR##*/}" in
+-      ButterflyOS-RGDS-Plus-20[0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.tar) ;;
+-      *) UPDATE_TAR="";;
+-    esac
+-    UPDATE_IMG=""
+-    UPDATE_IMG_GZ=""
+-    [ -f "${UPDATE_TAR}" ]
+-  else
+-    echo "${UPDATE_TAR} ${UPDATE_IMG} ${UPDATE_IMG_GZ}" | grep -q ROCKNIX
+-  fi
+-  if [ "$?" -ne "0" ]
+-  then
+-    echo "Unsupported update package for this device."
+-    do_cleanup
+-    StartProgress countdown "Reboot in 5s... " 5 "now"
+-    reboot
+-  fi
++  case "${UPDATE_TAR##*/}" in
++    ButterflyOS-RGDS-20[0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.tar) ;;
++    *) echo "Unsupported RG DS update. Leaving the card unchanged."; return 0 ;;
++  esac
++  [ -f "$UPDATE_TAR" ] && [ ! -L "$UPDATE_TAR" ] || return 0
++  UPDATE_IMG=""
++  UPDATE_IMG_GZ=""
+@@ -1139 +1127 @@
+-    candidate_version=${UPDATE_TAR##*/ButterflyOS-RGDS-Plus-}
++    candidate_version=${UPDATE_TAR##*/ButterflyOS-RGDS-}
+@@ -1142 +1130,6 @@
+-    if [ "$(cat /update/usr/share/butterflyos/update-device 2>/dev/null)" != "Anbernic_RG_DS_Plus" ] ||
++    kernel_digest=$(sha256sum "${UPDATE_DIR}/${UPDATE_KERNEL}" | awk '{print $1}')
++    if [ -z "$kernel_digest" ] ||
++       [ "$kernel_digest" != "$(cat /update/usr/share/butterflyos/update-kernel-sha256)" ] ||
++       ! cmp -s /update/usr/share/butterflyos/rgds.dtb /flash/device_trees/rk3568-anbernic-rg-ds.dtb ||
++       ! grep -qx '  FDT /device_trees/rk3568-anbernic-rg-ds.dtb' /flash/extlinux/extlinux.conf ||
++       [ "$(cat /update/usr/share/butterflyos/update-device 2>/dev/null)" != "Anbernic_RG_DS" ] ||
+@@ -1144 +1137 @@
+-       [ "$(tr -d '\000' </sys/firmware/devicetree/base/model)" != "Anbernic RG DS Plus" ] ||
++       [ "$(tr -d '\000' </sys/firmware/devicetree/base/model)" != "Anbernic RG DS" ] ||
+@@ -1213 +1206 @@
+-  update_bootloader || update_failed "Boot-file update failed"
++  # Preserve the original SD bootloader, extlinux configuration and board file.

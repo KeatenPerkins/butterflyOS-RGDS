@@ -1,5 +1,5 @@
 #!/bin/bash
-# Local, flash-only test. Do not run as root.
+# Local, OTA-capable original RG DS test. Do not run as root.
 set -euo pipefail
 test "$(id -u)" != 0
 here=$(dirname "$(realpath "$0")")
@@ -12,6 +12,7 @@ printf '%s  %s\n' af06ecf8bd4ee00ce60bbd20d2813f27ba3a8d07a8a9a499a9fb3a5f2799bb
 gzip -dc "$img" > clean.img
 mcopy -i clean.img@@16777216 ::KERNEL test-kernel
 cmp test-kernel "$k/arch/arm64/boot/Image"
+python3 "$here/splash.py" "$b" "$PWD"
 mcopy -i clean.img@@16777216 ::SYSTEM SYSTEM
 mtype -i clean.img@@16777216 ::SYSTEM.md5 | sed 's|target/SYSTEM|SYSTEM|' | md5sum -c -
 bash "$here/board.sh" "$k" .
@@ -26,3 +27,6 @@ python3 "$here/wizard.py" "$b" "$PWD/wizard"
 install -m755 wizard/emulationstation root/usr/bin/emulationstation
 "$b/toolchain/bin/fakeroot" -- bash "$here/squash.sh" "$b/toolchain/bin/mksquashfs"
 bash "$here/assemble.sh"
+python3 "$here/../butterflyos-update-package.py" --original-build "$PWD" --tag "development-rgds-$(cat update-version)" --output ota
+python3 "$here/verify-ota.py" "$PWD"
+python3 "$here/../../tests/rgds-original-boot-test.py" "$PWD"

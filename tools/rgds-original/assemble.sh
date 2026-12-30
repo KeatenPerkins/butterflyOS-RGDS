@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-name=ButterflyOS-RG-DS-original-lab02.img
+name=ButterflyOS-RG-DS-original-lab04.img
 test "$(stat -c %s clean.img)" = 2198863872
 dtb=rk3568-anbernic-rg-ds.dtb
 grep -q 'model = "Anbernic RG DS";' board.txt
@@ -19,6 +19,9 @@ grep -Fxq "  FDT /device_trees/$dtb" extlinux.conf
 mdel -i "$fat" ::device_trees/rk3568-anbernic-rg-ds-plus.dtb ::SYSTEM
 mcopy -i "$fat" "$dtb" ::device_trees/
 mcopy -oi "$fat" extlinux.conf ::extlinux/extlinux.conf
+mcopy -oi "$fat" KERNEL ::KERNEL
+md5sum KERNEL | sed 's|  KERNEL|  target/KERNEL|' > KERNEL.md5
+mcopy -oi "$fat" KERNEL.md5 ::KERNEL.md5
 mcopy -i "$fat" preview.sq ::SYSTEM
 md5sum preview.sq | sed 's|preview.sq|target/SYSTEM|' > SYSTEM.md5
 mcopy -oi "$fat" SYSTEM.md5 ::SYSTEM.md5
@@ -26,7 +29,8 @@ mtype -i "$fat" ::SYSTEM | cmp - preview.sq
 mtype -i "$fat" ::device_trees/"$dtb" | cmp - "$dtb"
 mtype -i "$fat" ::extlinux/extlinux.conf | cmp - extlinux.conf
 mtype -i "$fat" ::SYSTEM.md5 | cmp - SYSTEM.md5
-mtype -i "$fat" ::KERNEL | cmp - test-kernel
+mtype -i "$fat" ::KERNEL | cmp - KERNEL
+mtype -i "$fat" ::KERNEL.md5 | cmp - KERNEL.md5
 cmp -n 16777216 clean.img "$name"
 cmp -i 2164260864 clean.img "$name"
 echo "Verified SD boot, kernel, DTB, SYSTEM, storage and GPT"

@@ -1,0 +1,10 @@
+--- a/GuiWifi.cpp
++++ b/GuiWifi.cpp
+@@ -52,2 +52,2 @@
+-		mMenu.setEntryFont(Font::get(font->getSize() * 1.2f, font->getPath()));
+-		mMenu.setButtonSizeMultiplier(2.0f);
++		mMenu.setEntryFont(Font::get(Renderer::getScreenWidth() <= 640 ? 18 : font->getSize() * 1.2f, font->getPath()));
++		mMenu.setButtonSizeMultiplier(Renderer::getScreenWidth() <= 640 ? 1.25f : 2.0f);
+@@ -61 +61 @@
+-	mMenu.addButton(_("INPUT MANUALLY"), "manual input", [&] { onManualInput(); });
++	mMenu.addButton(touchSetup && Renderer::getScreenWidth() <= 640 ? _("MANUAL") : _("INPUT MANUALLY"), "manual input", [&] { onManualInput(); });

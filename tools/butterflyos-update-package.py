@@ -32,12 +32,20 @@ def extract_build_pair(build_tar, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build-tar", type=Path, required=True)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--build-tar", type=Path, help="Completed Plus build archive")
+    inputs.add_argument("--original-build", type=Path, help="Original RG DS build directory")
     parser.add_argument("--tag", required=True, help="GitHub release tag")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9._-]+", args.tag):
         parser.error("Invalid release tag")
+    if args.original_build:
+        folder = args.original_build
+        stamp = (folder / "update-version").read_text().strip()
+        if not re.fullmatch(r"20[0-9]{6}T[0-9]{6}Z", stamp):
+            parser.error("Invalid RG DS build timestamp")
+        return package(parser, args, folder / "preview.sq", folder / "KERNEL", stamp)
     with tempfile.TemporaryDirectory(prefix="rgds-ota-package-") as folder:
         destination = Path(folder)
         stamp = extract_build_pair(args.build_tar, destination)
@@ -55,13 +63,19 @@ def package(parser, args, system, kernel, stamp):
             return (destination / relative).read_text().strip()
     device = read_stamp("update-device")
     version = read_stamp("update-version")
-    if device != "Anbernic_RG_DS_Plus" or version != stamp:
-        parser.error("SYSTEM must contain matching RG DS Plus updater identity and build timestamp")
+    if args.original_build:
+        expected, prefix, metadata = "Anbernic_RG_DS", "ButterflyOS-RGDS-", "butterflyos-update-rgds.json"
+        if read_stamp("update-kernel-sha256") != hashlib.sha256(kernel.read_bytes()).hexdigest():
+            parser.error("Kernel does not match the original RG DS build")
+    else:
+        expected, prefix, metadata = "Anbernic_RG_DS_Plus", "ButterflyOS-RGDS-Plus-", "butterflyos-update.json"
+    if device != expected or version != stamp:
+        parser.error("SYSTEM must contain matching updater identity and build timestamp")
     identity = dict(schema=1, os="ButterflyOS", arch="aarch64", device=device, version=version)
     args.output.mkdir(parents=True, exist_ok=True)
-    filename = "ButterflyOS-RGDS-Plus-" + version + ".tar"
+    filename = prefix + version + ".tar"
     archive_path = args.output / filename
-    if archive_path.exists() or (args.output / "butterflyos-update.json").exists():
+    if archive_path.exists() or (args.output / metadata).exists():
         parser.error("Output already exists; choose a fresh output directory")
     root = "ButterflyOS-" + version
     unpacked_size = 0
@@ -93,9 +107,9 @@ def package(parser, args, system, kernel, stamp):
     manifest = dict(identity, size=archive_path.stat().st_size, unpacked_size=unpacked_size,
                     sha256=digest.hexdigest(),
                     url="https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/download/" + args.tag + "/" + filename)
-    (args.output / "butterflyos-update.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (args.output / metadata).write_text(json.dumps(manifest, indent=2) + "\n")
     (args.output / (filename + ".sha256")).write_text(digest.hexdigest() + "  " + filename + "\n")
-    print("Upload the .tar, .sha256, and butterflyos-update.json to release " + args.tag)
+    print("Upload the .tar, .sha256, and " + metadata + " to release " + args.tag)
 
 
 if __name__ == "__main__":

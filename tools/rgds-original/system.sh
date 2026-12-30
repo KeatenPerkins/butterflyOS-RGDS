@@ -32,10 +32,17 @@ c['profile']['features']=['sdl2','python3','bslap-rgds-v1','rocknix-storage-v1',
 c['catalog_url']=''
 f.write_text(json.dumps(c,indent=2)+'\n')
 PY
-# No second game slot. No OTA or internal flash utilities in bring-up.
+# No second game slot. No internal flash utilities in bring-up.
 mv 'root/usr/config/modules/Format 2nd SD Card.sh' ./excluded-format.sh
 for f in installtointernal updateabl; do mv "root/usr/bin/$f" "./excluded-$f"; done
-printf '%s\n' '#!/usr/bin/python3' 'raise SystemExit("RG DS hardware preview - OTA disabled")' > root/usr/bin/butterflyos-update
+# OTA keeps the SD-only board file. Never run the Plus bootloader updater.
+here=$(dirname "$(realpath "$0")")
+install -m755 "$here/../../overlay/projects/ROCKNIX/packages/rocknix/sources/scripts/butterflyos-update" root/usr/bin/butterflyos-update
+date -u +%Y%m%dT%H%M%SZ > update-version
+install -m644 update-version root/usr/share/butterflyos/update-version
+sha256sum KERNEL | cut -d' ' -f1 > root/usr/share/butterflyos/update-kernel-sha256
+mv root/usr/share/bootloader ./excluded-plus-bootloader
+install -Dm644 rk3568-anbernic-rg-ds.dtb root/usr/share/butterflyos/rgds.dtb
 
 # The generic single-touch service Requires=sway.service, pulling Sway in
 # before autostart has selected the GPU and mounted its EGL libraries.
