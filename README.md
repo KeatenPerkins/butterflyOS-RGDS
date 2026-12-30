@@ -1,6 +1,6 @@
 # ButterflyOS for Anbernic RG DS Plus
 
-<img src="artwork/device/rgds.png" alt="ButterflyOS RG DS Plus artwork" width="230">
+<img src="artwork/device/rgds+.png" alt="ButterflyOS RG DS Plus artwork" width="230">
 
 ButterflyOS is a ROCKNIX-based system for the **Anbernic RG DS Plus**. Browse on
 the upper display, use touch or the controls on the lower display, and add

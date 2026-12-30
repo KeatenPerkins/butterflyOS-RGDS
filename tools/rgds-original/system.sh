@@ -37,6 +37,7 @@ mv 'root/usr/config/modules/Format 2nd SD Card.sh' ./excluded-format.sh
 for f in installtointernal updateabl; do mv "root/usr/bin/$f" "./excluded-$f"; done
 # OTA keeps the SD-only board file. Never run the Plus bootloader updater.
 here=$(dirname "$(realpath "$0")")
+python3 "$here/../update_device_art.py" --original-root root
 install -m755 "$here/../../overlay/projects/ROCKNIX/packages/rocknix/sources/scripts/butterflyos-update" root/usr/bin/butterflyos-update
 date -u +%Y%m%dT%H%M%SZ > update-version
 install -m644 update-version root/usr/share/butterflyos/update-version

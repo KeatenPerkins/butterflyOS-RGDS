@@ -4,7 +4,7 @@ Local branch `bringup/rg-ds` from 4909b2b. Lab 04 is an OTA-capable hardware tes
 
 ## Build
 
-Use the verified Plus stable 20261227T020153Z flash image and its matching compiled ROCKNIX tree. Install `lzop` and GNU `cpio` first. The script checks the image digest and kernel, rebuilds the splash inside the embedded initramfs, compiles the original model DTB, relinks the compact onboarding wizard from the matching EmulationStation build, adapts a private copy of SYSTEM and verifies the result. Run as the build user with a fresh output directory and at least 16 GiB free.
+Use the verified Plus stable 20261227T020153Z flash image and its matching compiled ROCKNIX tree. Install `lzop`, GNU `cpio` and `rsvg-convert` first. The script checks the image digest and kernel, rebuilds the splash inside the embedded initramfs, compiles the original model DTB, relinks the compact onboarding wizard from the matching EmulationStation build, adapts a private copy of SYSTEM and verifies the result. Run as the build user with a fresh output directory and at least 16 GiB free.
 
 ```sh
 bash tools/rgds-original/build.sh /path/to/ButterflyOS-RGDS-Plus-20261227T020153Z.img.gz /path/to/build.ROCKNIX-RK3566.aarch64 /path/to/new-lab
