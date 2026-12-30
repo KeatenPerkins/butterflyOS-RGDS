@@ -1,4 +1,4 @@
-"""Adapt the released ButterflyOS tool packages for private dual-model testing."""
+"""Adapt the released ButterflyOS tool packages for dual-model preview testing."""
 import hashlib, json, sys, zipfile
 from pathlib import Path
 

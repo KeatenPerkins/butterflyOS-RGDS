@@ -29,7 +29,8 @@ c=json.loads(f.read_text())
 assert c['profile']['id']=='rgds-plus'
 c['profile']['id']='rgds'
 c['profile']['features']=['sdl2','python3','bslap-rgds-v1','rocknix-storage-v1','bananads-runtime-v1','peel-runtime-v1']
-c['catalog_url']=''
+# Isolate family testing from the production Plus and Flip catalog.
+c['catalog_url']='https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/download/rgds-family-preview-1/catalog.json'
 f.write_text(json.dumps(c,indent=2)+'\n')
 PY
 # No second game slot. No internal flash utilities in bring-up.
