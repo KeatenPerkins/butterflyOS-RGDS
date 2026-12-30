@@ -35,7 +35,7 @@ Btube opens the mobile YouTube site in Brave. On the RG DS Plus, open **Tools â†
 | Games menu | Built into this image | Optional package at release |
 | --- | --- | --- |
 | Nintendo DS | BananaDS revision `5ecd2f7` | BananaDS â€“ ButterflyOS Edition 1.0.0, revision `b735f96` |
-| Nintendo 3DS | Butterfly3DS using Peel 0.2.3 | Butterfly3DS using Peel 0.3.1 |
+| Nintendo 3DS | Butterfly3DS using Peel 0.2.3 | Butterfly3DS using Peel 0.3.4 |
 
 1. Save in-game, then close the emulator. Save states can be version-specific.
 2. In **Manage Tools**, choose the emulator marked **Update available** and confirm **Update**.

@@ -17,22 +17,22 @@ TARGET = "aarch64-rocknix-linux-gnu"
 EMBLEM = TOOLS.parent / "overlay/projects/ROCKNIX/packages/ui/themes/es-theme-butterflyos/files/assets/menu/butterflyos-emblem.png"
 
 
-UPDATE_NAME = "Peel-3DS-v0.3.1-source.tar.gz"
-UPDATE_SHA256 = "6b83470534dde6f6051a0ccc91bfc7e7a4c133508576fcc9fe898415301c28e5"
+UPDATE_NAME = "Peel-3DS-v0.3.4-source.tar.gz"
+UPDATE_SHA256 = "bfcb61fe0f257174a094a63b86297ed5fa4718ee68c18a17105890f633343302"
 
 
 def prepare(archive, root):
     if archive.name == UPDATE_NAME:
         if hashlib.sha256(archive.read_bytes()).hexdigest() != UPDATE_SHA256:
             raise ValueError("Invalid Peel update source")
-        subprocess.run(["tar", "-xmf", str(archive.resolve()), "./standalone", "./zest",
+        subprocess.run(["tar", "-xmf", str(archive.resolve()), "./standalone", "./zest", "./platforms/rgds",
                         "./core/externals/libretro-common/libretro-common/include/libretro.h",
                         "./core/src/core/frontend/applets/swkbd.h", "./core/src/common",
                         "./core/externals/fmt/include", "./core/externals/xxHash/xxhash.h",
                         "./core/externals/json/json.hpp"], cwd=root, check=True)
         shutil.copytree(root / "standalone/front", root / "front")
         subprocess.run(["patch", "--batch", "--fuzz=0", "-p1", "-i",
-                        TOOLS / "peel/butterflyos-031.patch"], cwd=root, check=True)
+                        TOOLS / "peel/butterflyos-034.patch"], cwd=root, check=True)
         shutil.copy2(TOOLS / "peel/butterfly-menu.h", root / "front")
         generate_headers(root)
         return
@@ -82,7 +82,7 @@ def compile_frontend(root, toolchain):
                        cwd=root, check=True)
     subprocess.run([
         compiler("gcc"), *common, "-O2", "-o", "build/peel", "front/peel.c",
-        "zest/light/framegen.c", "build/card.o", "build/keyboard.o", "-Istandalone/play-card",
+        "zest/light/framegen.c", "build/card.o", "build/keyboard.o", "-Istandalone/play-card", "-Iplatforms/rgds",
         "-Izest", "-Icore/externals/xxHash", "-Ibuild/zest", "-Ibuild", "-Icore/externals/libretro-common/libretro-common/include",
         "-isystem", include / "libdrm", "-isystem", include / "freetype2",
         "-Wl,--allow-shlib-undefined", "-l:libGLESv2.so.2", "-ldrm", "-lasound", "-ldl",

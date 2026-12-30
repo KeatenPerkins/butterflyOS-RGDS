@@ -1,0 +1,445 @@
+--- a/front/peel.c
++++ b/front/peel.c
+@@ -7,7 +7,7 @@
+ // 속도: 페이지 플립(수직동기)으로 맞춘다. 화면 올리기는 작은 스레드가 맡아, 주사 때마다 "가장 새로 완성된 그림"을 올린다.
+ //       게임이 60Hz 보다 밀리면 에뮬레이션은 기다리지 않고 계속 돌고(게임 속도와 소리 유지), 화면은 올릴 수 있는 만큼만 올린다.
+ // 입력: evdev (패드는 잡지(grab) 않는다), 아래 패널 터치 -> 3DS 터치.
+-// 단축키 (BananaFront 와 같음): F+START 종료, F+X 또는 F 만 짧게 = 메뉴, F+R2 빨리 감기, F+SELECT 화면 저장, F+Y FPS 표시, F+L3(왼쪽 스틱 누르기) 화면 맞춤 바꾸기.
++// 단축키 (BananaFront 와 같음): M + START 종료, M + X 또는 M 만 짧게 = 메뉴, M + R2 빨리 감기, M + SELECT 화면 저장, M + Y FPS 표시, M + L3(왼쪽 스틱 누르기) 화면 맞춤 바꾸기.
+ // 소리: ALSA "default" 48 kHz. 버퍼 채움에 맞춰 재생 속도를 ±1% 조절하고, 게임이 느려 소리가 모자라면 끊는 대신 조금 늘여 붙인다.
+ // 명령: 표준 입력으로 QUIT MENU_TOGGLE FAST_FORWARD SCREENSHOT FPS_TOGGLE SCREEN_FIT_TOGGLE (한 줄에 하나). SIGTERM = 세이브 쓰고 종료, SIGUSR1 = 종료, SIGUSR2 = 화면 저장.
+ // 환경변수: PEEL_SAVE PEEL_SYSTEM PEEL_OPTS PEEL_LOG PEEL_STATS PEEL_SHOTS PEEL_NODROP PEEL_NOAUDIO PEEL_AUDIO_MS
+@@ -1536,7 +1536,7 @@
+     free(px);
+ }
+ 
+-// ---------------------------------------------------------------- FPS 표시 (F+Y): 위 화면 왼쪽 위에 숫자. 셰이더 없이 가위(scissor) + 지우기로 그린다
++// ---------------------------------------------------------------- FPS 표시 (M + Y): 위 화면 왼쪽 위에 숫자. 셰이더 없이 가위(scissor) + 지우기로 그린다
+ static void fps_draw(int v, double rate, double nominal) {
+     int k = FW / 200 > 2 ? FW / 200 : 2;
+     pthread_mutex_lock(&mx);
+@@ -1728,6 +1728,7 @@
+ }
+ enum { M_RESUME, M_VOL, M_BRIGHT, M_FIT, M_FPS, M_FF, M_SAVE, M_LOAD, M_RESTART, M_QUIT, M_N };
+ // State I/O is deferred until all pause-menu buffers have been released.
++#define PEEL_SLOT_ROOT "/storage/.config/butterflyos/3ds-standalone/states"
+ #include "../state/slots.h"
+ static int state_action, state_status, state_slot, have_picture;
+ static struct slot_set slots;
+@@ -1798,10 +1799,10 @@
+     if (pending > 0 || src < 0) { say("메뉴를 못 엶"); return; }
+     // The PeeledOS-style menu at panel resolution; the old 16-pixel menu if the fonts, the buffer or the plane setup fail
+     // (or PEEL_MENU_STYLE=classic). Fonts and buffers exist only while the menu is open.
+-    int hires = strcmp(envs("PEEL_MENU_STYLE", "os"), "classic") && PW > 0 && PH > 0 && !pm_fonts_open(envs("PEEL_MENU_FONTS", "/usr/share/banana"));
++    int hires = strcmp(envs("PEEL_MENU_STYLE", "os"), "classic") && PW > 0 && PH > 0 && !pm_fonts_open(envs("PEEL_MENU_FONTS", "/usr/share/fonts/liberation"));
+     uint32_t *back = NULL, *backdrop = NULL;
+     if (hires) {
+-        back = malloc((size_t)PW * 2 * PH * 4); backdrop = malloc((size_t)PW * 2 * PH * 4);
++        back = malloc((size_t)PW * 2 * PH * 4); backdrop = calloc((size_t)PW * 2 * PH, 4);
+         if (!back || !backdrop || m_menu_wh(PW, 2 * PH)) { say("menu: no panel-size buffer, classic menu"); m_free(); pm_fonts_close(); free(back); free(backdrop); back = backdrop = NULL; hires = 0; }
+     }
+     if (!hires && m_make()) { say("메뉴를 못 엶"); m_free(); return; }
+@@ -1829,54 +1830,52 @@
+         int mins = (int)(playtime.elapsed / 60);
+         if (mins < 60) snprintf(pv.sub, sizeof pv.sub, pm_pick(lang, "Playing for %d min", "이번 플레이 %d분", "本次游玩 %d 分钟", "本次遊玩 %d 分鐘"), mins);
+         else snprintf(pv.sub, sizeof pv.sub, pm_pick(lang, "Playing for %d h %d min", "이번 플레이 %d시간 %d분", "本次游玩 %d 小时 %d 分钟", "本次遊玩 %d 小時 %d 分鐘"), mins / 60, mins % 60);
+-        pv.keys = pm_pick(lang, "F+START Quit · F+SELECT Screenshot · F+R2 Fast-forward · F+Y FPS", "F+START 끝내기 · F+SELECT 화면 저장 · F+R2 빨리 감기 · F+Y FPS",
+-                          "F+START 退出 · F+SELECT 截图 · F+R2 快进 · F+Y FPS", "F+START 結束 · F+SELECT 截圖 · F+R2 快轉 · F+Y FPS");
+         static const char *lt[4][M_N] = {
+             {"Resume", "Volume", "Brightness", "Screen fit", "FPS counter", "Fast-forward", "Save state", "Load state", "Restart game", "Quit game"},
+             {"계속하기", "음량", "밝기", "화면 맞춤", "FPS 표시", "빨리 감기", "상태 저장", "상태 불러오기", "게임 재시작", "끝내기"},
+             {"继续游戏", "音量", "亮度", "画面比例", "FPS 显示", "快进", "即时存档", "读取即时存档", "重新启动游戏", "退出游戏"},
+             {"繼續遊戲", "音量", "亮度", "畫面比例", "FPS 顯示", "快轉", "即時存檔", "讀取即時存檔", "重新啟動遊戲", "結束遊戲"}};
+         static const char *ht[4][M_N] = {
+-          {"Back to the game. B or START also closes this menu.",
++          {"Press A to resume, or press B or START to close the menu.",
+            "The handheld's volume, in steps of 5%.",
+            "Both screens' brightness, in steps of 5%.",
+-           "How the top screen fills its panel: Aspect keeps the shape, Stretch fills it, Crop trims the sides to fill it, Half-way is in between. F+L3 also cycles it.",
+-           "Shows frames per second in the top left. F+Y also toggles it.",
+-           "F+R2 toggles fast-forward. Set the speed limit in Controls.",
++           "How the top screen fills its panel: Aspect keeps the shape, Stretch fills it, Crop trims the sides to fill it, Half-way is in between. M + L3 also cycles it.",
++           "Shows frames per second in the top left. M + Y also toggles it.",
++           "Press M + R2 to toggle fast-forward while playing.",
+            "Left/right selects a slot. Press A twice to save. Keep regular game saves.",
+            "Left/right selects a slot. Loading replaces unsaved progress. B cancels.",
+            "Start from the title screen without saving. Unsaved progress will be lost. A confirms, B cancels.",
+-           "Closes the game and goes back to the menu. Progress not saved in the game is lost. F+START also quits."},
++           "Closes the game and goes back to the menu. Progress not saved in the game is lost. M + START also quits."},
+           {"게임으로 돌아갑니다. B나 START로도 메뉴를 닫을 수 있습니다.",
+            "본체 음량입니다. 좌우로 5%씩 바꿉니다.",
+            "두 화면의 밝기를 함께 5%씩 바꿉니다.",
+-           "위 화면을 패널에 맞추는 방법입니다. 원본은 비율을 지키고, 늘리기는 가득 채우고, 자르기는 양옆을 조금 잘라 채우며, 절반은 그 중간입니다. F+L3으로도 바꿉니다.",
+-           "왼쪽 위에 초당 프레임 수를 보여 줍니다. F+Y로도 켜고 끕니다.",
+-           "F+R2로 켜고 끕니다. 입력 탭에서 최대 배속을 설정합니다.",
++           "위 화면을 패널에 맞추는 방법입니다. 원본은 비율을 지키고, 늘리기는 가득 채우고, 자르기는 양옆을 조금 잘라 채우며, 절반은 그 중간입니다. M + L3으로도 바꿉니다.",
++           "왼쪽 위에 초당 프레임 수를 보여 줍니다. M + Y로도 켜고 끕니다.",
++           "M + R2로 켜고 끕니다. 입력 탭에서 최대 배속을 설정합니다.",
+            "좌우로 슬롯을 고르고 A를 두 번 눌러 저장하세요. 게임 안에서도 저장하세요.",
+            "좌우로 슬롯을 고르세요. 불러오면 저장하지 않은 진행이 사라집니다. B로 취소합니다.",
+            "저장하지 않고 처음부터 다시 실행합니다. 저장하지 않은 진행은 사라집니다. A로 확인하거나 B로 취소하세요.",
+-           "게임을 끝내고 메뉴로 돌아갑니다. 게임 안에서 저장하지 않은 진행은 사라집니다. F+START로도 끝냅니다."},
++           "게임을 끝내고 메뉴로 돌아갑니다. 게임 안에서 저장하지 않은 진행은 사라집니다. M + START로도 끝냅니다."},
+           {"返回游戏。按 B 或 START 也可以关闭此菜单。",
+            "掌机音量，每次调整 5%。",
+            "同时调整两个屏幕的亮度，每次 5%。",
+-           "上屏的显示方式：原始比例保持画面形状，拉伸填满屏幕，裁剪切掉两侧以填满，半裁剪介于两者之间。也可按 F+L3 切换。",
+-           "在左上角显示帧率。也可按 F+Y 开关。",
+-           "F+R2 开关快进。在输入选项卡中设置速度上限。",
++           "上屏的显示方式：原始比例保持画面形状，拉伸填满屏幕，裁剪切掉两侧以填满，半裁剪介于两者之间。也可按 M + L3 切换。",
++           "在左上角显示帧率。也可按 M + Y 开关。",
++           "M + R2 开关快进。在输入选项卡中设置速度上限。",
+            "左右选择存档位，按两次 A 保存。请同时使用游戏内存档。",
+            "左右选择存档位。读取将丢失未保存的进度。按 B 取消。",
+            "不保存并重新启动游戏。未保存的进度将丢失。按 A 确认，按 B 取消。",
+-           "结束游戏并返回主菜单。未在游戏内存档的进度会丢失。也可按 F+START 退出。"},
++           "结束游戏并返回主菜单。未在游戏内存档的进度会丢失。也可按 M + START 退出。"},
+           {"返回遊戲。按 B 或 START 也可以關閉此選單。",
+            "掌機音量，每次調整 5%。",
+            "同時調整兩個螢幕的亮度，每次 5%。",
+-           "上螢幕的顯示方式：原始比例保持畫面形狀，拉伸填滿螢幕，裁切切掉兩側以填滿，半裁切介於兩者之間。也可按 F+L3 切換。",
+-           "在左上角顯示影格率。也可按 F+Y 開關。",
+-           "F+R2 開關快轉。在輸入選項中設定速度上限。",
++           "上螢幕的顯示方式：原始比例保持畫面形狀，拉伸填滿螢幕，裁切切掉兩側以填滿，半裁切介於兩者之間。也可按 M + L3 切換。",
++           "在左上角顯示影格率。也可按 M + Y 開關。",
++           "M + R2 開關快轉。在輸入選項中設定速度上限。",
+            "左右選擇存檔位，按兩次 A 儲存。請同時使用遊戲內存檔。",
+            "左右選擇存檔位。讀取將遺失未儲存的進度。按 B 取消。",
+            "不儲存並重新啟動遊戲。未儲存的進度將遺失。按 A 確認，按 B 取消。",
+-           "結束遊戲並返回主選單。未在遊戲內存檔的進度會遺失。也可按 F+START 結束。"}};
++           "結束遊戲並返回主選單。未在遊戲內存檔的進度會遺失。也可按 M + START 結束。"}};
+         for (int i = 0; i < M_N; i++) { pv.label[i] = lt[lang][i]; pv.help[i] = ht[lang][i]; pv.stepper[i] = i >= M_VOL && i <= M_FF; }
+     }
+     int profile=hires && card_open(card_profile);
+@@ -1884,7 +1883,7 @@
+     struct vulkan_prompt vulkan={0};
+     int16_t map_axes[4]={0};
+     uint16_t map_buttons=0;
+-    int details=0, quick=0, pin_status=0;
++    int details=1, quick=0, pin_status=0;
+     struct thermal_reader info_sensors={0};
+     struct PeelMotion motion={0};
+     struct tool_view tools={0};
+@@ -1920,14 +1919,14 @@
+             if (!options && !quick) {
+                 const struct slot_info *info=(sel==M_LOAD && undo_selected)?&undo_info:&slots.item[state_slot];
+                 pv.help[M_SAVE]=pm_pick(lang,
+-                    "F + R1 saves to the selected slot immediately, replacing any earlier state.",
+-                    "F + R1로 선택한 슬롯에 바로 저장합니다. 이전 상태는 덮어씁니다.",
+-                    "F + R1 立即覆盖所选存档位。","F + R1 立即覆寫所選存檔位。");
++                    "Select a slot with Left or Right, then press A twice. In game, M + R1 overwrites the selected slot immediately.",
++                    "M + R1로 선택한 슬롯에 바로 저장합니다. 이전 상태는 덮어씁니다.",
++                    "M + R1 立即覆盖所选存档位。","M + R1 立即覆寫所選存檔位。");
+                 pv.help[M_LOAD]=pm_pick(lang,
+-                    "F + L1 loads this slot after backup. Left from slot 1 selects Undo.",
+-                    "F + L1로 백업 후 바로 불러옵니다. 슬롯 1에서 왼쪽을 누르면 되돌릴 수 있습니다.",
+-                    "F + L1 备份后读取。在位置 1 按左键可撤销。",
+-                    "F + L1 備份後讀取。在位置 1 按左鍵可復原。");
++                    "Press A twice to load. Move left from slot 1 for Undo. In game, M + L1 loads the selected slot.",
++                    "M + L1로 백업 후 바로 불러옵니다. 슬롯 1에서 왼쪽을 누르면 되돌릴 수 있습니다.",
++                    "M + L1 备份后读取。在位置 1 按左键可撤销。",
++                    "M + L1 備份後讀取。在位置 1 按左鍵可復原。");
+                 for (int j=M_SAVE;j<=M_LOAD;j++) {
+                     pv.stepper[j]=1;
+                     snprintf(pv.value[j],48,"%s %d / %d",pm_pick(lang,"Slot","슬롯","位置","位置"),state_slot+1,SLOT_COUNT);
+@@ -1935,9 +1934,9 @@
+                 if (undo_selected) {
+                     snprintf(pv.value[M_LOAD],48,"%s",pm_pick(lang,"Undo","되돌리기","撤销","復原"));
+                     pv.help[M_SAVE]=pm_pick(lang,
+-                    "F + R1 saves to the selected slot immediately, replacing any earlier state.",
+-                    "F + R1로 선택한 슬롯에 바로 저장합니다. 이전 상태는 덮어씁니다.",
+-                    "F + R1 立即覆盖所选存档位。","F + R1 立即覆寫所選存檔位。");
++                    "Select a slot with Left or Right, then press A twice. In game, M + R1 overwrites the selected slot immediately.",
++                    "M + R1로 선택한 슬롯에 바로 저장합니다. 이전 상태는 덮어씁니다.",
++                    "M + R1 立即覆盖所选存档位。","M + R1 立即覆寫所選存檔位。");
+                 pv.help[M_LOAD]=pm_pick(lang,
+                         "Return to the point before your last load. Current progress will be lost.",
+                         "직전 불러오기 전으로 돌아갑니다. 현재 진행 상황은 사라집니다.",
+@@ -1972,9 +1971,6 @@
+             snprintf(pv.value[M_FF], 48, "%s  %s%s", ff_on ? on : off,
+                      ff_limit==4?pm_pick(lang,"Unlimited","무제한","无限制","無限制"):ff_caps[ff_limit],
+                      ff_limit==4?"":"×");
+-            if (!shown_once) {                                  // the blurred game does not change: made once
+-                pm_bg(backdrop, PW, 0, PW, PH, bg, FW, FH, tx, ty, tw, th); pm_bg(backdrop, PW, PH, PW, PH, bg, FW, FH, bx, by, bw, bh);
+-            }
+             double t_draw = now();
+             pv.page=options?PAGE_GRAPHICS:quick?quick:PAGE_PAUSE;
+             pv.details=details || !bg || armed >= 0 || (!pv.page && (sel==M_SAVE || sel==M_LOAD));
+@@ -2010,7 +2006,6 @@
+             else if (option_error || pin_status<0) pv.notice=pm_pick(lang,"Save failed","저장 실패","保存失败","儲存失敗");
+             else if (pin_status) pv.notice=pm_pick(lang,"Scene pinned","장면 기록됨","已记录画面","已記錄畫面");
+             if (pv.details && preview_fit>=0) {
+-                pm_bg(backdrop,PW,0,PW,PH,bg,FW,FH,tx,ty,tw,th);
+                 preview_fit=-1;
+             }
+             const int preview_mode=vert_status ? fit_mode : fit_pick;
+@@ -2036,15 +2031,15 @@
+                 struct map_painter painter={NULL,button_box,button_text,PW};
+                 map_game_draw(painter,lang,pad_raw(),stick);
+                 pm_oy=0;
+-            }else pm_draw(back, PW, PW, PH, backdrop, &pv);
++            }else pm_draw(back, PW, PW, PH, pv.details ? NULL : backdrop, &pv);
+             // Quick already displays the explanation in the lower help box.
+             if (!pv.details && !vert_status && pv.page==PAGE_PAUSE && sel==M_FIT) {
+                 fit_caption(fit_pick,lang);
+             }
+             if (report && !pv.page && report_row==M_SAVE && report==1) {
+                 pm_oy=0;
+-                pm_box(213,9,214,40,10,PM_PANEL,255,0,0);
+-                card_center(320,18,17,1,PM_ACCENT,state_message(lang,1));
++                pm_box(240,23,112,36,10,PM_PANEL,255,0,0);
++                card_center(296,31,16,1,PM_ACCENT,state_message(lang,1));
+             }
+             if(tools.page) tools_draw(&tools,lang);
+             if(advice_open)card_advice_panel(lang);
+@@ -2083,9 +2078,10 @@
+                 for (int x = 0; x < FW; x++) r[x] = b ? (b[x * 4] / 4) << 16 | (b[x * 4 + 1] / 4) << 8 | (b[x * 4 + 2] / 4) : 0; }
+             m_rect(tx + tw / 2 - 70 * k, ty + th / 2 - 62 * k, 140 * k, 94 * k, 0x181818);
+             m_rect(tx + hm, ty + th - 70 * k, tw - 2 * hm, 66 * k, 0x181818);
+-            m_ctext(tx + tw / 2, ty + th / 2 - 52 * k, 3 * k, 0xFFD21C, "Peel");
++            m_ctext(tx + tw / 2, ty + th / 2 - 52 * k, 3 * k, 0x67E6FF, "Peel");
++            m_ctext(tx + tw / 2, ty + th / 2 - 20 * k, k, 0xFFFFFF, "ButterflyOS Edition");
+             m_ctext(tx + tw / 2, ty + th / 2 - 2 * k, 2 * k, 0xFFFFFF, options ? "GLES + Mods" : korean ? "일시정지" : "Paused");
+-            m_ctext(tx + tw / 2, ty + th - 62 * k, k, 0xC0C0C0, korean ? "F+START 끝내기   F+SELECT 화면 저장" : "F+START Quit   F+SELECT Screenshot");
++            m_ctext(tx + tw / 2, ty + th - 62 * k, k, 0xC0C0C0, korean ? "M + START 끝내기   M + SELECT 화면 저장" : "M + START Quit   M + SELECT Screenshot");
+             m_ctext(tx + tw / 2, ty + th - 44 * k, k, 0xC0C0C0, option_error ? "Save failed" : options ? (korean ? "다음 실행 시 적용" : "Applies on relaunch") : (korean ? "X 그래픽 및 모드" : "X Graphics & mods"));
+             m_ctext(tx + tw / 2, ty + th - 22 * k, k, 0x909090, korean ? "위아래 선택  좌우 조절  A 확인  B 닫기" : "Up/Down Select  Left/Right Adjust  A OK  B Back");
+             if (options) gl_options_view(&pv,lang,0);
+@@ -2296,10 +2292,7 @@
+             }
+             if (alt || adj || act) {
+                 int gfx=card_gfx_row(quick,sel),step=alt?0:adj?adj:1;
+-                if(gfx<0 && card_key(quick,sel)==CARD_API && card_asks_vulkan(step)) {
+-                    vulkan=(struct vulkan_prompt){1,step};
+-                    play_card_cue(CARD_SELECT);
+-                }
++                if(gfx<0 && card_key(quick,sel)==CARD_API) continue;
+                 else if(vert_status && card_key(quick,sel)==1) continue;
+                 else if(gfx<0) option_error=!card_adjust(card_key(quick,sel),step);
+                 else if(gfx==GFX_HALF || gfx==GFX_GPU) option_error=card_graphics_change(gfx,step);
+--- a/front/pmenu.h
++++ b/front/pmenu.h
+@@ -1,7 +1,7 @@
+ // pmenu.h - Peel pause menu, drawn at panel resolution in the style of the PeeledOS menu (Carts look).
+ // Self-contained (no DRM/GL) so the PC harness draws the very same pictures.
+ // FreeType is dlopen()ed when the menu opens and closed with it: nothing stays in memory while a game runs.
+-// Fonts are the system menu's own files (/usr/share/banana): Inter for Latin, Fusion Pixel 12px for Hangul.
++// ButterflyOS uses the system Liberation Sans family for Latin text.
+ #include <ft2build.h>
+ #include FT_FREETYPE_H
+ #include <dlfcn.h>
+@@ -12,11 +12,11 @@
+ #include <string.h>
+ 
+ static int pm_light;
+-#define PM_ACCENT (pm_light?0xA44108u:0xFFA334u)
+-#define PM_INK    (pm_light?0x252321u:0xF1EDE2u)
+-#define PM_DIM    (pm_light?0x515157u:0x9A9AA2u)
+-#define PM_PANEL  (pm_light?0xFFFFFFu:0x1F2126u)
+-#define PM_HERO   (pm_light?0xF7F4EEu:0x191A1Fu)
++#define PM_ACCENT (pm_light?0x125E94u:0x62DFFFu)
++#define PM_INK    (pm_light?0x102543u:0xF4F8FFu)
++#define PM_DIM    (pm_light?0x486381u:0xADC5E5u)
++#define PM_PANEL  (pm_light?0xFFFFFFu:0x112444u)
++#define PM_HERO   (pm_light?0xF2F7FFu:0x0B1830u)
+ 
+ static struct {
+     void *lib; FT_Library ft; FT_Face lat, latb, han, ko;
+@@ -39,7 +39,7 @@
+     if (pm_ft.lib) dlclose(pm_ft.lib);
+     memset(&pm_ft, 0, sizeof pm_ft);
+ }
+-// dir: folder holding banana/fonts and rnds/fonts. 0 = fonts ready; otherwise the caller uses its old bitmap menu.
++// dir: system font folder. 0 = fonts ready; otherwise the caller uses its old bitmap menu.
+ static int pm_fonts_open(const char *dir) {
+     memset(&pm_ft, 0, sizeof pm_ft);
+     if (!(pm_ft.lib = dlopen("libfreetype.so.6", RTLD_NOW | RTLD_LOCAL))) return -1;
+@@ -49,9 +49,9 @@
+ #undef PMS
+     char p[512];
+     if (pm_ft.init(&pm_ft.ft)) { pm_ft.ft = NULL; pm_fonts_close(); return -1; }
+-    snprintf(p, sizeof p, "%s/banana/fonts/Inter-Medium.ttf", dir);
++    snprintf(p, sizeof p, "%s/LiberationSans-Regular.ttf", dir);
+     if (pm_ft.face(pm_ft.ft, p, 0, &pm_ft.lat)) { pm_ft.lat = NULL; pm_fonts_close(); return -1; }
+-    snprintf(p, sizeof p, "%s/banana/fonts/Inter-SemiBold.ttf", dir);
++    snprintf(p, sizeof p, "%s/LiberationSans-Bold.ttf", dir);
+     if (pm_ft.face(pm_ft.ft, p, 0, &pm_ft.latb)) pm_ft.latb = NULL;
+     if (pm_ft.face(pm_ft.ft, "NotoSansKR-600.ttf", 0, &pm_ft.ko)) pm_ft.ko=NULL;
+     snprintf(p, sizeof p, "%s/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf", dir);
+@@ -197,8 +197,8 @@
+     double w = 8 + kw + 8 + lw + 12, h = 34;
+     if (right_align) x -= w;
+     pm_box(x, y, w, h, 9, PM_HERO, 255, 0xFFFFFF, 60);
+-    pm_box(x + 6, y + 6, kw, h - 12, 5, 0xE6E7EA, 255, 0, 0);
+-    pm_row_text(x + 6 + 6, y + h/2, 0, ks, 1, 0x17161C, key);
++    pm_box(x + 6, y + 6, kw, h - 12, 5, 0x9DEAFF, 255, 0, 0);
++    pm_row_text(x + 6 + 6, y + h/2, 0, ks, 1, 0x0C1C35, key);
+     pm_row_text(x + 8 + kw + 8, y + h/2, 0, ls, 0, PM_INK, label);
+     return w;
+ }
+@@ -309,43 +309,7 @@
+         for(char *q=out;*q;q++)if(*q=='_')*q=' ';
+     }
+ }
+-static void pm_draw_top(const struct pm_view *v) {
+-    pm_oy = 0;
+-    // status line
+-    pm_text(28, 18, 17, 1, PM_ACCENT, "Peel");
+-    pm_text(28 + pm_textw(17, 1, "Peel") / pm_X + 10, 18, 17, 0, PM_DIM, pm_pick(v->lang, "Paused", "일시정지", "已暂停", "已暫停"));
+-    char st[48];
+-    if (v->battery >= 0) snprintf(st, sizeof st, "%s   %d%%", v->clock, v->battery); else snprintf(st, sizeof st, "%s", v->clock);
+-    pm_rtext(612, 18, 17, 0, PM_INK, st);
+-    // the game card
+-    pm_box(24, 56, 592, 132, 16, PM_HERO, 235, 0xFFFFFF, 20);
+-    pm_thumb(44, 76, 152, 92, 10, v);
+-    if(pm_textw(23,1,v->title)<=pm_u(378))pm_text(216,81,23,1,PM_INK,v->title);
+-    else pm_para(216,66,378,18,25,2,PM_INK,v->title);
+-    pm_text(216, 124, 17, 0, PM_ACCENT, v->sub);
+-    char cpu[32], gpu[32];
+-    pm_temperature(cpu,sizeof cpu,"CPU",v->temperatures.cpu);
+-    pm_temperature(gpu,sizeof gpu,"GPU",v->temperatures.gpu);
+-    pm_text(216, 150, 16, 1, pm_light?0x00659A:0x7FD1FF, cpu);
+-    pm_text(366, 150, 16, 1, pm_light?0x006944:0x81EAB2, gpu);
+-    // the selected row, explained
+-    pm_box(24, 204, 592, 200, 16, PM_PANEL, 235, 0xFFFFFF, 20);
+-    pm_text(48, 222, 15, 1, PM_DIM, pm_pick(v->lang, "Selected", "선택한 항목", "当前项目", "目前項目"));
+-    char h[256]; snprintf(h, sizeof h, "%s", v->label[v->sel]);
+-    int available=544;
+-    if (v->stepper[v->sel] && v->value[v->sel][0]) {
+-        char val[96]; snprintf(val,sizeof val,"%s",v->value[v->sel]);
+-        pm_fit(val,18,0,212);
+-        available-=18+(int)ceil(pm_textw(18,0,val)/pm_X);
+-        pm_rtext(592,254,18,0,PM_ACCENT,val);
+-    }
+-    int size=pm_textw(23,1,h)>pm_u(available)?19:23;
+-    pm_fit(h,size,1,available);
+-    pm_text(48,250+(23-size)/2,size,1,PM_INK,h);
+-    pm_para(48, 298, 544, 18, 30, 3, pm_light?PM_DIM:0xC9C6BE, v->help[v->sel] ? v->help[v->sel] : "");
+-    // the shortcuts that work while playing
+-    if (v->keys) { char k[256]; snprintf(k, sizeof k, "%s", v->keys); pm_fit(k, 15, 0, 592); pm_text(320 - pm_textw(15, 0, k) / pm_X / 2, 428, 15, 0, PM_DIM, k); }
+-}
++#include "butterfly-menu.h"
+ #include "panel.h"
+ // px: pw x (2*ph) target, top panel above the bottom one. bg: same size, the prepared background, or NULL when pm_bg drew it into px
+ static void pm_draw(uint32_t *px, int pitch, int pw, int ph, const uint32_t *bg, const struct pm_view *v) {
+--- a/standalone/settings.h
++++ b/standalone/settings.h
+@@ -42,7 +42,7 @@
+ #endif
+      }, 1},
+     {"peel_screen_fit", {"Top screen fit","상단 화면 맞춤","上屏显示","上螢幕顯示"},
+-     {"Changes the shape of the top image. F + L3 cycles it in game.","위 화면에 맞추는 방식입니다. 게임 중에는 F + L3로 바꿉니다.","仅调整上屏画面。游戏中按 F + L3 切换。","只調整上螢幕畫面。遊戲中按 F + L3 切換。"},
++     {"Changes the shape of the top image. M + L3 cycles it in game.","위 화면에 맞추는 방식입니다. 게임 중에는 M + L3로 바꿉니다.","仅调整上屏画面。游戏中按 M + L3 切换。","只調整上螢幕畫面。遊戲中按 M + L3 切換。"},
+      {{"aspect",{"Keep aspect","비율 유지","保持比例","保持比例"}}, {"stretch",{"Stretch","늘리기","拉伸","拉伸"}},
+       {"crop",{"Crop sides","좌우 자르기","裁切两侧","裁切兩側"}}, {"half",{"Half-way","중간","折中","折衷"}}, Choice("16:10","16:10")}, 0},
+     {"peel_upscaling", {"Upscaling","업스케일링","画面放大","畫面放大"},
+@@ -51,7 +51,7 @@
+     {"peel_frameskip", {"Auto frame skip","자동 프레임 건너뛰기","自动跳帧","自動跳幀"},
+      {"Skips some frames when a game falls behind.","게임이 느려지면 일부 화면을 건너뜁니다.","游戏变慢时跳过部分画面。","遊戲變慢時跳過部分畫面。"}, {off,on}, 1},
+     {"peel_fps", {"FPS counter","FPS 표시","显示帧率","顯示幀率"},
+-     {"Game FPS and emulation speed (EMU). 100% is normal speed. Toggle with F + Y.","게임 FPS와 에뮬레이션 속도(EMU)를 표시합니다. 100%가 정상 속도입니다. F + Y로 켜고 끕니다.","显示游戏帧率和模拟速度 (EMU)。100% 为正常速度。按 F + Y 开关。","顯示遊戲幀率和模擬速度 (EMU)。100% 為正常速度。按 F + Y 開關。"},
++     {"Game FPS and emulation speed (EMU). 100% is normal speed. Toggle with M + Y.","게임 FPS와 에뮬레이션 속도(EMU)를 표시합니다. 100%가 정상 속도입니다. M + Y로 켜고 끕니다.","显示游戏帧率和模拟速度 (EMU)。100% 为正常速度。按 M + Y 开关。","顯示遊戲幀率和模擬速度 (EMU)。100% 為正常速度。按 M + Y 開關。"},
+      {off,on,Choice("temp","FPS + °C"),{"detail",{"Detailed","상세","详细","詳細"}}}, 0},
+     {"peel_sharpness", {"SGSR sharpness","SGSR 선명도","SGSR 锐度","SGSR 銳利度"},
+      {"Only applies when SGSR upscaling is on.","SGSR 업스케일링을 켰을 때만 적용됩니다.","仅在开启 SGSR 时生效。","只在開啟 SGSR 時生效。"},
+@@ -102,7 +102,7 @@
+      {"Noise simulates blowing into the microphone.","잡음으로 마이크에 바람을 부는 동작을 흉내 냅니다.","使用噪声模拟向麦克风吹气。","使用雜訊模擬向麥克風吹氣。"},
+      {{"none",off.title},{"static_noise",{"Noise","잡음","噪声","雜訊"}}},0},
+     {"peel_ff_limit",{"Fast-forward limit","빨리 감기 배속","快进上限","快轉上限"},
+-     {"F + R2 toggles fast-forward. Actual speed depends on the game.","F + R2로 빨리 감기를 켭니다. 실제 배속은 게임마다 다릅니다.","F + R2 开关快进，实际速度取决于游戏。","F + R2 開關快轉，實際速度取決於遊戲。"},
++     {"M + R2 toggles fast-forward. Actual speed depends on the game.","M + R2로 빨리 감기를 켭니다. 실제 배속은 게임마다 다릅니다.","M + R2 开关快进，实际速度取决于游戏。","M + R2 開關快轉，實際速度取決於遊戲。"},
+      {Choice("1.5","1.5×"),Choice("2","2×"),Choice("3","3×"),Choice("4","4×"),{"unlimited",{"Unlimited","무제한","无限制","無限制"}}},1},
+     {"peel_ff_audio",{"Fast-forward audio","빨리 감기 소리","快进音频","快轉音訊"},
+      {"Experimental. Normal speed may skip or delay dialogue. Restart the game.",
+--- a/standalone/play-card/keyboard-ui.h
++++ b/standalone/play-card/keyboard-ui.h
+@@ -138,7 +138,7 @@
+     pthread_mutex_unlock(&mx);
+     uint32_t* pixels=NULL;
+     int visible=0;
+-    if(busy || src<0 || PW<=0 || PH<=0 || pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/banana")))goto cleanup;
++    if(busy || src<0 || PW<=0 || PH<=0 || pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/fonts/liberation")))goto cleanup;
+     pixels=malloc((size_t)PW*PH*sizeof(*pixels));
+     if(!pixels || m_make_wh(PW,PH))goto cleanup;
+     struct pollfd pf[5];int np=0;
+--- a/standalone/play-card/state-notice.h
++++ b/standalone/play-card/state-notice.h
+@@ -31,7 +31,7 @@
+     else if (undo) snprintf(text,sizeof text,"%s  /  %s",pm_pick(lang,"Undo","되돌리기","撤销","復原"),label);
+     else snprintf(text,sizeof text,"%s %d  /  %s",pm_pick(lang,"Slot","슬롯","位置","位置"),state_slot+1,label);
+     if (!custom) say("State notice %s slot=%d rc=%d",busy?(loading?"loading":"saving"):rc?"failed":loading?"loaded":"saved",undo?0:state_slot+1,rc);
+-    if (pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/banana"))) return;
++    if (pm_fonts_open(envs("PEEL_MENU_FONTS","/usr/share/fonts/liberation"))) return;
+     int x,y,w,h; screen_rect(0,&x,&y,&w,&h);
+     int px=w>=760?23:w>=540?18:w>=375?13:11;
+     int maxw=w-12<NOTE_W?w-12:NOTE_W;
+--- a/standalone/play-card/panel.h
++++ b/standalone/play-card/panel.h
+@@ -66,13 +66,13 @@
+ static void pm_draw_bottom(const struct pm_view* v,int ph) {
+     pm_oy=ph;
+     // Keep game colors out of the gaps between controls on the touch panel.
+-    pm_box(0,0,640,480,0,PM_HERO,255,0,0);
++    bos_canvas();
+     const int l=v->lang;
+     int active=card_tab_id(v->page),section=card_section(v->page);
+-    pm_box(20,12,600,44,13,pm_light?0xffffff:0x202128,255,0,0);
++    pm_box(20,12,600,44,11,PM_HERO,255,BOS_EDGE,255);
+     for (int i=0;i<DISPLAY_TABS;++i) {
+         int x=20+DISPLAY_TAB_WIDTH*i;
+-        if (i==active) pm_box(x+2,15,DISPLAY_TAB_WIDTH-4,38,10,pm_light?0xffdfbd:0x523522,255,0,0);
++        if (i==active) pm_box(x+2,15,DISPLAY_TAB_WIDTH-4,38,10,BOS_SELECTED,255,0,0);
+         uint32_t ink=i==active?PM_ACCENT:PM_DIM;
+         if (i && (i!=PAGE_VIDEO || card_fallback()==PAGE_PAUSE) && !v->profile) ink=pm_light?0x858585:0x797981;
+         const char* title=i?display_tab_title(i-1,l):pm_pick(l,"Pause","일시정지","暂停","暫停");
+@@ -104,11 +104,11 @@
+     for (int i=0;i<v->n;++i) {
+         double y=card_row_y(v->page,v->n,i), h=card_row_h(v->page,v->n,i);
+         int on=i==v->sel;
+-        if(on) pm_box(PM_ROW_X,y,PM_ROW_W,h,12,PM_ACCENT,255,0,0);
+-        uint32_t ink=on?(pm_light?0xffffff:0x1B1410):PM_INK, dim=pm_light?(on?0xffebd6:PM_DIM):(on?0x392A18:0xCEC9C2);
++        pm_box(PM_ROW_X,y,PM_ROW_W,h,9,on?BOS_SELECTED:PM_PANEL,255,on?PM_ACCENT:BOS_EDGE,255);
++        uint32_t ink=PM_INK, dim=on?PM_ACCENT:PM_DIM;
+         y+=(h-44)/2;
+         peel_mark(pm_px+(size_t)(pm_oy+pm_u(y+11))*pm_pitch+pm_u(36),pm_pitch,
+-                  pm_u(21),card_mark(v->page,i),on?ink:PM_DIM);
++                  pm_u(21),card_mark(v->page,i),!v->page && i==8 ? BOS_PINK : PM_ACCENT);
+         // Keep the scope, time and arrows clear even with longer translations.
+         int width=v->page==PAGE_GRAPHICS && i<v->n-1 ? 228 :
+                   v->page==PAGE_PAUSE && !i ? 179 : v->stepper[i] ? 319 : 525;
+@@ -122,7 +122,8 @@
+             snprintf(value,sizeof value,"%s",v->value[i]);
+             int valueSize=pm_textw(PEEL_BODY,0,value)>pm_u(160)?PEEL_HINT:PEEL_BODY;
+             pm_fit(value,valueSize,0,160);
+-            pm_arrow(411,y+22,5,0,on?dim:PM_DIM);
++            pm_box(395,y+9,218,26,6,PM_HERO,225,BOS_EDGE,220);
++            pm_arrow(411,y+22,6,0,dim);
+             pm_row_text(504,y+22,1,valueSize,0,ink,value);
+             pm_arrow(591,y+22,5,1,on?dim:PM_DIM);
+         } else if(card_action(v->page,i) || card_tools_row(v->page,i)) {
+@@ -176,6 +177,7 @@
+         else if(pm_textw(14,0,detail)<=pm_u(560)) pm_text(38,395,14,0,PM_INK,detail);
+         else pm_para(38,388,560,14,17,2,PM_INK,detail);
+     }
++    pm_box(20,426,600,1,0,BOS_EDGE,255,0,0);
+     pm_chip(20,PM_FOOT_Y,"B",pm_pick(l,"Back","뒤로","返回","返回"),0);
+     if (!v->page && (v->sel==6 || v->sel==7))
+         card_center(218,441,15,1,PM_DIM,pm_pick(l,"←  Slot  →","←  슬롯  →","←  位置  →","←  位置  →"));
+@@ -200,7 +202,7 @@
+ static void card_advice_panel(int lang) {
+     struct card_report r=card_advice(lang);
+     pm_oy=PH;
+-    pm_box(0,0,640,480,0,PM_HERO,255,0,0);
++    bos_canvas();
+     pm_text(28,24,22,1,PM_ACCENT,display_action_name(DISPLAY_ADVICE,lang));
+     pm_rtext(610,28,15,0,PM_DIM,pm_pick(lang,"Last session","지난 측정","上次测量","上次測量"));
+     pm_box(20,76,600,209,16,PM_PANEL,255,0,0);
+@@ -227,7 +229,7 @@
+     const char *help=fit_help(mode,lang);
+     double w=pm_textw(15,1,help)/pm_X+44, left=(640-w)/2;
+     pm_box(left,10,w,32,12,0x17191e,237,0,0);
+-    pm_box(left+13,20,4,12,2,0xff9b45,255,0,0);
++    pm_box(left+13,20,4,12,2,PM_ACCENT,255,0,0);
+     pm_text(left+26,17,15,1,0xffffff,help);
+     pm_oy=old;
+ }

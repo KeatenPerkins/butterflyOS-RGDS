@@ -40,12 +40,12 @@ Removing the download restores the built-in version on the next launch.
 Save files stay outside the package. Use an in-game save before switching
 versions because emulator save states may be incompatible.
 
-For the optional 0.3.1 package, put the [release](https://github.com/ievy3/Peel/releases/tag/v0.3.1)
+For the optional 0.3.4 package, put the [release](https://github.com/ievy3/Peel/releases/tag/v0.3.4)
 AArch64 ZIP and matching source tarball in the same directory. Use a fresh
 output directory outside the repository.
 
 ```sh
-python3 tools/btools/prepare_peel.py /path/to/Peel-3DS-v0.3.1-BananaOS-aarch64.zip \
+python3 tools/btools/prepare_peel.py /path/to/Peel-3DS-v0.3.4-BananaOS-aarch64.zip \
   source/rocknix/build.ROCKNIX-RK3566.aarch64/toolchain /tmp/peel-feed
 python3 tests/emulator-runtime-test.py /tmp/peel-feed/*.metadata.json
 ```
