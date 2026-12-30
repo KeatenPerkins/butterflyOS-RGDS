@@ -56,7 +56,7 @@
  
 +case "${PLATFORM}:${EMULATOR}" in
 +  dreamcast:easycast|psp:easypsp)
-+    if [[ "${QUIRK_DEVICE}" == "Anbernic RG DS Plus" ]]; then
++    if [[ "${QUIRK_DEVICE}" == "Anbernic RG DS Plus" || "${QUIRK_DEVICE}" == "Anbernic RG DS" ]]; then
 +      exec /usr/bin/butterflyos-easy-start "${EMULATOR}" "${ROMNAME}"
 +    fi
 +    case "${EMULATOR}" in

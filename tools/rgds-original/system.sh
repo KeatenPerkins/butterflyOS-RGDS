@@ -12,6 +12,14 @@ for f in root/usr/bin/{autostart,input_sense} root/usr/lib/autostart/common/{001
     sed -i 's/Anbernic RG DS Plus/Anbernic RG DS/g' "$f"
     bash -n "$f"
 done
+# The pinned Plus image already selects EasyCast and EasyPSP for Auto.
+# Mirror patch 0051 in the extracted launcher without changing user overrides.
+test -x root/usr/lib/butterflyos-easy/easycast/flycast
+test -x root/usr/lib/butterflyos-easy/easypsp/PPSSPPSDL
+test -x root/usr/bin/butterflyos-easy-start
+sed -i '/^  dreamcast:easycast|psp:easypsp)/{n;s@if \[\[ "${QUIRK_DEVICE}" == "Anbernic RG DS Plus" ]]; then@if [[ "${QUIRK_DEVICE}" == "Anbernic RG DS Plus" || "${QUIRK_DEVICE}" == "Anbernic RG DS" ]]; then@;}' root/usr/bin/runemu.sh
+grep -A1 -F '  dreamcast:easycast|psp:easypsp)' root/usr/bin/runemu.sh | grep -Fq 'if [[ "${QUIRK_DEVICE}" == "Anbernic RG DS Plus" || "${QUIRK_DEVICE}" == "Anbernic RG DS" ]]; then'
+bash -n root/usr/bin/runemu.sh
 printf 'Anbernic_RG_DS\n' > root/usr/share/butterflyos/update-device
 python3 - <<'PY'
 import json
