@@ -38,6 +38,8 @@ for path in archives:
                             "        size = (640, 480) if os.environ.get('BTOOLS_PLATFORM') == 'rgds' else (SW, SH)\n"
                             "        self.window = sdl.CreateWindow")
         if app['id'] == 'bwitch':
+            assert manifest['version'] == app['version'] == '0.1.0'
+            manifest['version'] = app['version'] = '0.1.1'
             import subprocess, tempfile
             patch = Path(__file__).with_name('bwitch-native.patch')
             with tempfile.TemporaryDirectory() as tmp:
@@ -75,6 +77,8 @@ for path in archives:
         manifest['files'].setdefault(n,{'mode':420})['sha256']=sha(b)
     files['manifest.json']=json.dumps(manifest,sort_keys=True).encode()
     target=out/path.name.replace('rgds-plus','rgds-family')
+    if app['id'] == 'bwitch':
+        target = target.with_name("bwitch-rgds-family-" + app['version'] + ".zip")
     with zipfile.ZipFile(target,'w') as z:
         for n,b in files.items():
             info=zipfile.ZipInfo(n)
