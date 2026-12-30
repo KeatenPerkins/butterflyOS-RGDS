@@ -1,12 +1,12 @@
 # Original RG DS and RG DS+ tool compatibility
 
-Initial review of signed Tools catalog 37. These are source and package findings, pending hardware tests on the original. Keep Lab 01 off the public feed during testing.
+The original RG DS Stable image reads the signed catalog at the existing `rgds-family-preview-1` release on ButterflyOS-Tools. Keep that URL available for installed devices. The Plus and Flip continue to read the production catalog. Check both feeds when publishing fixes. The original launches Bwitch 0.1.1 with native 640 × 480 text.
 
 ## Routing
 
 Use one AArch64 archive per tool for both models. The signed variant and manifest both declare `platforms = ["rgds-plus", "rgds"]` in that order. The singular `platform = "rgds-plus"` keeps shipped Plus installers compatible. The launcher passes the actual profile through `BTOOLS_PLATFORM`. The original requires the updated installer. Keep Flip variants intact.
 
-For private builds, run `btube-original.py BTUBE_WORK_DIR STAGING/btube` with the output directory created first. Run `lab-tools.py STAGING/feed CATALOG_JSON RELEASE_ZIPS...` against verified catalog 37 inputs in a separate directory. Sign the local feed with the lab key. Run `test-shared.py STAGING/feed PATH_TO_SHIPPED_BTOOLS` to exercise both profiles and the previous Plus installer. These adapters retain release version numbers for local testing. Bump versions and merge Flip entries before publishing.
+For private builds, run `btube-original.py BTUBE_WORK_DIR STAGING/btube` with the output directory created first. Run `lab-tools.py STAGING/feed CATALOG_JSON RELEASE_ZIPS...` against verified catalog 37 inputs in a separate directory. Sign the local feed with the lab key. Run `test-shared.py STAGING/feed PATH_TO_SHIPPED_BTOOLS` to exercise both profiles and the previous Plus installer. Most adapters retain upstream release numbers. Bwitch uses 0.1.1. Bump versions and merge Flip entries before publishing.
 
 Btube uses one native renderer with a compact mode for 640×480. Only the original selects the second Goodix controller by bus address and uses the higher memory ceiling. The Plus keeps the previous 1024×768 rendering path. Bslap Gen 4/5 remains Plus-only until original-model link testing.
 

@@ -1,7 +1,7 @@
 # Advanced Mode
 
 **Settings → System Settings → Advanced Mode** controls direct emulator-launcher
-tiles in Tools on the RG DS Plus. It is off by default and persists across boots.
+tiles in Tools on either RG DS model. It is off by default and persists across boots.
 Save and leave System Settings to refresh Tools; a reboot or ROM rescan is not
 required.
 

@@ -1,6 +1,6 @@
 # Lower-screen game controls — local prototype
 
-For non-DS RetroArch games on the RG DS Plus, the lower screen shows large touch
+For non-DS RetroArch games on either RG DS model, the lower screen shows large touch
 controls for the menu, fast-forward toggle, FPS overlay, save/load state, rewind
 step, state-slot selection and quitting. The screen also shows the current slot,
 its available state thumbnail and save time, and current fast-forward status.

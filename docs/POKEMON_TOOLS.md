@@ -1,4 +1,4 @@
-# Blink, Bdex and Bslap on RG DS Plus
+# Blink, Bdex and Bslap on RG DS and RG DS+
 
 Open **Tools → Y Add Tools** and select an app in **Manage Tools**. After
 installation it appears in the normal **Tools** menu. The optional apps come
@@ -125,7 +125,7 @@ during a link session and restores the previous setting when it finishes.
 
 ## PokéDaisy EV editor
 
-On RG DS Plus, open **Tools → PokéDaisy → Edit EVs**. The editor is the first
+Open **Tools → PokéDaisy → Edit EVs**. The editor is the first
 entry in the game library. Choose Gen 3, 4, or 5, then choose the save by its
 trainer name and filename. Use the touch sliders to edit EVs for a party or
 PC Box Pokémon. **Apply** checks the limits and keeps an original backup

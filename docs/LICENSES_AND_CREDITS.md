@@ -1,6 +1,6 @@
 # Licenses and credits
 
-ButterflyOS RG DS Plus combines original work and third-party components.
+ButterflyOS for RG DS and RG DS+ combines original work and third-party components.
 Each component retains its own license and copyright notices.
 
 | Project | Contribution and license information |
@@ -29,13 +29,13 @@ The [build guide](FIRST_BUILD.md) records the ROCKNIX base revision and how the
 numbered patches and overlay are used to build the image. The repository's
 `source/rocknix` submodule pins the upstream source. The patch stack, overlay,
 and build recipes describe the ButterflyOS changes and package source pins.
-Preview downloads include a separate license notices archive from that build.
+Stable releases include a separate license notices archive. The original RG DS uses the [model-specific build steps](RG_DS_ORIGINAL.md) on the pinned Plus base. Its signed [tool catalog](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/rgds-family-preview-1) uses [shared package adaptations](../tools/rgds-original/lab-tools.py), including the [Bwitch text patch](../tools/rgds-original/bwitch-native.patch).
 Game ROMs, personal saves, and separately obtained game assets are not part
-of the preview.
+of the distribution.
 
 ## Optional apps and emulator packages
 
 - **BananaDS** uses [BananaLinux/SuperDrastic](https://github.com/BananaLinux/SuperDrastic) and melonDS. See the [SDL package build notes](../tools/bananads-update/README.md).
 - **Butterfly3DS** combines the [Peel frontend](https://github.com/ievy3/Peel), Azahar, Citra and Mesa contributions with ButterflyOS menu and launcher changes. See the [build notes](../tools/peel/README.md) and the [emulator packages and corresponding sources](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-emulators-33).
 - [Btube](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-btube-1.0.1) is an independent optional browser integration. It uses [Brave](https://github.com/brave/brave-core/tree/v1.101.68) (MPL 2.0), [libva](https://github.com/intel/libva) and a modified [libva-v4l2](https://github.com/mxsrc/libva-v4l2) driver. The release includes corresponding integration and driver sources, Debian sources and third-party notices.
-- [Bdraw](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-bdraw-0.2.0) and [Bwitch](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-bwitch-0.1.0) are optional RG DS Plus apps. Bwitch uses [Streamlink](https://github.com/streamlink/streamlink) for streaming. See the package notices for third-party licenses.
+- [Bdraw](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-bdraw-0.2.0) and [Bwitch](https://github.com/KeatenPerkins/ButterflyOS-Tools/releases/tag/btools-bwitch-0.1.0) are optional apps for both models. Bwitch uses [Streamlink](https://github.com/streamlink/streamlink) for streaming. See the package notices for third-party licenses.

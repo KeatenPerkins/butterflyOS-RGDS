@@ -1,5 +1,7 @@
 # Automatic save backups
 
+**RG DS+ only.** The original RG DS uses one card. Copy your saves to a computer before reflashing or replacing it.
+
 Enable **Settings → System Settings → Hardware → Automatic Save Backup**.
 The feature is **off by default**. Both SD cards must be mounted, writable and
 prepared with their normal `roms` directories. No network account is needed.

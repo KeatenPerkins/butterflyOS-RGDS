@@ -1,24 +1,27 @@
-# ButterflyOS for Anbernic RG DS Plus
+# ButterflyOS for Anbernic RG DS and RG DS+
 
-<img src="artwork/device/rgds+.png" alt="ButterflyOS RG DS Plus artwork" width="230">
+<img src="artwork/device/rgds.png" alt="Original RG DS with two sticks" width="190"> <img src="artwork/device/rgds+.png" alt="RG DS Plus with one stick" width="190">
 
-ButterflyOS is a ROCKNIX-based system for the **Anbernic RG DS Plus**. Browse on
-the upper display, use touch or the controls on the lower display, and add
-optional tools as you need them.
+ButterflyOS is a ROCKNIX-based system for Anbernic’s dual-screen handhelds. Browse your library on the upper screen, use touch or buttons on the lower screen, and install optional tools over Wi-Fi.
 
-[M-button shortcuts](#m-button-hotkeys) · [Apps and emulator updates](#add-tools) · [Media and playlists](#music-video-and-playlists)
+[Install](#get-started) · [Add games](#add-games-and-ports) · [M-button shortcuts](#m-button-hotkeys) · [Manage Tools](#add-tools) · [Media](#music-video-and-playlists) · [Update](#updates-and-backups)
 
 ## Download ButterflyOS
 
-**[Download the latest Stable release for RG DS Plus](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/latest)**
+| Your handheld | Fresh install | Verify |
+| --- | --- | --- |
+| **RG DS** · two sticks · 640 × 480 | [Download RG DS image](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/download/stable-rgds-20261230T212544Z/ButterflyOS-RGDS-20261230T212544Z.img.gz) | [SHA-256](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/download/stable-rgds-20261230T212544Z/ButterflyOS-RGDS-20261230T212544Z.img.gz.sha256) |
+| **RG DS+ (Plus)** · one stick · 1024 × 768 | [Download RG DS+ image](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/download/stable-20261227T020153Z/ButterflyOS-RGDS-Plus-20261227T020153Z.img.gz) | [SHA-256](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/download/stable-20261227T020153Z/ButterflyOS-RGDS-Plus-20261227T020153Z.img.gz.sha256) |
 
-For a fresh install, download the `.img.gz` image and its matching SHA-256
-checksum. For an existing ButterflyOS installation, use **System Settings →
-Update Channel → Stable**, then choose **Update ButterflyOS**. Browse
-[all releases](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases) for
-previous versions and Development builds. These images are for the **RG DS Plus**.
+**Flash only the image for your model.** Use the `.img.gz` file for a new card. The `.tar` file is for the built-in updater. Flashing erases the selected card.
+
+Already using ButterflyOS? Choose **System Settings → Update Channel → Stable**, then **Update ButterflyOS**. Each model receives its own updates. [Release notes and older builds](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases)
 
 ## What’s new in Stable
+
+This is the **first Stable release for the original RG DS**. It includes a 640 × 480 welcome wizard and home menu, artwork for the dual-stick model, and downloadable tools with compact layouts. EasyCast and EasyPSP are the defaults for Dreamcast and PSP when set to Auto.
+
+The [RG DS+ Stable build](https://github.com/KeatenPerkins/butterflyOS-RGDS/releases/tag/stable-20261227T020153Z) is unchanged. Both models support the following features.
 
 - Update **BananaDS** and **Butterfly3DS** from [Manage Tools](docs/MANAGE_TOOLS.md) without downloading a full OS image. Choose **Use Built-In** to switch back.
 - Exiting Butterfly3DS now returns you to the folder and game you selected.
@@ -28,7 +31,7 @@ previous versions and Development builds. These images are for the **RG DS Plus*
 ## Get started
 
 1. **Back up the microSD card you plan to use.** Flashing erases the selected card.
-2. Download the RG DS Plus `.img.gz` image and its matching checksum using
+2. Download your model’s `.img.gz` image and its matching checksum using
    the download section above. Use an OTA update when your update channel offers a newer build.
 3. Verify the image against its matching SHA-256 checksum. Write the disk image
    with an image flasher, such as balenaEtcher, and safely eject the card.
@@ -36,8 +39,10 @@ previous versions and Development builds. These images are for the **RG DS Plus*
    Let the first boot finish setting up storage. Follow **Welcome & Setup** to
    set your language, time zone and network preferences.
 
+**Original RG DS owners** can leave Android installed. ButterflyOS boots from microSD. To return to Android, power off and remove the card. If Android asks to format your ButterflyOS card, cancel the prompt.
+
 Use the [Miyoo Flip release](https://github.com/KeatenPerkins/butterflyOS) for a
-Flip. The two devices use separate images.
+Flip. Each handheld needs its own image.
 
 ## Add games and ports
 
@@ -105,6 +110,8 @@ That driver option applies to Azahar.
 
 ### Optional second game card
 
+**RG DS+ only.** On the original RG DS, keep games and media on the OS card.
+
 Use the second microSD slot for a separate game library. Copy games into the
 matching system folders under `roms` on that card. After copying, follow the
 [refresh steps](#refresh-the-game-and-media-lists). The **Second Game Card** shortcut in Web File Transfer also
@@ -118,7 +125,7 @@ you want to keep before confirming.
 ### Emulator settings and RetroAchievements
 
 See [Systems, emulator cores, and smoke-test results](docs/SYSTEMS_AND_CORES.md)
-for the full inventory in the Stable image.
+for an earlier RG DS+ inventory. The original RG DS has not been smoke-tested against that entire list.
 
 BananaDS is the default for Nintendo DS. It loads `.nds` files and ZIPs
 with one DS game. Existing compatible DraStic in-game saves are copied to a
@@ -149,7 +156,7 @@ regular **Tools** menu. Return to Manage Tools for updates or removal.
 | [**Btube**](docs/MANAGE_TOOLS.md#btube) | Watch YouTube on the upper screen and use the touchpad and keyboard below. Experimental. |
 | [**Blink**](docs/BLINK.md) | Copy or swap boxed Pokémon between local saves, trigger eligible trade evolutions, and add supported gifts and events. For example, carry a Pokémon from **Blue → Crystal → Emerald → Platinum** in three steps. |
 | [**Bdex**](docs/BDEX.md) | Build a collection from your saves, inspect sprites and stats, see where to find missing Pokémon in supported games, and export compatible Pokémon back to a PC box. For example, combine Red and Blue imports in one Gen 1 collection. |
-| [**Bslap**](docs/BSLAP.md) | Trade and battle in-game over your local network. For example, link Ruby with Sapphire or trade between Blue and Crystal through Time Capsule. **Gen 5 multiplayer is experimental** and may slow down or encounter communication errors over Wi-Fi. |
+| [**Bslap**](docs/BSLAP.md) | Trade and battle in-game over your local network. For example, link Ruby with Sapphire or trade between Blue and Crystal through Time Capsule. Gen 4 and 5 links are RG DS+ only. **Gen 5 multiplayer is experimental** and may slow down or encounter communication errors over Wi-Fi. |
 | **PokéDaisy** | Show supported Pokémon game information on the lower display. Testing so far covers **Generations 1, 2 and 3**. |
 
 See the [Pokémon tools guide](docs/POKEMON_TOOLS.md) for game and save
@@ -238,9 +245,9 @@ from the flash image. When an update is available on your channel, choose
 select **Restart to Apply Update**. Keep the charger and OS card in place until
 installation finishes.
 
-Use [Automatic Save Backup](docs/SAVE_BACKUPS.md) to keep versioned copies of
+On RG DS+, use [Automatic Save Backup](docs/SAVE_BACKUPS.md) to keep versioned copies of
 ordinary game saves on your other card. It is opt-in and needs two writable
-cards. Use the [Save State Manager](docs/SAVE_STATE_MANAGER.md) for emulator
+cards. On the original RG DS, copy your saves to another device before flashing. Use the [Save State Manager](docs/SAVE_STATE_MANAGER.md) for emulator
 states and [Bdex's own backup](docs/BDEX.md) for your Pokémon collection. See
 the [Controller and Game Panel guide](docs/GAME_CONTROL_PANEL.md) for the
 lower-screen controls.
@@ -262,5 +269,5 @@ component license notices, and release source information.
 ## Development
 
 ButterflyOS is based on [ROCKNIX](https://github.com/ROCKNIX/distribution).
-See the [build guide](docs/FIRST_BUILD.md) and [development plan](docs/DEVELOPMENT_PLAN.md)
+See the [original RG DS build notes](docs/RG_DS_ORIGINAL.md), [RG DS+ build guide](docs/FIRST_BUILD.md) and [development plan](docs/DEVELOPMENT_PLAN.md)
 for source and hardware details.

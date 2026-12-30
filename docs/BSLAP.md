@@ -3,6 +3,8 @@
 Bslap opens a local link session between compatible Pokémon games. Both devices
 need their own game and ordinary in-game save.
 
+**Original RG DS** supports Gen 1–3 link sessions. **RG DS+** also supports Gen 4 and experimental Gen 5 sessions. This applies to multiplayer through Bslap. Both models can play DS games through BananaDS.
+
 1. Connect both devices to the same local network and close any running games.
 2. On one device, open **Tools → Bslap → Host** and choose the generation and
    game. On the other device, choose **Join**, the matching link type and host,

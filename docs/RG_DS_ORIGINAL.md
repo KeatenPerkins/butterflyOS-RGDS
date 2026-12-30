@@ -1,6 +1,6 @@
-# Original Anbernic RG DS bring-up
+# Building ButterflyOS for the original Anbernic RG DS
 
-Local branch `bringup/rg-ds` from 4909b2b. Lab 04 is an OTA-capable hardware test for the original dual-stick RK3568 handheld. Keep its output separate from the RG DS Plus and RG DDS. The updater reads the shared GitHub release feed. Building locally does not publish anything.
+For a normal installation, use the [model download table](../README.md#download-butterflyos). These developer notes cover the original dual-stick RK3568 handheld. Keep its output separate from the RG DS Plus and RG DDS. The updater reads the shared GitHub release feed. Building locally does not publish anything.
 
 ## Build
 
@@ -10,7 +10,7 @@ Use the verified Plus stable 20261227T020153Z flash image and its matching compi
 bash tools/rgds-original/build.sh /path/to/ButterflyOS-RGDS-Plus-20261227T020153Z.img.gz /path/to/build.ROCKNIX-RK3566.aarch64 /path/to/new-lab
 ```
 
-This reuses the tested boot area, kernel and userland. The pinned kernel has the original Goodix touch, ADC joystick and AW87391 amplifier drivers. The board override disables the eMMC controller in Linux and requests 500 mA charge current pending validation. This does not control early boot firmware or guarantee charger behavior. Keep Android intact. The public optional tools catalog and second-card formatter remain disabled in this preview.
+This reuses the tested boot area, kernel and userland. The pinned kernel has the original Goodix touch, ADC joystick and AW87391 amplifier drivers. The board override disables the eMMC controller in Linux and requests 500 mA charge current pending validation. This does not control early boot firmware or guarantee charger behavior. Keep Android intact. Manage Tools uses a signed catalog for this model. Keep the second-card formatter disabled on this single-slot device.
 
 ## Updating the original model
 
@@ -33,7 +33,7 @@ The original boot installer checks the SYSTEM identity, timestamp, architecture,
 
 Before publishing, run `python3 tests/rgds-ota-test.py`. The image build also runs `verify-ota.py` and the pre-write boot tests. Test a newer Development build on hardware, verify games and saves survive, then check Stable and confirm the same timestamp is not offered again.
 
-## Test plan
+## Hardware regression checklist
 
 1. Boot stock Android first. Record model, firmware, battery and charging information, both sticks, speaker output and touch behavior. Power down. Use a spare microSD. If stock Android starts with the test card, decline any format request, power off and check the boot path. Do not modify internal firmware.
 2. First boot on battery. Check for the ButterflyOS boot logo, then verify that the welcome Wi-Fi list fits with Refresh, Manual and Back visible and tappable. Check both displays and controls. Enable Wi-Fi and SSH with a private password. Run `ssh root@DEVICE sh < tools/rgds-original/check-device.sh`. Verify SD-backed storage, no eMMC, approximately 3 GB RAM, original board ID, both panel modes, audio and no critical service failures. Power off, remove the card and verify Android still boots.

@@ -1,4 +1,4 @@
-# Manage Tools on the RG DS Plus
+# Manage Tools on RG DS and RG DS+
 
 Connect to Wi-Fi, select **Tools** and press **Y**. Wait for the catalog to refresh, then choose an app and confirm **Add Tool**. Return to Tools to open it. Use the same page to update or remove an app.
 
@@ -12,6 +12,8 @@ Try drawing a thick line with Brush, then switch to Pencil for fine details. **U
 
 ## Bwitch
 
+On the original RG DS, install Bwitch 0.1.1 or newer for native-size text. The RG DS+ keeps its existing layout.
+
 Enter a Twitch channel name on the lower screen and choose **Watch**. Use **Save channel** to keep a local favorite under **Saved**. Public streams work without signing in.
 
 For followed channels, choose **Account → Sign in with Twitch** and follow the instructions on your phone. Open **Following** to see live channels. Sign out under Account before lending the device.
@@ -20,7 +22,7 @@ The top display plays video. Use the lower display to set a maximum quality of 1
 
 ## Btube
 
-Btube opens the mobile YouTube site in Brave. On the RG DS Plus, open **Tools → Y Add Tools**, choose **Btube** and confirm. Allow about 1 GiB of free space for installation. The browser is included in the download.
+Btube opens the mobile YouTube site in Brave. Open **Tools → Y Add Tools**, choose **Btube** and confirm. Allow about 1 GiB of free space for installation. The browser is included in the download.
 
 - Slide the stylus on the lower touchpad to move the pointer. Double-tap or press **Click** to select. Use the keyboard to search.
 - Use **Full screen** for video and **Exit to games** to return to ButterflyOS.

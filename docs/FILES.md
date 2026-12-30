@@ -1,6 +1,6 @@
 # Files
 
-Open **Tools → File Manager** on the RG DS Plus. The lower screen browses files;
+Open **Tools → File Manager** on either RG DS model. The lower screen browses files;
 the upper screen shows the selected item's path, size, modification time, free
 space and operation status. Folder sizes are not scanned recursively.
 
